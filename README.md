@@ -15,7 +15,7 @@ Select character and two different available companion families (or empty slots)
 ```sh
 bash tools/test_all.sh
 ```
-Four suites. v0.1.0 passed three suites on the owner's Mac; v0.2.0 has not yet been run. Use GODOT to override executable path.
+All four suites passed on the owner's Mac at v0.2.0 commit 99af869 (Godot 4.7.2). Use GODOT to override executable path.
 
 ## Limits
 Procedural artwork and synthesized sounds are prototype assets, not final anime illustrations or a polished soundtrack. Boss patterns, content balance, full UI, replay validation and AI simulation remain partial. Backend auth, sync, ads, multiplayer and Android release remain open. Local saves are untrusted for online rewards.

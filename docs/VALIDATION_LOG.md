@@ -33,3 +33,12 @@
 - Consolidated expansion requested after v0.1.0 test pass. Added new advanced smoke suite and included in single runner; no intermediate user testing requested.
 - Implemented prototype-level combat, crew/progression, local adaptive relief, procedural presentation and collection additions described in tracker. Original procedural assets require visual review. New prices, odds, durations and patterns are proposed tuning; not measured EverWing values.
 - Runtime pending. Four suites must be run on the consolidated commit. Final sprites/music, complete parity, Android and online services remain unverified/open.
+
+## 2026-12-01 — v0.2.0 consolidated execution result
+- Tested source: 99af869369037887405e1b380057ea9e5f0800fc (owner terminal reports fast-forward to 99af869).
+- Environment: Godot 4.7.2 on owner's macOS development machine.
+- Command: `bash tools/test_all.sh`.
+- Reported output: PASS: foundation smoke tests; PASS: combat smoke tests; PASS: progression and boss smoke tests; PASS: advanced mechanics and adaptive progression tests; PASS: all consolidated smoke suites.
+- Result: 4/4 suites passed according to owner-provided terminal transcript; not independently executed by the assistant.
+- New tested paths: bounded Assist relief and Challenge independence, echo and returning-blade activation, coin specialist scoring, telegraphed hazard activation, legacy inventory migration, same-stage evolution, quest crew restriction and release, procedural sprite generation and valid hatch IDs. Earlier three suites passed again.
+- No game source modified by this validation record. Full historical parity, visual/audio quality, interactive GUI, Android, balancing, complete boss/character abilities, security and online services remain unverified. Tracker row statuses remain conservative.
