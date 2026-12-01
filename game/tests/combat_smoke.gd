@@ -1,0 +1,58 @@
+extends SceneTree
+
+const Combat = preload("res://scripts/combat/combat_world.gd")
+var failures: int = 0
+
+func _initialize() -> void:
+	call_deferred("_run_tests")
+
+func check(condition: bool, description: String) -> void:
+	if not condition:
+		failures += 1
+		push_error("FAIL: " + description)
+
+func _run_tests() -> void:
+	var c := Combat.new()
+	var player := Vector2(240, 700)
+	c.reset(42)
+	c.step(player)
+	check(c.shots.size() == 1, "auto-fire on first tick")
+	c.reset(42)
+	c.spawn_enemy(Vector2(240, 666), 1, 0.0, true)
+	c.step(player)
+	check(c.enemies.is_empty(), "shot defeats enemy")
+	check(c.score == 10 and c.drops.size() == 1, "kill scores and drops once")
+	c.drops[0]["pos"] = player
+	c.step(player)
+	check(c.coins == 5 and c.score == 15 and c.drops.is_empty(), "bonus pickup collected once")
+	c.step(player)
+	check(c.coins == 5, "no duplicated pickup")
+	c.reset(42)
+	c.spawn_enemy(player, 10, 0.0)
+	c.step(player)
+	check(c.defeated, "enemy contact defeats")
+	var stopped_at := c.ticks
+	c.step(player)
+	check(c.ticks == stopped_at, "defeat stops simulation")
+	c.reset(42)
+	c.meteors.append({"pos": player, "radius": 23.0})
+	c.step(player)
+	check(c.defeated, "meteor contact defeats")
+	c.reset(42)
+	c.warn_meteor(40.0)
+	for i in range(Combat.WARNING_TICKS - 1):
+		c.step(player)
+	check(c.meteors.is_empty(), "meteor warning precedes spawn")
+	c.step(player)
+	check(c.meteors.size() == 1 and c.warnings.is_empty(), "warning spawns one meteor")
+	c.reset(42)
+	c.spawn_row()
+	var formation: Array[Dictionary] = c.enemies.duplicate(true)
+	c.reset(42)
+	c.spawn_row()
+	check(c.enemies == formation and c.enemies.size() == 5, "seed reproduces row with one open lane")
+	c.reset(42)
+	check(c.score == 0 and c.coins == 0 and c.enemies.is_empty() and not c.defeated, "retry clears state")
+	if failures == 0:
+		print("PASS: combat smoke tests")
+	quit(0 if failures == 0 else 1)

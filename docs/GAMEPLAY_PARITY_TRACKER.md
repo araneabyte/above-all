@@ -1,6 +1,6 @@
 # Above All — Gameplay Parity Tracker
 
-Status baseline: 2026-12-01. Owner-approved direction: faithfully reproduce the breadth and feel of EverWing's gameplay using independently implemented code and original creative content. This is a planning document, not a claim that any feature is implemented.
+Status baseline: 2026-12-01. Owner-approved direction: faithfully reproduce the breadth and feel of EverWing's gameplay using independently implemented code and original creative content. Statuses distinguish partial, implemented and verified features.
 
 Source: [Notion research and development plan](https://app.notion.com/p/429fc50fd4bc81cca8b6efd4f00cf53d), especially §§2–4 and 7. Historical observations are version-specific; do not invent exact values or copy protected assets, characters, names, audio, UI, or code. Exact timings, spawn probabilities, hitboxes, score formula and balance are open research/tuning items. Original additions and product constraints override historical parity.
 
@@ -10,24 +10,24 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 
 | ID | Mechanic | Acceptance criteria | Status | Reference |
 | --- | --- | --- | --- | --- |
-| CORE-01 | Portrait scrolling playfield | Responsive aspect ratio; stable world coordinates and scrolling. | PLANNED | §2.1, §3.6 |
-| CORE-02 | Drag steering | Touch and mouse; clamp bounds, handle release and pause without jumps. | PLANNED | §2.1, §3.6 |
-| CORE-03 | Automatic fire | Independent fire cadence, damage and hit feedback; no tap required. | PLANNED | §2.1, §3.6 |
+| CORE-01 | Portrait scrolling playfield | Responsive aspect ratio; stable world coordinates and scrolling. | IN_PROGRESS | §2.1, §3.6 |
+| CORE-02 | Drag steering | Touch and mouse; clamp bounds, handle release and pause without jumps. | IN_PROGRESS | §2.1, §3.6 |
+| CORE-03 | Automatic fire | Independent fire cadence, damage and hit feedback; no tap required. | IMPLEMENTED | §2.1, §3.6 |
 | CORE-04 | Collision and defeat | Readable hitboxes; standard fatal enemy, projectile or meteor contact; explicit exceptions. | PLANNED | §2.1, §3.6 |
-| CORE-05 | Score and personal best | Deterministic combat/pickup scoring; clean and assisted records separate. | PLANNED | §2.1, §3.6 |
-| CORE-06 | Run lifecycle | Loadout, countdown, active, pause, boss, defeat, revive, settlement, retry. | PLANNED | §2.1, §3.6 |
-| CORE-07 | Difficulty and waves | Seeded escalating waves; post-boss escalation; preserve reachable escape lanes. | PLANNED | §2.1, §3.6 |
-| CORE-08 | Coins and drops | Collect once; show run earnings; settle atomically. | PLANNED | §2.1, §3.6 |
-| CORE-09 | Input and feedback | Touch responsiveness, hit flash, sound cues, accessible visual warnings. | PLANNED | §2.1, §3.6 |
+| CORE-05 | Score and personal best | Deterministic combat/pickup scoring; clean and assisted records separate. | IN_PROGRESS | §2.1, §3.6 |
+| CORE-06 | Run lifecycle | Loadout, countdown, active, pause, boss, defeat, revive, settlement, retry. | IN_PROGRESS | §2.1, §3.6 |
+| CORE-07 | Difficulty and waves | Seeded escalating waves; post-boss escalation; preserve reachable escape lanes. | IN_PROGRESS | §2.1, §3.6 |
+| CORE-08 | Coins and drops | Collect once; show run earnings; settle atomically. | IN_PROGRESS | §2.1, §3.6 |
+| CORE-09 | Input and feedback | Touch responsiveness, hit flash, sound cues, accessible visual warnings. | IN_PROGRESS | §2.1, §3.6 |
 
 ## ENC — P0
 
 | ID | Mechanic | Acceptance criteria | Status | Reference |
 | --- | --- | --- | --- | --- |
-| ENC-01 | Normal enemy rows | Configurable formations, health, speed, gap and progression; historical reference has 12 normal entries. | PLANNED | §2.2 |
+| ENC-01 | Normal enemy rows | Configurable formations, health, speed, gap and progression; historical reference has 12 normal entries. | IN_PROGRESS | §2.2 |
 | ENC-02 | Elemental enemy variants | Original ice, toxic, shadow and fire behavior; test each. | PLANNED | §2.2 |
-| ENC-03 | Reward-marked enemy | Readable cue for bonus drops; predictable collection opportunity. | PLANNED | §2.2 |
-| ENC-04 | Meteor hazard | Fast descending hazard; warning, collision, rush/clearing interactions. | PLANNED | §2.2 |
+| ENC-03 | Reward-marked enemy | Readable cue for bonus drops; predictable collection opportunity. | IMPLEMENTED | §2.2 |
+| ENC-04 | Meteor hazard | Fast descending hazard; warning, collision, rush/clearing interactions. | IN_PROGRESS | §2.2 |
 | ENC-05 | Explosive flying enemy | Telegraph detonation; validate blast radius and chain rules. | PLANNED | §2.2 |
 | ENC-06 | Treasure chest target | Optional destructible reward; configurable loot. | PLANNED | §2.2 |
 | ENC-07 | Armored loot encounter | Durable special enemy with distinct reward and pacing. | PLANNED | §2.2 |
@@ -147,4 +147,4 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 - Full parity: every row verified or an explicit owner-approved difference recorded, with open historical questions reconciled or documented. No claim of 1:1 historical numerical accuracy until measured.
 - Production: original art/audio license records, Android device performance, security/privacy validation and backend reconciliation tests.
 
-Total tracker rows: 89. No feature has been implemented or tested as part of this documentation commit.
+Total tracker rows: 89. See docs/VALIDATION_LOG.md for dated implementation and test evidence.
