@@ -74,6 +74,8 @@ create table aa_private.raids (
  starts_at timestamptz not null, ends_at timestamptz not null check(ends_at>starts_at),
  reward_coins bigint not null check(reward_coins between 0 and 100000)
 );
+alter table aa_private.run_attempts add column raid_id uuid references aa_private.raids(id);
+alter table aa_private.run_attempts add constraint aa_raid_mode check ((mode='raid')=(raid_id is not null));
 create table aa_private.raid_contributions (
  raid_id uuid not null references aa_private.raids(id),
  attempt_id uuid primary key references aa_private.run_attempts(id),
@@ -163,7 +165,7 @@ end $$;
 -- hashed opaque token, never from the client-supplied account ID.
 create function public.aa_game(p_token_hash text,p_action text,p_payload jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
-declare uid uuid; target uuid; rid uuid; attempt aa_private.run_attempts%rowtype; r aa_private.raids%rowtype; ev jsonb; eid text; old_payload jsonb; old_status text; receipts jsonb:='[]'::jsonb; rowcount integer; w aa_private.wallet%rowtype;
+declare uid uuid; target uuid; rid uuid; attempt aa_private.run_attempts%rowtype; r aa_private.raids%rowtype; run_mode text; deadline timestamptz; ev jsonb; eid text; old_payload jsonb; old_status text; receipts jsonb:='[]'::jsonb; rowcount integer; w aa_private.wallet%rowtype;
 begin
  select s.account_id into uid from aa_private.sessions s join aa_private.accounts a on a.id=s.account_id and a.epoch=s.epoch where s.token_hash=p_token_hash and s.expires_at>now() for share of a;
  if uid is null then return jsonb_build_object('ok',false,'code','unauthorized'); end if;
@@ -185,105 +187,32 @@ begin
    receipts:=receipts||jsonb_build_array(jsonb_build_object('id',eid,'status',case when old_payload=ev then old_status else 'conflict' end));
   end loop;
   return jsonb_build_object('ok',true,'receipts',receipts);
- elsif p_action='issue_run' then
-  -- Fixed starter loadout only, independent of untrusted local progression.
+ elsif p_action in ('issue_run','issue_raid') then
   perform 1 from aa_private.wallet where account_id=uid for update;
   if not aa_private.take_budget('run:'||uid::text,10,3600) then return jsonb_build_object('ok',false,'code','try_later'); end if;
   if exists(select 1 from aa_private.run_attempts where account_id=uid and status='issued' and expires_at>now()) then return jsonb_build_object('ok',false,'code','active_attempt'); end if;
-  insert into aa_private.run_attempts(account_id,seed,ruleset,loadout,mode,expires_at)
-  values(uid,floor(random()*2147483647)::bigint,'offline-0.3.0','{"character":"fairy","pets":["spark","wisp"],"stages":{},"damage":0,"assist":false,"relief":0}'::jsonb,'challenge',now()+interval '10 minutes')
-  returning * into attempt;
-  return jsonb_build_object('ok',true,'attempt_id',attempt.id,'spec',attempt.loadout||jsonb_build_object('ruleset',attempt.ruleset,'seed',attempt.seed));
- elsif p_action in ('submit_run','run_status') then
-  if coalesce(p_payload->>'attempt_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}
-  select id into target from aa_private.accounts where username=lower(p_payload->>'username');
-  if target is null or target=uid then return jsonb_build_object('ok',false,'code','unavailable'); end if;
-  insert into aa_private.friends(requester,recipient) values(uid,target) on conflict do nothing;
-  return jsonb_build_object('ok',true);
- elsif p_action='friend_accept' then
-  select id into target from aa_private.accounts where username=lower(p_payload->>'username');
-  update aa_private.friends set status='accepted' where requester=target and recipient=uid and status='pending';
-  get diagnostics rowcount=row_count;
-  return jsonb_build_object('ok',rowcount=1);
- elsif p_action='friends' then
-  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(jsonb_build_object('username',a.username,'status',f.status,'incoming',f.recipient=uid)),'[]'::jsonb) from aa_private.friends f join aa_private.accounts a on a.id=case when f.requester=uid then f.recipient else f.requester end where uid in(f.requester,f.recipient)));
- elsif p_action='leaderboard' then
-  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(to_jsonb(q) order by q.score desc,q.username),'[]'::jsonb) from (select a.username,max(t.score) as score from aa_private.run_attempts t join aa_private.accounts a on a.id=t.account_id where t.status='verified' and t.mode='challenge' group by a.username order by score desc,a.username limit 100) q));
- elsif p_action='raids' then
-  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(to_jsonb(r2) order by r2.ends_at),'[]'::jsonb) from (select id,title,hp,max_hp,ends_at,reward_coins from aa_private.raids where starts_at<=now() and ends_at>now() limit 50) r2));
- elsif p_action='raid_claim' then
-  if coalesce(p_payload->>'raid_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then return jsonb_build_object('ok',false,'code','invalid_raid'); end if;
-  rid:=(p_payload->>'raid_id')::uuid;
-  select * into r from aa_private.raids where id=rid for update;
-  if not found or r.hp<>0 or not exists(select 1 from aa_private.raid_contributions where raid_id=rid and account_id=uid) then return jsonb_build_object('ok',false,'code','ineligible'); end if;
-  insert into aa_private.raid_claims(raid_id,account_id) values(rid,uid) on conflict do nothing;
-  get diagnostics rowcount=row_count;
-  if rowcount=1 then
-   insert into aa_private.ledger(account_id,event_id,coins,energy) values(uid,'raid:'||rid::text,r.reward_coins,0);
-   update aa_private.wallet set coins=coins+r.reward_coins,revision=revision+1 where account_id=uid;
+  run_mode:='challenge'; deadline:=now()+interval '10 minutes';
+  if p_action='issue_raid' then
+   if coalesce(p_payload->>'raid_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then return jsonb_build_object('ok',false,'code','invalid_raid'); end if;
+   rid:=(p_payload->>'raid_id')::uuid;
+   select * into r from aa_private.raids where id=rid and starts_at<=now() and ends_at>now() and hp>0;
+   if not found then return jsonb_build_object('ok',false,'code','raid_unavailable'); end if;
+   run_mode:='raid'; deadline:=least(deadline,r.ends_at);
   end if;
-  return jsonb_build_object('ok',true,'already_claimed',rowcount=0);
- elsif p_action='events' then
-  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(to_jsonb(e)),'[]'::jsonb) from aa_private.events e where starts_at<=now() and ends_at>now()));
- elsif p_action='revive' then
-  return jsonb_build_object('ok',false,'code','provider_not_configured');
- end if;
- return jsonb_build_object('ok',false,'code','unknown_action');
-end $$;
-
--- Worker-only queue. Lease and finalization are transactionally guarded.
-create function public.aa_worker_lease() returns jsonb language plpgsql security invoker set search_path='' as $
-declare job aa_private.replay_jobs%rowtype; a aa_private.run_attempts%rowtype;
-begin
- select * into job from aa_private.replay_jobs where state='queued' or (state='leased' and lease_until<now()) order by created_at for update skip locked limit 1;
- if not found then return jsonb_build_object('ok',true,'empty',true); end if;
- if job.tries>=3 then
-  update aa_private.run_attempts set status='rejected' where id=job.attempt_id and status='issued';
-  update aa_private.replay_jobs set state='done',record='{}'::jsonb where attempt_id=job.attempt_id;
-  return jsonb_build_object('ok',true,'empty',true);
- end if;
- update aa_private.replay_jobs set state='leased',lease=gen_random_uuid(),lease_until=now()+interval '2 minutes',tries=tries+1 where attempt_id=job.attempt_id returning * into job;
- select * into a from aa_private.run_attempts where id=job.attempt_id;
- return jsonb_build_object('ok',true,'attempt_id',a.id,'lease',job.lease,'record',job.record,'spec',a.loadout||jsonb_build_object('ruleset',a.ruleset,'seed',a.seed));
-end $;
-create function public.aa_worker_finish(p_attempt uuid,p_lease uuid,p_ok boolean,p_result jsonb) returns jsonb language plpgsql security invoker set search_path='' as $
-declare job aa_private.replay_jobs%rowtype; a aa_private.run_attempts%rowtype; score_value bigint; coin_value bigint; energy_value bigint;
-begin
- select * into job from aa_private.replay_jobs where attempt_id=p_attempt for update;
- if not found or job.state<>'leased' or job.lease is distinct from p_lease or job.lease_until<=now() then return jsonb_build_object('ok',false,'code','invalid_lease'); end if;
- select * into a from aa_private.run_attempts where id=p_attempt for update;
- if a.status<>'issued' then return jsonb_build_object('ok',false,'code','finalized'); end if;
- if p_ok then
-  score_value:=(p_result->>'score')::bigint; coin_value:=(p_result->>'coins')::bigint; energy_value:=(p_result->>'energy')::bigint;
-  if score_value is null or coin_value is null or energy_value is null or score_value not between 0 and 1000000 or coin_value not between 0 and 100000 or energy_value not between 0 and 1000 then raise exception 'invalid worker output'; end if;
-  insert into aa_private.ledger(account_id,event_id,coins,energy) values(a.account_id,'run:'||a.id::text,coin_value,energy_value);
-  update aa_private.wallet set coins=coins+coin_value,energy=energy+energy_value,revision=revision+1 where account_id=a.account_id;
-  update aa_private.run_attempts set status='verified',score=score_value,coins=coin_value where id=a.id;
- else
-  update aa_private.run_attempts set status='rejected' where id=a.id;
- end if;
- update aa_private.replay_jobs set state='done',record='{}'::jsonb where attempt_id=a.id;
- return jsonb_build_object('ok',true);
-end $;
-revoke all on function public.aa_worker_lease() from public,anon,authenticated;
-revoke all on function public.aa_worker_finish(uuid,uuid,boolean,jsonb) from public,anon,authenticated;
-grant execute on function public.aa_worker_lease() to service_role;
-grant execute on function public.aa_worker_finish(uuid,uuid,boolean,jsonb) to service_role;
-
--- All privileged RPCs callable by service_role only. No direct client table access.
-revoke all on function aa_private.take_budget(text,integer,integer) from public,anon,authenticated;
-grant execute on function aa_private.take_budget(text,integer,integer) to service_role;
-revoke all on function public.aa_auth_lookup(text) from public,anon,authenticated;
-revoke all on function public.aa_auth_finish(text,text,text,bigint,text,text,text,text,text) from public,anon,authenticated;
-revoke all on function public.aa_game(text,text,jsonb) from public,anon,authenticated;
-grant execute on function public.aa_auth_lookup(text) to service_role;
-grant execute on function public.aa_auth_finish(text,text,text,bigint,text,text,text,text,text) to service_role;
-grant execute on function public.aa_game(text,text,jsonb) to service_role;
-commit;
- then return jsonb_build_object('ok',false,'code','invalid_attempt'); end if;
+  insert into aa_private.run_attempts(account_id,seed,ruleset,loadout,mode,expires_at,raid_id)
+  values(uid,floor(random()*2147483647)::bigint,'offline-0.3.0','{"character":"fairy","pets":["spark","wisp"],"stages":{},"damage":0,"assist":false,"relief":0}'::jsonb,run_mode,deadline,rid)
+  returning * into attempt;
+  return jsonb_build_object('ok',true,'attempt_id',attempt.id,'mode',attempt.mode,'expires_at',attempt.expires_at,'spec',attempt.loadout||jsonb_build_object('ruleset',attempt.ruleset,'seed',attempt.seed));
+ elsif p_action in ('submit_run','run_status') then
+  if coalesce(p_payload->>'attempt_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then return jsonb_build_object('ok',false,'code','invalid_attempt'); end if;
   select * into attempt from aa_private.run_attempts where id=(p_payload->>'attempt_id')::uuid and account_id=uid for update;
   if not found then return jsonb_build_object('ok',false,'code','invalid_attempt'); end if;
-  if p_action='run_status' then return jsonb_build_object('ok',true,'status',attempt.status,'score',attempt.score,'coins',attempt.coins); end if;
+  if p_action='run_status' then
+   if attempt.status='issued' and attempt.expires_at<=now() and not exists(select 1 from aa_private.replay_jobs where attempt_id=attempt.id) then
+    update aa_private.run_attempts set status='rejected' where id=attempt.id returning * into attempt;
+   end if;
+   return jsonb_build_object('ok',true,'status',attempt.status,'score',attempt.score,'coins',attempt.coins,'mode',attempt.mode);
+  end if;
   if exists(select 1 from aa_private.replay_jobs where attempt_id=attempt.id) then return jsonb_build_object('ok',true,'status',attempt.status); end if;
   if attempt.status<>'issued' or attempt.expires_at<=now() then return jsonb_build_object('ok',false,'code','expired_attempt'); end if;
   ev:=p_payload->'record';
@@ -326,6 +255,57 @@ commit;
  end if;
  return jsonb_build_object('ok',false,'code','unknown_action');
 end $$;
+
+create function public.aa_worker_lease() returns jsonb language plpgsql security invoker set search_path='' as $$
+declare job aa_private.replay_jobs%rowtype; a aa_private.run_attempts%rowtype;
+begin
+ select * into job from aa_private.replay_jobs where state='queued' or (state='leased' and lease_until<now()) order by created_at for update skip locked limit 1;
+ if not found then return jsonb_build_object('ok',true,'empty',true); end if;
+ if job.tries>=3 then
+  update aa_private.run_attempts set status='rejected' where id=job.attempt_id and status='issued';
+  update aa_private.replay_jobs set state='done',record='{}'::jsonb where attempt_id=job.attempt_id;
+  return jsonb_build_object('ok',true,'empty',true);
+ end if;
+ update aa_private.replay_jobs set state='leased',lease=gen_random_uuid(),lease_until=now()+interval '2 minutes',tries=tries+1 where attempt_id=job.attempt_id returning * into job;
+ select * into a from aa_private.run_attempts where id=job.attempt_id;
+ return jsonb_build_object('ok',true,'attempt_id',a.id,'lease',job.lease,'record',job.record,'spec',a.loadout||jsonb_build_object('ruleset',a.ruleset,'seed',a.seed));
+end $$;
+create function public.aa_worker_finish(p_attempt uuid,p_lease uuid,p_ok boolean,p_result jsonb) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare job aa_private.replay_jobs%rowtype; a aa_private.run_attempts%rowtype; score_value bigint; coin_value bigint; energy_value bigint; damage_value bigint; raid aa_private.raids%rowtype;
+begin
+ select * into job from aa_private.replay_jobs where attempt_id=p_attempt for update;
+ if not found or job.state<>'leased' or job.lease is distinct from p_lease or job.lease_until<=now() then return jsonb_build_object('ok',false,'code','invalid_lease'); end if;
+ select * into a from aa_private.run_attempts where id=p_attempt for update;
+ if a.status<>'issued' then return jsonb_build_object('ok',false,'code','finalized'); end if;
+ if p_ok then
+  score_value:=(p_result->>'score')::bigint; coin_value:=(p_result->>'coins')::bigint; energy_value:=(p_result->>'energy')::bigint;
+  if score_value is null or coin_value is null or energy_value is null or score_value not between 0 and 1000000 or coin_value not between 0 and 100000 or energy_value not between 0 and 1000 then raise exception 'invalid worker output'; end if;
+  if a.mode='raid' then
+   -- Actual boss damage measured by trusted simulation, capped per attempt.
+   -- Async shared HP: no client-provided damage and no contribution after expiry.
+   select * into raid from aa_private.raids where id=a.raid_id for update;
+   damage_value:=least(1000,coalesce((p_result->>'boss_damage')::bigint,0),raid.hp);
+   if found and raid.starts_at<=now() and raid.ends_at>now() and damage_value>0 then
+    insert into aa_private.raid_contributions(raid_id,attempt_id,account_id,damage) values(raid.id,a.id,a.account_id,damage_value);
+    update aa_private.raids set hp=hp-damage_value where id=raid.id;
+   end if;
+   -- Raid attempts do not double-award ordinary challenge currency.
+   coin_value:=0; energy_value:=0;
+  end if;
+  insert into aa_private.ledger(account_id,event_id,coins,energy) values(a.account_id,'run:'||a.id::text,coin_value,energy_value);
+  update aa_private.wallet set coins=coins+coin_value,energy=energy+energy_value,revision=revision+1 where account_id=a.account_id;
+  update aa_private.run_attempts set status='verified',score=score_value,coins=coin_value where id=a.id;
+ else
+  update aa_private.run_attempts set status='rejected' where id=a.id;
+ end if;
+ update aa_private.replay_jobs set state='done',record='{}'::jsonb where attempt_id=a.id;
+ return jsonb_build_object('ok',true);
+end $$;
+revoke all on function public.aa_worker_lease() from public,anon,authenticated;
+revoke all on function public.aa_worker_finish(uuid,uuid,boolean,jsonb) from public,anon,authenticated;
+grant execute on function public.aa_worker_lease() to service_role;
+grant execute on function public.aa_worker_finish(uuid,uuid,boolean,jsonb) to service_role;
+
 
 -- All privileged RPCs callable by service_role only. No direct client table access.
 revoke all on function aa_private.take_budget(text,integer,integer) from public,anon,authenticated;

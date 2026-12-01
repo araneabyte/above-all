@@ -18,6 +18,7 @@ var blade: Dictionary = {}
 var zones: Array[Dictionary] = []
 var festival_stars: int = 0
 var bosses_defeated: int = 0
+var boss_damage: int = 0
 var attack_level: int = 1
 var effects: Dictionary = {}
 var energy: int = 0
@@ -49,6 +50,7 @@ func reset(seed_value: int) -> void:
 	rng.seed = seed_value
 	festival_stars = 0
 	bosses_defeated = 0
+	boss_damage = 0
 	next_entity_id = 0
 	blade.clear()
 	zones.clear()
@@ -371,12 +373,15 @@ func _update_boss(player: Vector2) -> void:
 func _damage_boss(damage: int) -> void:
 	if boss.is_empty():
 		return
-	boss["hp"] = int(boss["hp"])-damage
+	var previous_hp := int(boss["hp"])
+	boss["hp"] = previous_hp-damage
 	if int(boss["hp"])<=0 and boss["pattern"]=="split" and int(boss["phase"])==2:
 		for enemy in enemies:
 			if enemy["kind"]=="fragment":
 				boss["hp"]=1
+				boss_damage+=maxi(0,previous_hp-1)
 				return
+	boss_damage+=maxi(0,previous_hp-maxi(0,int(boss["hp"])))
 	if int(boss["hp"]) <= 0:
 		bosses_defeated+=1
 		var p: Vector2 = boss["pos"]

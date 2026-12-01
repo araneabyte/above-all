@@ -70,3 +70,6 @@
 
 ## v0.5.0 source checkpoint
 - Added optional online panel, account-bound receipt persistence, fixed starter online Challenge, trusted replay queue/worker candidate and Android debug export preset. No live service or device build executed. Seven consolidated Godot suites authored, pending execution. Final assets, secure persistent sessions and raid contributions remain open. See INTEGRATION_V050.md.
+
+## v0.6.0 source checkpoint
+- Owner asked to continue before v0.5.0 validation. Reconstructed malformed candidate SQL (duplicate replacement text and damaged dollar delimiters); source structural checks only. Added raid-tagged attempt, trusted boss damage computation, transactional capped shared HP update, account-scoped durable replay state, new local and SQL tests. No Godot v0.5/v0.6, SQL or live execution evidence. No hosted database modified. See RELEASE_V060.md.

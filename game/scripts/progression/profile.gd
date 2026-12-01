@@ -9,7 +9,7 @@ var data: Dictionary = {}
 var last_error: String = ""
 
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false}
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{}}
 
 func load_profile() -> void:
 	data = defaults()
@@ -227,4 +227,36 @@ func store_sync_receipts(scope: String, submitted: Array, receipts: Array) -> bo
 				filtered.append(receipt)
 	var previous:=data.duplicate(true)
 	data["outbox"]=Receipts.apply(data["outbox"],filtered)
+	return commit(previous)
+
+# No session token, PIN or recovery code is stored here. Online evidence is
+# intentionally saved only after the user explicitly starts an online run.
+func save_online_attempt(scope: String, id: String, record: Dictionary) -> bool:
+	if scope.is_empty() or id.is_empty() or record.is_empty():
+		return false
+	var previous:=data.duplicate(true)
+	data["online_attempts"][scope]={"id":id,"record":record.duplicate(true),"status":"ready"}
+	return commit(previous)
+
+func online_attempt(scope: String) -> Dictionary:
+	if scope.is_empty():
+		return {}
+	return data["online_attempts"].get(scope,{}).duplicate(true)
+
+func update_online_attempt(scope: String, id: String, status: String) -> bool:
+	var item:=online_attempt(scope)
+	if item.is_empty() or item.get("id","")!=id or not status in ["submitted","verified","rejected"]:
+		return false
+	var previous:=data.duplicate(true)
+	item["status"]=status
+	if status!="ready":
+		item["record"]={}
+	data["online_attempts"][scope]=item
+	return commit(previous)
+
+func discard_online_attempt(scope: String) -> bool:
+	if scope.is_empty():
+		return false
+	var previous:=data.duplicate(true)
+	data["online_attempts"].erase(scope)
 	return commit(previous)

@@ -18,6 +18,7 @@ const STAR_COUNT := 64
 
 var online_panel: AcceptDialog
 var online_run: bool=false
+var online_mode: String="challenge"
 var recorder := Replay.new()
 var pending_skill: bool = false
 var record_toggle: CheckButton
@@ -185,10 +186,10 @@ func _on_action() -> void:
 func _sync_hud() -> void:
 	match run.phase:
 		RunState.Phase.READY:
-			state_label.text = "Practice mode • v0.5.0"
+			state_label.text = "Practice mode • v0.6.0"
 			action_button.text = "Start"
 		RunState.Phase.RUNNING:
-			state_label.text = ("Online" if online_run else "Practice")+" | %d pts • %d coins • W%d" % [combat.score,combat.coins,combat.wave]
+			state_label.text = (("Raid" if online_mode=="raid" else "Online") if online_run else "Practice")+" | %d pts • %d coins • W%d" % [combat.score,combat.coins,combat.wave]
 		RunState.Phase.PAUSED:
 			state_label.text = "Paused"
 			action_button.text = "Resume"
@@ -558,6 +559,7 @@ func _start_online(spec: Dictionary) -> void:
 	var seed_value:=int(spec.get("seed",0))
 	run.start(seed_value)
 	online_run=true
+	online_mode=str(spec.get("mode","challenge"))
 	settlement_ok=true
 	combat.configure("fairy",["spark","wisp"],{},0,false,0.0)
 	combat.reset(seed_value)

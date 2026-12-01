@@ -55,4 +55,5 @@ static func verify(record: Dictionary) -> Dictionary:
 	for k in actual:
 		if not expected.has(k) or expected[k]!=actual[k]:
 			return {"ok":false,"reason":"result_mismatch","actual":actual}
+	actual["boss_damage"]=world.boss_damage
 	return {"ok":true,"actual":actual}

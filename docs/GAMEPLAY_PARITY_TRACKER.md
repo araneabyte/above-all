@@ -170,3 +170,7 @@ All six v0.4.0 Godot smoke suites passed on the owner's Mac at 77a059a. See vali
 ## v0.5.0 checkpoint
 
 Online panel and account-bound practice receipts, starter Challenge issuance and replay submission/status, service-only leased worker and transactional verified wallet settlement candidate, Android debug preset and build script. Seven Godot suites pending. No hosted deployment, secure persistent sessions, actual raid contributions, final art/audio, device export or live security verification. Offline game remains usable; source-level statuses conservative.
+
+## v0.6.0 checkpoint
+
+Candidate async shared raid HP contribution through trusted replay boss damage, account-scoped durable finished replay and submission status, local discard, candidate SQL generation defect repair, Android version bump. Eight Godot suites and SQL fixtures unexecuted. Not real-time multiplayer, no distinct raid arena, no live deployment or secure persistent login. No final art or ad provider.
