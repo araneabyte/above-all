@@ -11,6 +11,9 @@ const FIRE_INTERVAL: int = 8
 const ROW_INTERVAL: int = 150
 const METEOR_INTERVAL: int = 420
 const WARNING_TICKS: int = 75
+const BOSS_ALERT_TICKS: int = 90
+const BOSS_ENTRY_TICKS: int = 90
+const BOSS_RECOVERY_TICKS: int = 150
 
 var assist_relief: float = 0.2
 var next_entity_id: int = 0
@@ -25,6 +28,11 @@ var energy: int = 0
 var boss: Dictionary = {}
 var boss_count: int = 0
 var boss_ticks: int = 0
+var boss_alert: int = 0
+var boss_entry: int = 0
+var boss_recovery: int = 0
+var last_boss_name: String = ""
+var cinematic_boss: bool = false
 var next_boss_wave: int = 6
 var hostile: Array[Dictionary] = []
 var character_id: String = ""
@@ -60,6 +68,11 @@ func reset(seed_value: int) -> void:
 	boss.clear()
 	boss_count = 0
 	boss_ticks = 0
+	boss_alert = 0
+	boss_entry = 0
+	boss_recovery = 0
+	last_boss_name = ""
+	cinematic_boss = false
 	next_boss_wave = 6
 	hostile.clear()
 	spare_life = character_id == "crossbreed"
@@ -148,6 +161,12 @@ func apply_boost(kind: String) -> void:
 				score += 2
 
 func _clear_field() -> void:
+	if boss_alert>0 or boss_entry>0 or boss_recovery>0:
+		hostile.clear()
+		zones.clear()
+		warnings.clear()
+		meteors.clear()
+		return
 	for e in enemies:
 		score += int(e["max_hp"]) * 5
 		spawn_drop(e["pos"],1)
@@ -184,6 +203,13 @@ func step(player: Vector2) -> void:
 	ticks += 1
 	for key in effects.keys():
 		effects[key] = maxi(0,int(effects[key])-1)
+	if boss_alert>0 or boss_entry>0 or boss_recovery>0:
+		_step_boss_transition(player)
+		return
+	if boss.is_empty() and wave>=next_boss_wave and ticks>30 and (ticks-30)%ROW_INTERVAL==0:
+		_begin_boss_alert()
+		_step_boss_transition(player)
+		return
 	if ticks % (4 if active("rush") else FIRE_INTERVAL) == 1:
 		var damage := attack_level + permanent_damage + (1 if character_id == "mech" else 0)
 		fire(player + Vector2(0,-21),damage,"pierce" if character_id == "glacier" else "","prismatic" if character_id == "spectrum" else ("water" if character_id == "glacier" else ""))
@@ -208,10 +234,7 @@ func step(player: Vector2) -> void:
 		if role == "clear" and ticks % 180 == 0 and not hostile.is_empty():
 			hostile.pop_back()
 	if boss.is_empty() and (ticks == 30 or (ticks > 30 and (ticks - 30) % ROW_INTERVAL == 0)):
-		if wave >= next_boss_wave:
-			_spawn_boss()
-		else:
-			spawn_row()
+		spawn_row()
 	if ticks % METEOR_INTERVAL == 0 and boss.is_empty():
 		warn_meteor(rng.randf_range(35.0, WIDTH - 35.0))
 	if ticks % 210 == 0:
@@ -288,6 +311,9 @@ func _move_entities(player: Vector2) -> void:
 		h["life"] = int(h["life"])-1
 		if int(h["life"]) <= 0 or p.y > HEIGHT+50 or p.y < -80 or p.x < -70 or p.x > WIDTH+70:
 			hostile.remove_at(i)
+	_move_drops(player)
+
+func _move_drops(player: Vector2) -> void:
 	for i in range(drops.size()-1,-1,-1):
 		var p: Vector2 = drops[i]["pos"]
 		p.y += 115.0*DT
@@ -302,18 +328,70 @@ func _move_entities(player: Vector2) -> void:
 func emit_hostile(p: Vector2, velocity: Vector2, bounce: bool = false, radius: float = 7.0) -> void:
 	hostile.append({"pos":p,"vel":velocity,"radius":radius,"bounce":bounce,"life":600})
 
-func _spawn_boss() -> void:
+func upcoming_boss_name() -> String:
+	return str(Catalog.BOSSES[boss_count % Catalog.BOSSES.size()]["name"])
+
+func _begin_boss_alert() -> void:
+	boss_alert=BOSS_ALERT_TICKS
+	cinematic_boss=true
+	# Retreat surviving enemies without granting kill rewards. Expire old threats.
+	shots.clear()
+	hostile.clear()
+	warnings.clear()
+	meteors.clear()
+	zones.clear()
+	blade.clear()
+
+func _step_boss_transition(player: Vector2) -> void:
+	# A readable entrance, not a hazard or free score farm. Coins already earned
+	# remain collectible. No new enemies, bullets, or boost spawns.
+	shots.clear()
+	hostile.clear()
+	warnings.clear()
+	meteors.clear()
+	zones.clear()
+	for i in range(enemies.size()-1,-1,-1):
+		var p: Vector2=enemies[i]["pos"]
+		p.y-=12.0
+		enemies[i]["pos"]=p
+		if p.y < -80:
+			enemies.remove_at(i)
+	_move_drops(player)
+	_collect_drops(player)
+	if boss_alert>0:
+		boss_alert-=1
+		if boss_alert==0:
+			enemies.clear()
+			_spawn_boss(true)
+		return
+	if boss_entry>0:
+		boss_entry-=1
+		var t:=1.0-float(boss_entry)/float(BOSS_ENTRY_TICKS)
+		var ease_out:=1.0-pow(1.0-t,3)
+		boss["pos"]=Vector2(240,lerpf(-100.0,185.0,ease_out))
+		return
+	if boss_recovery>0:
+		boss_recovery-=1
+		if boss_recovery==0:
+			enemies.clear()
+
+func _spawn_boss(with_entrance: bool = false) -> void:
 	var spec: Dictionary = Catalog.BOSSES[boss_count % Catalog.BOSSES.size()]
 	boss_count += 1
 	boss_ticks = 0
+	cinematic_boss=with_entrance
+	boss_entry=BOSS_ENTRY_TICKS if with_entrance else 0
 	next_boss_wave = wave + 6
 	var hp := 90 + boss_count * 35
-	boss = {"name":spec["name"],"pattern":spec["pattern"],"weakness":spec["weakness"],"hp":hp,"max_hp":hp,"pos":Vector2(240,-60),"radius":42.0,"phase":1,"warning":false}
+	boss = {"name":spec["name"],"pattern":spec["pattern"],"weakness":spec["weakness"],"hp":hp,"max_hp":hp,"pos":Vector2(240,-100 if with_entrance else -60),"radius":42.0,"phase":1,"warning":false,"flash":0}
 
 func _update_boss(player: Vector2) -> void:
 	if boss.is_empty():
 		return
+	if boss_entry>0:
+		return
 	boss_ticks += 1
+	boss["flash"]=maxi(0,int(boss.get("flash",0))-1)
 	var p: Vector2 = boss["pos"]
 	p.y = move_toward(p.y,185.0,2.8)
 	p.x = 240.0 + sin(float(boss_ticks)*0.018)*130.0
@@ -371,10 +449,11 @@ func _update_boss(player: Vector2) -> void:
 				emit_hostile(p,Vector2.DOWN.rotated(float(j)*0.35+sin(float(boss_ticks)*0.02)*0.25)*220)
 
 func _damage_boss(damage: int) -> void:
-	if boss.is_empty():
+	if boss.is_empty() or boss_entry>0:
 		return
 	var previous_hp := int(boss["hp"])
 	boss["hp"] = previous_hp-damage
+	boss["flash"]=5
 	if int(boss["hp"])<=0 and boss["pattern"]=="split" and int(boss["phase"])==2:
 		for enemy in enemies:
 			if enemy["kind"]=="fragment":
@@ -384,6 +463,9 @@ func _damage_boss(damage: int) -> void:
 	boss_damage+=maxi(0,previous_hp-maxi(0,int(boss["hp"])))
 	if int(boss["hp"]) <= 0:
 		bosses_defeated+=1
+		last_boss_name=str(boss["name"])
+		if cinematic_boss:
+			boss_recovery=BOSS_RECOVERY_TICKS
 		var p: Vector2 = boss["pos"]
 		score += int(boss["max_hp"])*10
 		boss.clear()
@@ -424,7 +506,7 @@ func _resolve_shots() -> void:
 				if ep.y < p.y and p.distance_squared_to(ep) < distance:
 					target = ep
 					distance = p.distance_squared_to(ep)
-			if not boss.is_empty() and distance == 999999.0:
+			if not boss.is_empty() and boss_entry==0 and distance == 999999.0:
 				target = boss["pos"]
 			if target.x >= 0 and target.y < p.y:
 				v = v.move_toward((target-p).normalized()*780,100)
@@ -451,7 +533,7 @@ func _resolve_shots() -> void:
 				_kill_enemy(j)
 			hit = role != "pierce"
 			break
-		if not hit and not boss.is_empty():
+		if not hit and not boss.is_empty() and boss_entry==0:
 			var bp: Vector2 = boss["pos"]
 			if p.distance_squared_to(bp) <= pow(float(boss["radius"])+3,2):
 				var d := int(s["damage"])
@@ -481,7 +563,7 @@ func _resolve_hazards(player: Vector2) -> void:
 		if int(z["delay"]) <= 0 and player.distance_to(z["pos"]) <= float(z["radius"])+PLAYER_RADIUS:
 			_take_hit()
 			return
-	if not boss.is_empty():
+	if not boss.is_empty() and boss_entry==0:
 		var p: Vector2 = boss["pos"]
 		if p.distance_squared_to(player) <= pow(float(boss["radius"])+PLAYER_RADIUS,2):
 			_take_hit()

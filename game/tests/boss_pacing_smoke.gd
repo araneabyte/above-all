@@ -1,0 +1,51 @@
+extends SceneTree
+const Combat = preload("res://scripts/combat/combat_world.gd")
+const Replay = preload("res://scripts/intelligence/run_replay.gd")
+var failures: int=0
+func _initialize() -> void:
+	call_deferred("_test")
+func check(ok: bool,label: String) -> void:
+	if not ok:
+		failures+=1
+		push_error("FAIL: "+label)
+func _test() -> void:
+	var c:=Combat.new()
+	c.configure("fairy",[],{},0,false)
+	c.reset(42)
+	c.wave=6
+	c.ticks=929
+	c.spawn_enemy(Vector2(240,700),3,0)
+	c.emit_hostile(Vector2(240,700),Vector2.ZERO)
+	c.step(Vector2(240,700))
+	check(c.boss_alert==Combat.BOSS_ALERT_TICKS-1 and c.boss.is_empty(),"warning before boss")
+	check(not c.defeated and c.hostile.is_empty() and c.score==0,"safe retreat without free score")
+	for i in range(Combat.BOSS_ALERT_TICKS-1):
+		c.step(Vector2(240,700))
+	check(c.boss_entry==Combat.BOSS_ENTRY_TICKS and not c.boss.is_empty(),"boss enters from above")
+	var start_hp:=int(c.boss["hp"])
+	c._damage_boss(99)
+	check(int(c.boss["hp"])==start_hp,"entrance protects boss")
+	for i in range(Combat.BOSS_ENTRY_TICKS):
+		c.step(Vector2(240,700))
+	check(c.boss_entry==0 and c.boss_ticks==0 and c.hostile.is_empty(),"entrance completes before attack clock")
+	check(is_equal_approx(float(c.boss["pos"].y),185.0),"boss settles in arena")
+	for i in range(83):
+		c.step(Vector2(240,700))
+	check(c.hostile.is_empty(),"no premature boss attack")
+	c.step(Vector2(240,700))
+	check(bool(c.boss["warning"]),"first attack warning")
+	for i in range(24):
+		c.step(Vector2(240,700))
+	check(not c.hostile.is_empty(),"attack after warning")
+	c._damage_boss(99999)
+	check(c.boss.is_empty() and c.boss_recovery==Combat.BOSS_RECOVERY_TICKS and c.bosses_defeated==1,"victory recovery")
+	var previous_wave:=c.wave
+	for i in range(Combat.BOSS_RECOVERY_TICKS):
+		c.step(Vector2(240,700))
+	check(c.wave==previous_wave and c.boss_recovery==0,"no wave during recovery")
+	c.reset(42)
+	check(c.boss_entry==0 and c.boss_alert==0 and c.boss_recovery==0,"reset transitions")
+	check(Replay.RULESET=="boss-0.7.1","new deterministic ruleset")
+	if failures==0:
+		print("PASS: boss entrance, telegraph and victory pacing tests")
+	quit(0 if failures==0 else 1)

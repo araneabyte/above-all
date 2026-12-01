@@ -54,7 +54,7 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	var previous := data.duplicate(true)
 	data["settled"][id] = true
 	# A local receipt is provisional. Never treat it as a server credit.
-	data["outbox"][id]={"id":id,"kind":"run_summary","ruleset":"offline-0.3.0","score":score,"coins":coins,"energy":energy,"assist":assisted,"character":character_id,"pets":pets.duplicate(),"wave":wave,"ticks":ticks,"status":"pending"}
+	data["outbox"][id]={"id":id,"kind":"run_summary","ruleset":"boss-0.7.1","score":score,"coins":coins,"energy":energy,"assist":assisted,"character":character_id,"pets":pets.duplicate(),"wave":wave,"ticks":ticks,"status":"pending"}
 	if bool(data["record_replay"]) and not evidence.is_empty():
 		data["last_replay"]=evidence.duplicate(true)
 	data["coins"] = int(data["coins"]) + maxi(0, coins)

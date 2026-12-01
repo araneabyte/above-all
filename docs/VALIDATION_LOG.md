@@ -90,3 +90,6 @@
 
 ## v0.7.0 design refinement
 - Owner requested less generic game design. Reworked home hierarchy, theme, celestial chart decoration, crew dialog and labels; preserved offline/online actions and combat rules. Expanded existing visual smoke suite. Not runtime-tested; no final art or device screenshot. No backend changes.
+
+## v0.7.1 boss pacing checkpoint
+- Owner reported abrupt boss arrival. Added 90-tick alert, retreat/no reward for surviving enemies, 90-tick protected eased entrance, attack clock starts after entry, readable warning/name/phase/HP and impact flash, distinct palette and audio cues, 150-tick victory recovery with existing pickups. No full-screen interruption or ad influence. New ruleset boss-0.7.1; old saved replays are incompatible (not converted); existing candidate SQL seed issuance updated, not deployed. Added tenth Godot suite; v0.7.0 and v0.7.1 tests pending. No final art or visual/device validation.

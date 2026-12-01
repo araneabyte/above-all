@@ -118,6 +118,11 @@ func _physics_process(delta: float) -> void:
 	var old_coins := combat.coins
 	var old_score := combat.score
 	var old_boss := combat.boss_count
+	var old_alert := combat.boss_alert
+	var old_entry := combat.boss_entry
+	var old_wins := combat.bosses_defeated
+	var old_phase := int(combat.boss.get("phase",0))
+	var previous_boss_pos: Vector2= combat.boss.get("pos",Vector2(240,185))
 	if online_run or bool(profile.data["record_replay"]):
 		recorder.append_frame(player_position,pending_skill)
 	if pending_skill:
@@ -125,16 +130,26 @@ func _physics_process(delta: float) -> void:
 	pending_skill=false
 	combat.step(player_position)
 	effects.advance()
-	if combat.coins>old_coins:
+	if combat.bosses_defeated>old_wins:
+		effects.emit(previous_boss_pos,Color("#ffdc89"),170)
+	elif old_entry>0 and combat.boss_entry==0:
+		effects.emit(Vector2(240,185),Color("#e5b8ff"),110)
+	elif combat.coins>old_coins:
 		effects.emit(player_position,Color("#f8d375"),42)
 	elif combat.boss_count>old_boss:
 		effects.emit(Vector2(240,175),Color("#f09d9c"),120)
 	elif combat.score>old_score:
 		effects.emit(player_position,Color("#86c9f7"),24)
-	if combat.coins>old_coins:
-		audio.cue("coin")
-	elif combat.boss_count>old_boss:
+	if combat.bosses_defeated>old_wins:
+		audio.cue("victory")
+	elif old_alert==0 and combat.boss_alert>0:
 		audio.cue("boss")
+	elif old_entry>0 and combat.boss_entry==0:
+		audio.cue("arrival")
+	elif old_phase==1 and int(combat.boss.get("phase",0))==2:
+		audio.cue("phase")
+	elif combat.coins>old_coins:
+		audio.cue("coin")
 	elif combat.score>old_score:
 		audio.cue("hit")
 	if combat.defeated:
@@ -255,8 +270,10 @@ func _sync_hud() -> void:
 		for k in combat.effects:
 			if combat.active(k):
 				parts.append("%s %.1fs" % [str(k).to_upper(),float(combat.effects[k])/60])
-		if not combat.boss.is_empty():
-			parts.append(str(combat.boss["name"]))
+		if combat.boss_alert>0 or combat.boss_entry>0:
+			parts.append("INCOMING")
+		elif combat.boss_recovery>0:
+			parts.append("CLEAR")
 		boost_label.text = "  ".join(parts)
 		if menu.visible:
 			_refresh_wallet()
@@ -354,12 +371,46 @@ func _draw_combat() -> void:
 	if not combat.boss.is_empty():
 		var b: Dictionary = combat.boss
 		var p: Vector2 = b["pos"]
-		_draw_sprite("boss",Color("#f16d88") if bool(b["warning"]) else Color("#9367db"),p,Vector2(112,112),int(run.ticks/12))
-		draw_arc(p,48,0,TAU,32,Color("#ffe0b5"),3,true)
-		var ratio := float(b["hp"])/float(b["max_hp"])
-		draw_rect(Rect2(70,127,340,8),Color("#394660"))
-		draw_rect(Rect2(70,127,340*ratio,8),Color("#f38a83"))
-		draw_string(ThemeDB.fallback_font,p+Vector2(-35,4),"BOSS",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
+		var colors: Dictionary={"spread":"#d7a66c","arc":"#cb8aed","split":"#79c9a8","summon":"#9f8be9","ice":"#83d8f3","freeze":"#b3c8ff","mechanical":"#d69c77","labyrinth":"#edbf71"}
+		var tint:=Color(colors.get(str(b["pattern"]),"#e9a6b4"))
+		if int(b.get("flash",0))>0:
+			tint=Color.WHITE
+		elif bool(b["warning"]):
+			tint=tint.lerp(Color("#ff765f"),0.65)
+		var entering:=combat.boss_entry>0
+		var radius:=48.0+sin(float(run.ticks)*0.08)*3.0
+		draw_circle(p,64,Color(tint,0.10))
+		draw_arc(p,radius,0,TAU,48,Color(tint,0.75),2,true)
+		_draw_sprite("boss",tint,p,Vector2(124,124),int(run.ticks/12))
+		if entering:
+			_boss_banner(str(b["name"]),"APPROACHING",350.0,tint)
+		else:
+			var ratio:=clampf(float(b["hp"])/float(b["max_hp"]),0,1)
+			draw_rect(Rect2(40,104,400,42),Color(0.04,0.07,0.11,0.90))
+			_center_text(str(b["name"]).to_upper()+"   /   PHASE "+str(b["phase"]),125,16,Color("#f5e6cb"))
+			draw_rect(Rect2(55,133,370,7),Color("#394660"))
+			draw_rect(Rect2(55,133,370*ratio,7),tint)
+			draw_line(Vector2(240,133),Vector2(240,140),Color("#f5e6cb"),1,true)
+			if bool(b["warning"]):
+				draw_arc(p,60,-PI,0,32,Color("#ffab83"),3,true)
+				_center_text("ATTACK INCOMING",p.y+86,12,Color("#ffbc94"))
+	elif combat.boss_alert>0:
+		_boss_banner("BOSS APPROACHING",combat.upcoming_boss_name(),280.0,Color("#f0bd7a"))
+	elif combat.boss_recovery>0:
+		_boss_banner("BOSS DEFEATED",combat.last_boss_name+"  ·  Collect your rewards",280.0,Color("#a2e3c2"))
+
+func _center_text(value: String, y: float, size: int, color: Color) -> void:
+	var font:=ThemeDB.fallback_font
+	var width:=font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+	draw_string(font,Vector2((480-width)*0.5,y),value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
+
+func _boss_banner(heading: String, sub: String, y: float, color: Color) -> void:
+	# No full-screen overlay: the player and pickups stay visible.
+	draw_rect(Rect2(0,y-43,480,86),Color(0.045,0.075,0.11,0.91))
+	draw_line(Vector2(24,y-43),Vector2(456,y-43),Color(color,0.60),1,true)
+	draw_line(Vector2(24,y+43),Vector2(456,y+43),Color(color,0.60),1,true)
+	_center_text(heading,y-5,24,color)
+	_center_text(sub,y+22,16,Color("#f2e9d8"))
 
 func _settle_run() -> void:
 	settlement_ok = profile.settle(run_id,combat.score,combat.coins,combat.energy,combat.assisted,combat.character_id,combat.pet_ids,combat.wave,combat.ticks,recorder.export_run(combat) if bool(profile.data["record_replay"]) else {})

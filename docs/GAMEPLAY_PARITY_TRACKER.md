@@ -178,3 +178,7 @@ Candidate async shared raid HP contribution through trusted replay boss damage, 
 ## v0.7.0 checkpoint
 
 Mobile home and collection refresh, separate settings, preview/results, clearer HUD, four-phase procedural animation/fallback asset bank, bounded visual effects, optional RGBA asset import, experimental bot benchmark and debug export preparation. No competitive balance/ruleset changes, final art/audio, physical device profiling or live backend. Nine Godot suites pending execution.
+
+## v0.7.1 boss encounter polish
+
+Pre-boss warning and retreat, protected entrance, post-entry attack clock, attack telegraph, name/phase HP bar, hit flash, victory cue and recovery. Deterministic new ruleset and tenth test suite. Phase two retains existing attack patterns; no distinct final boss illustrations. Source pending runtime/visual validation.

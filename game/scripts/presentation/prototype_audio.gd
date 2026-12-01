@@ -19,6 +19,9 @@ func _ready() -> void:
 	cues["coin"] = _tone(720.0,1100.0,0.09)
 	cues["hit"] = _tone(220.0,100.0,0.055)
 	cues["boss"] = _tone(155.0,70.0,0.5)
+	cues["arrival"] = _tone(110.0,240.0,0.30)
+	cues["phase"] = _tone(220.0,95.0,0.28)
+	cues["victory"] = _tone(440.0,880.0,0.55)
 	cues["defeat"] = _tone(300.0,75.0,0.42)
 	var notes := [220.0,329.63,440.0,392.0,261.63,392.0,523.25,329.63]
 	var buffer := PackedByteArray()
