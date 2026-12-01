@@ -46,3 +46,12 @@
 ## v0.3.0 source checkpoint
 - Expanded original offline mechanics, local replay capture and deterministic bot, provisional run-summary outbox, records UI and draft backend contracts. Eighth boss is original, not evidence of eighth historical boss. New tests authored but not executed.
 - Five consolidated suites expected; runner now rejects missing success markers and reported script/parse errors. No independent runtime or device validation. No live backend, final anime assets or production release.
+
+## 2026-12-01 — v0.3.0 consolidated execution result
+- Tested source: 188a3452e38cb89a4f5d65a5b66b9407e27370aa (owner terminal reports fast-forward to 188a345).
+- Environment: Godot 4.7.2 on owner's Mac. Command: `bash tools/test_all.sh`.
+- Result: 5/5 suites passed according to owner-provided terminal transcript, including foundation, combat, progression/boss, advanced mechanics/adaptive progression and replay/economy/offline systems. The assistant did not independently execute these tests.
+- Bot sample: score 760, coins 20, energy 0, wave 6, bosses defeated 0, 863 ticks (14.38 seconds at 60 Hz), defeated true, peak entities 42. Single seeded sample, not a performance benchmark or proof of balanced difficulty.
+- Hatch sample: 5000 trials, common 1967 (39.34%), rare 2296 (45.92%), epic 737 (14.74%). Target 40/45/15%; all pass configured smoke tolerance.
+- New suite exercises seasonal rush, matching passive stacking, split boss fragments, deterministic bot replay, altered result rejection, provisional outbox persistence, local replay consent/deletion and hatch distribution. No proof of production anti-cheat, full gameplay coverage or real server synchronization.
+- No gameplay source changes in validation record. Manual GUI/audio/touch, sustained performance, Android export, all boss patterns, final artwork and live backend remain open.

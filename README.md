@@ -16,7 +16,7 @@ Choose character, companion families and mode. Drag to steer; auto-fire. Space/S
 ```sh
 bash tools/test_all.sh
 ```
-Five suites; v0.2.0 passed four on owner Mac. v0.3.0 not executed yet. See [validation scope](docs/VALIDATION_V030.md).
+All five suites passed on the owner's Mac at v0.3.0 commit 188a345 (Godot 4.7.2). See [validation scope](docs/VALIDATION_V030.md).
 
 ## Limitations
 13 character entries, 20 companion families and 8 original boss designs (eighth is an original addition, not an identified historical boss). Prototype mechanics and original procedural graphics are not final anime assets. Same-stage evolution still uses family XP. Local replay consistency and pending run summaries do not provide server authority. Online accounts, sync transport, multiplayer, verified ads, final artwork/audio, mobile UX and Android release remain open.
