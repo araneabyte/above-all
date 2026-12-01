@@ -186,3 +186,7 @@ Pre-boss warning and retreat, protected entrance, post-entry attack clock, attac
 ## v0.7.2
 
 Larger boss draw box and collision core, bounded arena movement and aligned HUD/telegraph. Source pending consolidated runtime validation.
+
+## v0.7.3 reference-based scale
+
+See [EverWing visual spec](EVERWING_VISUAL_SPEC.md) for historical public reference sources, provisional screen ratios and measurement gaps. Boss and crew enlarged; original art only. Consolidated tests pending.

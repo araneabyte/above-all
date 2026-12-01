@@ -1,7 +1,7 @@
 extends RefCounted
 # Local evidence format; NEVER trust a client replay or score without server validation.
 const Combat = preload("res://scripts/combat/combat_world.gd")
-const RULESET := "boss-0.7.2"
+const RULESET := "boss-0.7.3"
 const MAX_TICKS: int = 18000
 const START := Vector2(240,700)
 var config: Dictionary = {}

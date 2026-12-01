@@ -96,3 +96,6 @@
 
 ## v0.7.2 boss scale checkpoint
 - Boss sprite draw box increased from 124 to 240 logical pixels (half of arena width), collision radius 42 to 88. Fully offscreen entry, lower arena position, bounded drift, updated fragment and warning positions. Ruleset boss-0.7.2; old replays incompatible, candidate server SQL updated but not deployed. Tests expanded but not executed. Procedural art remains temporary.
+
+## v0.7.3 visual proportion checkpoint
+- Owner asked to use EverWing reference proportions rather than arbitrary scaling. Added docs/EVERWING_VISUAL_SPEC.md with public sources, approximate targets and limits. Boss draw box 384, visible fallback silhouette ~74% of playfield, core radius 132; Guardian 112×118, sidekicks 58×58, shared clamped companion firing/visual positions, distinct original boss fallback vector. Ruleset boss-0.7.3; old replays incompatible, candidate SQL updated but not deployed. No runtime or device validation.

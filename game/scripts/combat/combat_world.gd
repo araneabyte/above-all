@@ -14,11 +14,14 @@ const WARNING_TICKS: int = 75
 const BOSS_ALERT_TICKS: int = 90
 const BOSS_ENTRY_TICKS: int = 90
 const BOSS_RECOVERY_TICKS: int = 150
-const BOSS_SIZE: float = 240.0
-const BOSS_RADIUS: float = 88.0
-const BOSS_ARENA_Y: float = 270.0
-const BOSS_ENTRY_Y: float = -144.0
-const BOSS_DRIFT: float = 92.0
+const BOSS_SIZE: float = 384.0
+const BOSS_RADIUS: float = 132.0
+const BOSS_ARENA_Y: float = 345.0
+const BOSS_ENTRY_Y: float = -216.0
+const BOSS_DRIFT: float = 32.0
+const GUARDIAN_SIZE: Vector2 = Vector2(112,118)
+const COMPANION_SIZE: Vector2 = Vector2(58,58)
+const COMPANION_OFFSET: float = 76.0
 
 var assist_relief: float = 0.2
 var next_entity_id: int = 0
@@ -199,6 +202,9 @@ func activate_skill() -> void:
 			return
 	charge = 0
 
+static func companion_position(player: Vector2,slot: int) -> Vector2:
+	return Vector2(clampf(player.x+(-COMPANION_OFFSET if slot==0 else COMPANION_OFFSET),COMPANION_SIZE.x*0.5,WIDTH-COMPANION_SIZE.x*0.5),player.y+4)
+
 func fire(p: Vector2, damage: int, role: String = "", element: String = "", velocity: Vector2 = Vector2(0,-780)) -> void:
 	shots.append({"pos":p,"damage":damage,"role":role,"element":element,"vel":velocity,"hits":[]})
 
@@ -229,7 +235,7 @@ func step(player: Vector2) -> void:
 		var role := str(pet["role"])
 		var interval := 12 if role == "rapid" else 20
 		if ticks % interval == (slot * 5):
-			var origin := player + Vector2(-36 if slot == 0 else 36,4)
+			var origin := companion_position(player,slot)
 			var d := int(pet_stages.get(id,1))
 			fire(origin,d,role,str(pet["element"]))
 			if role == "multi" or active("echo"):
@@ -404,8 +410,8 @@ func _update_boss(player: Vector2) -> void:
 	if int(boss["phase"]) == 1 and int(boss["hp"])*2 <= int(boss["max_hp"]):
 		boss["phase"] = 2
 		if boss["pattern"] == "split":
-			spawn_enemy(p+Vector2(-96,76),12,0,false,"fragment")
-			spawn_enemy(p+Vector2(96,76),12,0,false,"fragment")
+			spawn_enemy(p+Vector2(-145,100),12,0,false,"fragment")
+			spawn_enemy(p+Vector2(145,100),12,0,false,"fragment")
 	var interval := 108 if int(boss["phase"]) == 1 else 80
 	if assisted:
 		interval += roundi(80.0*assist_relief)

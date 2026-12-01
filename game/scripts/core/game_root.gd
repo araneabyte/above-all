@@ -303,18 +303,18 @@ func _draw() -> void:
 		return
 	_draw_combat()
 	effects.paint(self)
-	draw_circle(player_position, 27.0, Color(0.2, 0.6, 1.0, 0.13))
+	draw_circle(player_position, 42.0, Color(0.2, 0.6, 1.0, 0.13))
 	var spec := Catalog.character(combat.character_id)
 	var flap := sin(float(run.ticks)*0.15)*3.0
 	if run.phase == RunState.Phase.DEFEATED:
 		flap += 9.0
-	_draw_sprite(str(spec["id"]),Color(spec["color"]).darkened(0.45) if run.phase == RunState.Phase.DEFEATED else Color(spec["color"]),player_position+Vector2(0,flap),Vector2(66,70),int(run.ticks/7))
+	_draw_sprite(str(spec["id"]),Color(spec["color"]).darkened(0.45) if run.phase == RunState.Phase.DEFEATED else Color(spec["color"]),player_position+Vector2(0,flap),Combat.GUARDIAN_SIZE,int(run.ticks/7))
 	for slot in range(combat.pet_ids.size()):
 		var id := str(combat.pet_ids[slot])
 		if not id.is_empty():
-			_draw_sprite("pet",Color("#eac981") if slot==0 else Color("#94ddff"),player_position+Vector2(-40 if slot==0 else 40,8+flap),Vector2(35,35),int(run.ticks/8)+slot)
+			_draw_sprite("pet",Color("#eac981") if slot==0 else Color("#94ddff"),Combat.companion_position(player_position,slot)+Vector2(0,4+flap),Combat.COMPANION_SIZE,int(run.ticks/8)+slot)
 	if combat.active("rush") or combat.active("shield"):
-		draw_arc(player_position,29,0,TAU,32,Color("#c7f9ff"),3,true)
+		draw_arc(player_position,45,0,TAU,48,Color("#c7f9ff"),3,true)
 	if not combat.blade.is_empty():
 		var pos: Vector2 = combat.blade["pos"]
 		draw_arc(pos,15,0,TAU,20,Color("#ffc5ae"),4,true)
@@ -383,7 +383,7 @@ func _draw_combat() -> void:
 		draw_arc(p,radius,0,TAU,48,Color(tint,0.75),2,true)
 		_draw_sprite("boss",tint,p,Vector2(Combat.BOSS_SIZE,Combat.BOSS_SIZE),int(run.ticks/12))
 		if entering:
-			_boss_banner(str(b["name"]),"APPROACHING",435.0,tint)
+			_boss_banner(str(b["name"]),"APPROACHING",580.0,tint)
 		else:
 			var ratio:=clampf(float(b["hp"])/float(b["max_hp"]),0,1)
 			draw_rect(Rect2(40,104,400,42),Color(0.04,0.07,0.11,0.90))
@@ -393,7 +393,7 @@ func _draw_combat() -> void:
 			draw_line(Vector2(240,133),Vector2(240,140),Color("#f5e6cb"),1,true)
 			if bool(b["warning"]):
 				draw_arc(p,Combat.BOSS_SIZE*0.53,-PI,0,48,Color("#ffab83"),3,true)
-				_center_text("ATTACK INCOMING",p.y+Combat.BOSS_SIZE*0.5+25.0,14,Color("#ffbc94"))
+				_center_text("ATTACK INCOMING",p.y+Combat.BOSS_SIZE*0.5+16.0,14,Color("#ffbc94"))
 	elif combat.boss_alert>0:
 		_boss_banner("BOSS APPROACHING",combat.upcoming_boss_name(),280.0,Color("#f0bd7a"))
 	elif combat.boss_recovery>0:
