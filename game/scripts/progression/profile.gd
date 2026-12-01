@@ -25,6 +25,8 @@ func load_profile() -> void:
 			data[key] = parsed[key]
 		elif key in ["coins","best","assist_best","eggs","energy","runs"] and parsed.has(key) and parsed[key] is float:
 			data[key] = maxi(0, int(parsed[key]))
+	if not parsed.has("stacks"):
+		data["stacks"] = {}
 	_ensure_stacks()
 
 func save_profile() -> bool:

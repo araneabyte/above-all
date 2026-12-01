@@ -42,6 +42,19 @@ func _test() -> void:
 	check(not c.defeated,"telegraph not lethal")
 	c.step(Vector2(240,700))
 	check(c.defeated,"active hazard lethal")
+	var legacy := Profile.new()
+	legacy.path = "user://above_all_legacy_%s.json" % str(Time.get_ticks_usec())
+	var legacy_data := legacy.defaults()
+	legacy_data.erase("stacks")
+	legacy_data["pets"]["spark"] = 3
+	legacy_data["evolution"]["spark"] = 2
+	var f := FileAccess.open(legacy.path,FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(legacy_data))
+		f.close()
+	legacy.load_profile()
+	check(legacy.data["stacks"]["spark"] == [2,1,0],"legacy companion counts preserved")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(legacy.path))
 	var p := Profile.new()
 	p.path="user://above_all_advanced_%s.json" % str(Time.get_ticks_usec())
 	p.load_profile()
