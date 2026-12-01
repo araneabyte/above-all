@@ -16,10 +16,10 @@ Choose character, companion families and mode. Drag to steer; auto-fire. Space/S
 ```sh
 bash tools/test_all.sh
 ```
-Six v0.4.0 suites passed at 77a059a; eight v0.6.0 suites pending. Backend execution remains pending. See [validation scope](docs/VALIDATION_V030.md).
+All eight v0.6.0 Godot suites passed on the owner's Mac at commit 73ddc12. Backend execution remains pending. See [validation scope](docs/VALIDATION_V030.md).
 
 ## Limitations
-13 character entries, 20 companion families and 8 original boss designs (eighth is an original addition, not an identified historical boss). Prototype mechanics and original procedural graphics are not final anime assets. Same-stage evolution still uses family XP. Local replay consistency and pending run summaries do not provide server authority. Candidate backend and client transport source added; live deployment, account UI, secure session storage, server replay worker, multiplayer gameplay, verified ads, final artwork/audio, mobile UX and Android release remain open. See docs/BACKEND_STAGING.md.
+13 character entries, 20 companion families and 8 original boss designs (eighth is an original addition, not an identified historical boss). Prototype mechanics and original procedural graphics are not final anime assets. Same-stage evolution still uses family XP. Local replay consistency and pending run summaries do not provide server authority. Candidate backend and client transport source added; live deployment, online UI manual validation, secure session storage, deployed server replay worker, multiplayer gameplay, verified ads, final artwork/audio, mobile UX and Android release remain open. See docs/BACKEND_STAGING.md.
 
 See [v0.5.0 integration handoff](docs/INTEGRATION_V050.md) for online UI, trusted worker and Android debug export instructions.
 

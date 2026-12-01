@@ -173,4 +173,4 @@ Online panel and account-bound practice receipts, starter Challenge issuance and
 
 ## v0.6.0 checkpoint
 
-Candidate async shared raid HP contribution through trusted replay boss damage, account-scoped durable finished replay and submission status, local discard, candidate SQL generation defect repair, Android version bump. Eight Godot suites and SQL fixtures unexecuted. Not real-time multiplayer, no distinct raid arena, no live deployment or secure persistent login. No final art or ad provider.
+Candidate async shared raid HP contribution through trusted replay boss damage, account-scoped durable finished replay and submission status, local discard, candidate SQL generation defect repair, Android version bump. All eight Godot suites passed at 73ddc12 per owner terminal evidence on 2026-12-01. SQL fixtures and live service tests remain unexecuted. Row acceptance criteria remain conservative. Not real-time multiplayer, no distinct raid arena, no live deployment or secure persistent login. No final art or ad provider.

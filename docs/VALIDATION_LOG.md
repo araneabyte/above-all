@@ -77,3 +77,10 @@
 ## 2026-12-01 — v0.6.0 partial execution and targeted fix
 - Owner tested cb073da8a6d572101e999ba6ada9945bbf92cd34 on Godot 4.7.2. First six suites passed; integration_smoke failed to parse because constant Panel shadows the native Panel class at line 5. Raid suite was not reached. Bot sample and hatch counts unchanged; six-seed total score 5685, peak entities 51.
 - Targeted repair: rename alias to OnlinePanelScript, explicitly type online panel/client with their script types, and extend integration smoke to instantiate actual main scene with temporary profile path and start offline practice. No balance, SQL, or network behavior changes. Re-run consolidated tests; fix is not independently executed. Backend and Android remain unvalidated.
+
+## 2026-12-01 — v0.6.0 consolidated retest
+- Tested source: 73ddc12441c58eb04aa6cc778965511a9fb10d22; owner reports fast-forward from cb073da and runs bash tools/test_all.sh on Godot 4.7.2 (macOS).
+- Result: all 8 Godot suites passed according to owner-provided terminal output. Previous native Panel naming conflict resolved. Assistant did not independently execute the tests.
+- New passing suites cover account-bound practice sync and receipt persistence, trusted starter replay validation and tampering rejection, standalone online panel and gameplay scene initialization, practice startup without network, actual boss damage excluding overkill, trusted computed boss damage, account-scoped durable attempt reload, wrong-attempt refusal, receipt persistence, replay removal and discard.
+- Prior six suites passed again. Single-seed score 760, coins 20, wave 6, bosses 0, ticks 863, peak entities 42; hatch counts 1967/2296/737 of 5000; six-seed total score 5685, peak entities 51.
+- No gameplay/backend source changes in this documentation checkpoint. PostgreSQL fixtures, Edge API, worker process, actual server auth and raid transactions, network concurrency, security review, GUI/touch/audio, final artwork and Android export/device tests remain pending. No hosted project modified.
