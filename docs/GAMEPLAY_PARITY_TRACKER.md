@@ -1,0 +1,150 @@
+# Above All — Gameplay Parity Tracker
+
+Status baseline: 2026-12-01. Owner-approved direction: faithfully reproduce the breadth and feel of EverWing's gameplay using independently implemented code and original creative content. This is a planning document, not a claim that any feature is implemented.
+
+Source: [Notion research and development plan](https://app.notion.com/p/429fc50fd4bc81cca8b6efd4f00cf53d), especially §§2–4 and 7. Historical observations are version-specific; do not invent exact values or copy protected assets, characters, names, audio, UI, or code. Exact timings, spawn probabilities, hitboxes, score formula and balance are open research/tuning items. Original additions and product constraints override historical parity.
+
+**Status lifecycle:** PLANNED → IN_PROGRESS → IMPLEMENTED → VERIFIED. BLOCKED / NEEDS_RESEARCH where applicable. Mark VERIFIED only with reproducible test evidence (commit, test/device, result). P0 = core prototype; P1 = RPG progression and content; P2 = online/live/social. P0/P1 means basic coverage first and polish later. Priorities are proposed implementation sequencing.
+
+## CORE — P0
+
+| ID | Mechanic | Acceptance criteria | Status | Reference |
+| --- | --- | --- | --- | --- |
+| CORE-01 | Portrait scrolling playfield | Responsive aspect ratio; stable world coordinates and scrolling. | PLANNED | §2.1, §3.6 |
+| CORE-02 | Drag steering | Touch and mouse; clamp bounds, handle release and pause without jumps. | PLANNED | §2.1, §3.6 |
+| CORE-03 | Automatic fire | Independent fire cadence, damage and hit feedback; no tap required. | PLANNED | §2.1, §3.6 |
+| CORE-04 | Collision and defeat | Readable hitboxes; standard fatal enemy, projectile or meteor contact; explicit exceptions. | PLANNED | §2.1, §3.6 |
+| CORE-05 | Score and personal best | Deterministic combat/pickup scoring; clean and assisted records separate. | PLANNED | §2.1, §3.6 |
+| CORE-06 | Run lifecycle | Loadout, countdown, active, pause, boss, defeat, revive, settlement, retry. | PLANNED | §2.1, §3.6 |
+| CORE-07 | Difficulty and waves | Seeded escalating waves; post-boss escalation; preserve reachable escape lanes. | PLANNED | §2.1, §3.6 |
+| CORE-08 | Coins and drops | Collect once; show run earnings; settle atomically. | PLANNED | §2.1, §3.6 |
+| CORE-09 | Input and feedback | Touch responsiveness, hit flash, sound cues, accessible visual warnings. | PLANNED | §2.1, §3.6 |
+
+## ENC — P0
+
+| ID | Mechanic | Acceptance criteria | Status | Reference |
+| --- | --- | --- | --- | --- |
+| ENC-01 | Normal enemy rows | Configurable formations, health, speed, gap and progression; historical reference has 12 normal entries. | PLANNED | §2.2 |
+| ENC-02 | Elemental enemy variants | Original ice, toxic, shadow and fire behavior; test each. | PLANNED | §2.2 |
+| ENC-03 | Reward-marked enemy | Readable cue for bonus drops; predictable collection opportunity. | PLANNED | §2.2 |
+| ENC-04 | Meteor hazard | Fast descending hazard; warning, collision, rush/clearing interactions. | PLANNED | §2.2 |
+| ENC-05 | Explosive flying enemy | Telegraph detonation; validate blast radius and chain rules. | PLANNED | §2.2 |
+| ENC-06 | Treasure chest target | Optional destructible reward; configurable loot. | PLANNED | §2.2 |
+| ENC-07 | Armored loot encounter | Durable special enemy with distinct reward and pacing. | PLANNED | §2.2 |
+| ENC-08 | Seasonal spawned targets | Companion-triggered themed enemies; original content, explicit trigger. | PLANNED | §2.2 |
+
+## PWR — P0
+
+| ID | Mechanic | Acceptance criteria | Status | Reference |
+| --- | --- | --- | --- | --- |
+| PWR-01 | Temporary attack level | Pickup increases run-only bullet level, configurable cap; reset on new run. | PLANNED | §2.6 |
+| PWR-02 | Extra bullets | Timed multi-shot; stacking and expiration defined. | PLANNED | §2.6 |
+| PWR-03 | Magnet | Timed pickup attraction; persistent character/passive variants. | PLANNED | §2.6 |
+| PWR-04 | Rush | Temporary speed, invulnerability and clearing; restore normal state cleanly. | PLANNED | §2.6 |
+| PWR-05 | Time slowdown | Bounded slow effect; define simulation clocks and expiration. | PLANNED | §2.6 |
+| PWR-06 | Screen clearing blast | Remove eligible enemies/projectiles and meteor interaction; award rules explicit. | PLANNED | §2.6 |
+| PWR-07 | Gem/crystal pickups | Multiple reward tiers, original presentation, configurable values. | PLANNED | §2.6 |
+| PWR-08 | Raid energy | Boss drops feed raid attempts; defer online settlement until raid milestone. | PLANNED | §2.6 |
+| PWR-09 | Shield or second chance | Proposed original protection variant; not asserted as universal EverWing rule. | PLANNED | §2.6 |
+| PWR-10 | Effect composition | Test overlaps, refresh, duplicate skills, pause, death and restart. | PLANNED | §2.6 |
+
+## BOSS — P0
+
+| ID | Mechanic | Acceptance criteria | Status | Reference |
+| --- | --- | --- | --- | --- |
+| BOSS-01 | Boss encounter director | Entry, telegraph, HP, attack scheduler, phases, defeat and reward; avoid impossible patterns. | PLANNED | §2.5 |
+| BOSS-02 | Spread and aimed shots | Wide slow spreads, faster targeted attacks and later rebounds. | PLANNED | §2.5 |
+| BOSS-03 | Asymmetric arcs | One-sided arcs escalating into wider volleys. | PLANNED | §2.5 |
+| BOSS-04 | Splitting boss | Large body divides into smaller threats; clear all required targets. | PLANNED | §2.5 |
+| BOSS-05 | Summoner and vortex | Subordinate spirits with distinct attacks and area hazard. | PLANNED | §2.5 |
+| BOSS-06 | Ice hazards | Splitting snowballs and ceiling/floor attacks with warning. | PLANNED | §2.5 |
+| BOSS-07 | Ice-themed phase boss | Original phase design; historical exact timings unresolved. | PLANNED | §2.5 |
+| BOSS-08 | Mechanical boss | Aimed missiles, descending explosives, rotating weapon patterns. | PLANNED | §2.5 |
+| BOSS-09 | Boss scaling and variants | Elemental weakness, later-stage pattern changes, original enhancements. | PLANNED | §2.5 |
+| BOSS-10 | Roster reconciliation | Research summary counts eight bosses while detailed table has seven named entries; resolve eighth before claiming coverage. | NEEDS_RESEARCH | §2.5 |
+
+## CHAR — P1
+
+| ID | Mechanic | Acceptance criteria | Status | Reference |
+| --- | --- | --- | --- | --- |
+| CHAR-01 | Four starter archetypes | Fairy, Mech, Crossbreed, Steampunk; original names, art and lore. | PLANNED | §2.3, §7.3 |
+| CHAR-02 | Character leveling | Permanent XP and upgrades separate from run attack level. | PLANNED | §2.3, §7.3 |
+| CHAR-03 | Training specialist | Companion XP bonus. | PLANNED | §2.3, §7.3 |
+| CHAR-04 | Quest specialist | Reduced dispatch duration. | PLANNED | §2.3, §7.3 |
+| CHAR-05 | Coin specialist | Configurable income boost. | PLANNED | §2.3, §7.3 |
+| CHAR-06 | Attraction specialist | Persistent pickup attraction. | PLANNED | §2.3, §7.3 |
+| CHAR-07 | Second-chance specialist | Defined recovery state and score eligibility. | PLANNED | §2.3, §7.3 |
+| CHAR-08 | Charged invulnerability | Active charged damage/protection ability. | PLANNED | §2.3, §7.3 |
+| CHAR-09 | Companion synergy ability | Temporary companion copies or loadout-dependent ability. | PLANNED | §2.3, §7.3 |
+| CHAR-10 | Elemental flexibility | Flexible elemental attack behavior. | PLANNED | §2.3, §7.3 |
+| CHAR-11 | Pickup-triggered rush | Collect themed items to charge rush. | PLANNED | §2.3, §7.3 |
+| CHAR-12 | Piercing/freezing ability | Line attacks and controlled status effects. | PLANNED | §2.3, §7.3 |
+| CHAR-13 | Returning projectile | Catch returning projectile for partial recharge. | PLANNED | §2.3, §7.3 |
+| CHAR-14 | Character acquisition | Starter, milestones, clean score plus earned coin premium unlock; no cash purchases. | PLANNED | §2.3, §7.3 |
+
+## PET — P1
+
+| ID | Mechanic | Acceptance criteria | Status | Reference |
+| --- | --- | --- | --- | --- |
+| PET-01 | Two companion slots | Proposed; enforce ownership and allowed loadouts. | PLANNED | §2.4, §7.3 |
+| PET-02 | Eight initial companions | Original designs, distinct roles; expand catalog after MVP. | PLANNED | §2.4, §7.3 |
+| PET-03 | Independent firing | Companion damage cadence and projectile positions. | PLANNED | §2.4, §7.3 |
+| PET-04 | Homing and multi-shot | Seeking projectile and multiple projectile roles. | PLANNED | §2.4, §7.3 |
+| PET-05 | Piercing and poison | Hit-through and damage-over-time, with explicit stacking. | PLANNED | §2.4, §7.3 |
+| PET-06 | Elemental system | Fire, light, nature, shadow, water and flexible counterpart; test weakness matrix. | PLANNED | §2.4, §7.3 |
+| PET-07 | Boss damage specialist | Configurable bonus against bosses. | PLANNED | §2.4, §7.3 |
+| PET-08 | Pickup and treasure specialist | Magnet, item chance/duration, gems or chest bonuses. | PLANNED | §2.4, §7.3 |
+| PET-09 | Quest and projectile utility | Quest speed and projectile removal skills. | PLANNED | §2.4, §7.3 |
+| PET-10 | Egg acquisition and hatch | Original pools and disclosed odds; earned gameplay only. | PLANNED | §2.4, §7.3 |
+| PET-11 | Rarity and XP | Data-driven tiers, levels and damage curves. | PLANNED | §2.4, §7.3 |
+| PET-12 | Evolution | Duplicate-based staged evolution; original matching trait system; atomic consumption. | PLANNED | §2.4, §7.3 |
+| PET-13 | Duplicate passive composition | Explicit diminishing effect rules and deterministic calculation. | PLANNED | §2.4, §7.3 |
+| PET-14 | Catalog expansion | Reference index 71 historical lines, not a mandate to copy names or designs; cover skill families. | PLANNED | §2.4, §7.3 |
+
+## META — P1
+
+| ID | Mechanic | Acceptance criteria | Status | Reference |
+| --- | --- | --- | --- | --- |
+| META-01 | Inventory and equipment | Owned characters, companions, eggs and equipped selection. | PLANNED | §4, §7.4 |
+| META-02 | Run settlement ledger | Integer coins, unique event IDs, exactly-once rewards. | PLANNED | §4, §7.4 |
+| META-03 | Premium score gate | Clean qualifying personal best plus earned coins; atomic purchase. | PLANNED | §4, §7.4 |
+| META-04 | Quest dispatch | Timed character/companion assignments, unavailable while dispatched, claim once. | PLANNED | §4, §7.4 |
+| META-05 | Economy simulation | Test earn rates, gates, hatch odds, duplicates and inflation. | PLANNED | §4, §7.4 |
+| META-06 | Local saves | Versioned atomic saves, restart and migration recovery. | PLANNED | §4, §7.4 |
+| META-07 | Offline provisional rewards | Outbox, sync receipts and conflict handling; never replace server balance blindly. | PLANNED | §4, §7.4 |
+
+## ONLINE — P2
+
+| ID | Mechanic | Acceptance criteria | Status | Reference |
+| --- | --- | --- | --- | --- |
+| ONLINE-01 | Account and recovery | 3–6 ASCII alphanumeric username; seven-digit PIN as string; secure sessions, recovery code, throttling. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-02 | Sync and backend authority | Idempotent events, server-side economy checks, multi-device reconciliation. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-03 | Score validation | Versioned rules and seeds; clean/assisted/provisional labels; no claim of offline tamper-proofing. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-04 | Leaderboards and friends | Eligible scores, comparisons and shareable results. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-05 | Cooperative boss raid | Shared boss health, contributions, expiry, rewards and single claims; no real-time dependency initially. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-06 | Raid progression and reset | Configurable scheduling, participation rules, tier rewards and reconnect tests. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-07 | Referral and events | Optional referrals, limited events, original rewards; avoid forced invitations. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-08 | Rewarded revive | Optional verified ad completion after defeat; decline/no fill/failure paths, no forced ads or IAP. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-09 | Player intelligence and Assist | Bounded adaptive encounter selection; fixed Challenge rules unaffected. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-10 | Telemetry and simulation | Minimal events, deterministic replay and automated player bots. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-11 | Experiments, analytics and privacy | Consent, fairness floors, rollback, separate ad analytics from combat. | PLANNED | §2.5, §4, §7.5–7.8 |
+
+## UX — P0/P1
+
+| ID | Mechanic | Acceptance criteria | Status | Reference |
+| --- | --- | --- | --- | --- |
+| UX-01 | Gameplay HUD | Score, coins, boss HP, active boosts, pause and clear warnings. | PLANNED | §3, §7.9 |
+| UX-02 | Menus and results | Title, home, loadout, collections, upgrades, defeat, results, retry, settings and sync states. | PLANNED | §3, §7.9 |
+| UX-03 | Scrolling environments | Original parallax backgrounds, distinct hazards and readable depth. | PLANNED | §3, §7.9 |
+| UX-04 | Original character assets | AI-assisted original art, transparent atlases, pivots, flight/attack/hit/defeat animation. | PLANNED | §3, §7.9 |
+| UX-05 | Combat VFX and audio | Original bullets, pickups, damage, boss cues and effects; music/SFX controls. | PLANNED | §3, §7.9 |
+| UX-06 | Mobile performance | Object pooling where justified, frame profiling, touch device tests and offline smoke test. | PLANNED | §3, §7.9 |
+
+## Release gates
+
+- Core prototype: all essential P0 combat paths tested with placeholder art; no backend dependency per frame.
+- Content/progression milestone: initial four archetypes and eight companions, all selected boss/hazard and power-up patterns, durable local progression.
+- Full parity: every row verified or an explicit owner-approved difference recorded, with open historical questions reconciled or documented. No claim of 1:1 historical numerical accuracy until measured.
+- Production: original art/audio license records, Android device performance, security/privacy validation and backend reconciliation tests.
+
+Total tracker rows: 89. No feature has been implemented or tested as part of this documentation commit.
