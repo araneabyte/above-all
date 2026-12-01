@@ -28,7 +28,11 @@ func _test() -> void:
 	for i in range(Combat.BOSS_ENTRY_TICKS):
 		c.step(Vector2(240,700))
 	check(c.boss_entry==0 and c.boss_ticks==0 and c.hostile.is_empty(),"entrance completes before attack clock")
-	check(is_equal_approx(float(c.boss["pos"].y),185.0),"boss settles in arena")
+	check(is_equal_approx(float(c.boss["pos"].y),Combat.BOSS_ARENA_Y),"boss settles in arena")
+	check(Combat.BOSS_SIZE>=Combat.WIDTH*0.5,"boss fills half arena width")
+	check(is_equal_approx(float(c.boss["radius"]),Combat.BOSS_RADIUS),"larger collision core")
+	check(Combat.BOSS_ARENA_Y-Combat.BOSS_SIZE*0.5>=146.0,"boss below HP bar")
+	check(Combat.BOSS_DRIFT+Combat.BOSS_SIZE*0.5<=Combat.WIDTH*0.5-12.0,"boss stays within edges")
 	for i in range(83):
 		c.step(Vector2(240,700))
 	check(c.hostile.is_empty(),"no premature boss attack")
@@ -45,7 +49,7 @@ func _test() -> void:
 	check(c.wave==previous_wave and c.boss_recovery==0,"no wave during recovery")
 	c.reset(42)
 	check(c.boss_entry==0 and c.boss_alert==0 and c.boss_recovery==0,"reset transitions")
-	check(Replay.RULESET=="boss-0.7.1","new deterministic ruleset")
+	check(Replay.RULESET=="boss-0.7.2","new deterministic ruleset")
 	if failures==0:
 		print("PASS: boss entrance, telegraph and victory pacing tests")
 	quit(0 if failures==0 else 1)

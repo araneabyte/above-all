@@ -14,6 +14,11 @@ const WARNING_TICKS: int = 75
 const BOSS_ALERT_TICKS: int = 90
 const BOSS_ENTRY_TICKS: int = 90
 const BOSS_RECOVERY_TICKS: int = 150
+const BOSS_SIZE: float = 240.0
+const BOSS_RADIUS: float = 88.0
+const BOSS_ARENA_Y: float = 270.0
+const BOSS_ENTRY_Y: float = -144.0
+const BOSS_DRIFT: float = 92.0
 
 var assist_relief: float = 0.2
 var next_entity_id: int = 0
@@ -368,7 +373,7 @@ func _step_boss_transition(player: Vector2) -> void:
 		boss_entry-=1
 		var t:=1.0-float(boss_entry)/float(BOSS_ENTRY_TICKS)
 		var ease_out:=1.0-pow(1.0-t,3)
-		boss["pos"]=Vector2(240,lerpf(-100.0,185.0,ease_out))
+		boss["pos"]=Vector2(240,lerpf(BOSS_ENTRY_Y,BOSS_ARENA_Y,ease_out))
 		return
 	if boss_recovery>0:
 		boss_recovery-=1
@@ -383,7 +388,7 @@ func _spawn_boss(with_entrance: bool = false) -> void:
 	boss_entry=BOSS_ENTRY_TICKS if with_entrance else 0
 	next_boss_wave = wave + 6
 	var hp := 90 + boss_count * 35
-	boss = {"name":spec["name"],"pattern":spec["pattern"],"weakness":spec["weakness"],"hp":hp,"max_hp":hp,"pos":Vector2(240,-100 if with_entrance else -60),"radius":42.0,"phase":1,"warning":false,"flash":0}
+	boss = {"name":spec["name"],"pattern":spec["pattern"],"weakness":spec["weakness"],"hp":hp,"max_hp":hp,"pos":Vector2(240,BOSS_ENTRY_Y),"radius":BOSS_RADIUS,"phase":1,"warning":false,"flash":0}
 
 func _update_boss(player: Vector2) -> void:
 	if boss.is_empty():
@@ -393,14 +398,14 @@ func _update_boss(player: Vector2) -> void:
 	boss_ticks += 1
 	boss["flash"]=maxi(0,int(boss.get("flash",0))-1)
 	var p: Vector2 = boss["pos"]
-	p.y = move_toward(p.y,185.0,2.8)
-	p.x = 240.0 + sin(float(boss_ticks)*0.018)*130.0
+	p.y = move_toward(p.y,BOSS_ARENA_Y,2.8)
+	p.x = clampf(240.0 + sin(float(boss_ticks)*0.018)*BOSS_DRIFT,BOSS_SIZE*0.5+12.0,WIDTH-BOSS_SIZE*0.5-12.0)
 	boss["pos"] = p
 	if int(boss["phase"]) == 1 and int(boss["hp"])*2 <= int(boss["max_hp"]):
 		boss["phase"] = 2
 		if boss["pattern"] == "split":
-			spawn_enemy(p+Vector2(-55,35),12,0,false,"fragment")
-			spawn_enemy(p+Vector2(55,35),12,0,false,"fragment")
+			spawn_enemy(p+Vector2(-96,76),12,0,false,"fragment")
+			spawn_enemy(p+Vector2(96,76),12,0,false,"fragment")
 	var interval := 108 if int(boss["phase"]) == 1 else 80
 	if assisted:
 		interval += roundi(80.0*assist_relief)

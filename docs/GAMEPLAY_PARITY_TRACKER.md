@@ -182,3 +182,7 @@ Mobile home and collection refresh, separate settings, preview/results, clearer 
 ## v0.7.1 boss encounter polish
 
 Pre-boss warning and retreat, protected entrance, post-entry attack clock, attack telegraph, name/phase HP bar, hit flash, victory cue and recovery. Deterministic new ruleset and tenth test suite. Phase two retains existing attack patterns; no distinct final boss illustrations. Source pending runtime/visual validation.
+
+## v0.7.2
+
+Larger boss draw box and collision core, bounded arena movement and aligned HUD/telegraph. Source pending consolidated runtime validation.

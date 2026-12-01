@@ -131,9 +131,9 @@ func _physics_process(delta: float) -> void:
 	combat.step(player_position)
 	effects.advance()
 	if combat.bosses_defeated>old_wins:
-		effects.emit(previous_boss_pos,Color("#ffdc89"),170)
+		effects.emit(previous_boss_pos,Color("#ffdc89"),210)
 	elif old_entry>0 and combat.boss_entry==0:
-		effects.emit(Vector2(240,185),Color("#e5b8ff"),110)
+		effects.emit(Vector2(240,Combat.BOSS_ARENA_Y),Color("#e5b8ff"),155)
 	elif combat.coins>old_coins:
 		effects.emit(player_position,Color("#f8d375"),42)
 	elif combat.boss_count>old_boss:
@@ -378,12 +378,12 @@ func _draw_combat() -> void:
 		elif bool(b["warning"]):
 			tint=tint.lerp(Color("#ff765f"),0.65)
 		var entering:=combat.boss_entry>0
-		var radius:=48.0+sin(float(run.ticks)*0.08)*3.0
-		draw_circle(p,64,Color(tint,0.10))
+		var radius:=float(b["radius"])+18.0+sin(float(run.ticks)*0.08)*3.0
+		draw_circle(p,Combat.BOSS_SIZE*0.54,Color(tint,0.10))
 		draw_arc(p,radius,0,TAU,48,Color(tint,0.75),2,true)
-		_draw_sprite("boss",tint,p,Vector2(124,124),int(run.ticks/12))
+		_draw_sprite("boss",tint,p,Vector2(Combat.BOSS_SIZE,Combat.BOSS_SIZE),int(run.ticks/12))
 		if entering:
-			_boss_banner(str(b["name"]),"APPROACHING",350.0,tint)
+			_boss_banner(str(b["name"]),"APPROACHING",435.0,tint)
 		else:
 			var ratio:=clampf(float(b["hp"])/float(b["max_hp"]),0,1)
 			draw_rect(Rect2(40,104,400,42),Color(0.04,0.07,0.11,0.90))
@@ -392,8 +392,8 @@ func _draw_combat() -> void:
 			draw_rect(Rect2(55,133,370*ratio,7),tint)
 			draw_line(Vector2(240,133),Vector2(240,140),Color("#f5e6cb"),1,true)
 			if bool(b["warning"]):
-				draw_arc(p,60,-PI,0,32,Color("#ffab83"),3,true)
-				_center_text("ATTACK INCOMING",p.y+86,12,Color("#ffbc94"))
+				draw_arc(p,Combat.BOSS_SIZE*0.53,-PI,0,48,Color("#ffab83"),3,true)
+				_center_text("ATTACK INCOMING",p.y+Combat.BOSS_SIZE*0.5+25.0,14,Color("#ffbc94"))
 	elif combat.boss_alert>0:
 		_boss_banner("BOSS APPROACHING",combat.upcoming_boss_name(),280.0,Color("#f0bd7a"))
 	elif combat.boss_recovery>0:

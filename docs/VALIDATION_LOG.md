@@ -93,3 +93,6 @@
 
 ## v0.7.1 boss pacing checkpoint
 - Owner reported abrupt boss arrival. Added 90-tick alert, retreat/no reward for surviving enemies, 90-tick protected eased entrance, attack clock starts after entry, readable warning/name/phase/HP and impact flash, distinct palette and audio cues, 150-tick victory recovery with existing pickups. No full-screen interruption or ad influence. New ruleset boss-0.7.1; old saved replays are incompatible (not converted); existing candidate SQL seed issuance updated, not deployed. Added tenth Godot suite; v0.7.0 and v0.7.1 tests pending. No final art or visual/device validation.
+
+## v0.7.2 boss scale checkpoint
+- Boss sprite draw box increased from 124 to 240 logical pixels (half of arena width), collision radius 42 to 88. Fully offscreen entry, lower arena position, bounded drift, updated fragment and warning positions. Ruleset boss-0.7.2; old replays incompatible, candidate server SQL updated but not deployed. Tests expanded but not executed. Procedural art remains temporary.

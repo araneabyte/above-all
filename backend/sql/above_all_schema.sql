@@ -200,7 +200,7 @@ begin
    run_mode:='raid'; deadline:=least(deadline,r.ends_at);
   end if;
   insert into aa_private.run_attempts(account_id,seed,ruleset,loadout,mode,expires_at,raid_id)
-  values(uid,floor(random()*2147483647)::bigint,'boss-0.7.1','{"character":"fairy","pets":["spark","wisp"],"stages":{},"damage":0,"assist":false,"relief":0}'::jsonb,run_mode,deadline,rid)
+  values(uid,floor(random()*2147483647)::bigint,'boss-0.7.2','{"character":"fairy","pets":["spark","wisp"],"stages":{},"damage":0,"assist":false,"relief":0}'::jsonb,run_mode,deadline,rid)
   returning * into attempt;
   return jsonb_build_object('ok',true,'attempt_id',attempt.id,'mode',attempt.mode,'expires_at',attempt.expires_at,'spec',attempt.loadout||jsonb_build_object('ruleset',attempt.ruleset,'seed',attempt.seed));
  elsif p_action in ('submit_run','run_status') then
