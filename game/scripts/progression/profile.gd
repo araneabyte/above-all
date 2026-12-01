@@ -26,7 +26,7 @@ const MILESTONES := [
 ]
 
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"motion":true}
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"motion":true,"trials":{}}
 
 func _read_snapshot(location: String) -> Dictionary:
 	if not FileAccess.file_exists(location):
@@ -244,6 +244,19 @@ func quest_action(now: int, character_id: String = "", pets: Array = [], route: 
 		_add_total("expeditions")
 	else:
 		return false
+	return commit(previous)
+
+func record_trial(slot: int,damage: int,won: bool) -> bool:
+	if slot<0 or slot>=Catalog.BOSSES.size():
+		return false
+	var id:=str(Catalog.BOSSES[slot]["pattern"])
+	var current: Dictionary=data["trials"].get(id,{})
+	var improved:=maxi(damage,int(current.get("damage",0)))
+	var cleared:=won or bool(current.get("cleared",false))
+	if current=={"damage":improved,"cleared":cleared}:
+		return true
+	var previous:=data.duplicate(true)
+	data["trials"][id]={"damage":improved,"cleared":cleared}
 	return commit(previous)
 
 func _add_total(id: String,amount: int=1) -> void:

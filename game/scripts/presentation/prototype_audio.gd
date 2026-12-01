@@ -34,6 +34,12 @@ func _ready() -> void:
 	cues["rush"] = _tone(180.0,920.0,0.45)
 	cues["blast"] = _tone(520.0,140.0,0.42)
 	cues["boost"] = _tone(480.0,960.0,0.18)
+	cues["boost_attack"]=_tone(523.25,784.0,0.17)
+	cues["boost_multi"]=_tone(440.0,1046.5,0.21)
+	cues["boost_magnet"]=_tone(660.0,330.0,0.32)
+	cues["boost_slow"]=_tone(880.0,220.0,0.30)
+	cues["boost_shield"]=_tone(349.2,698.4,0.28)
+	cues["boost_energy"]=_tone(330.0,990.0,0.26)
 	cues["defeat"] = _tone(300.0,75.0,0.42)
 	cues["meteor"] = _tone(830.0,380.0,0.25)
 	cues["hatch"] = _tone(392.0,1046.5,0.48)
@@ -96,9 +102,12 @@ func _tone(from_hz: float, to_hz: float, length: float) -> AudioStreamWAV:
 	wav.data = _samples(from_hz,to_hz,length)
 	return wav
 
-func cue(id: String) -> void:
-	if sfx_enabled and is_instance_valid(voice) and cues.has(id):
-		voice.stream = cues[id]
+func cue(id: String,fallback: String="") -> void:
+	if not sfx_enabled or not is_instance_valid(voice):
+		return
+	var clip: AudioStream=cues.get(id,cues.get(fallback))
+	if clip!=null:
+		voice.stream=clip
 		voice.play()
 
 func settings(sfx: bool, play_music: bool) -> void:

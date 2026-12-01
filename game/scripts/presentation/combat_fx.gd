@@ -11,6 +11,12 @@ func emit(p: Vector2, color: Color, radius: float=30.0,kind: String="impact") ->
 		items.pop_front()
 	items.append({"pos":p,"color":color,"radius":radius,"age":0,"kind":kind})
 
+func enemy_defeat(event: Dictionary) -> void:
+	if items.size()>=LIMIT:
+		items.pop_front()
+	var tint:=Color("#ffdc83") if bool(event["reward"]) else Color("#d8a7ef")
+	items.append({"pos":event["pos"],"color":tint,"radius":float(event["radius"]),"age":0,"kind":"enemy_defeat","object":"enemy_"+str(event["kind"])})
+
 func advance() -> void:
 	for i in range(items.size()-1,-1,-1):
 		items[i]["age"]=int(items[i]["age"])+1
@@ -22,7 +28,22 @@ func paint(canvas: Node2D,bank: RefCounted) -> void:
 		var t:=float(item["age"])/24.0
 		var c: Color=item["color"]
 		c.a=(1.0-t)*0.65
+		if item.has("object"):
+			_paint_enemy(canvas,bank,item,t,c)
+			continue
 		var radius:=lerpf(8,float(item["radius"]),t)
 		if not bank.paint(canvas,"fx_"+str(item["kind"]),"burst",int(item["age"]),item["pos"],Vector2.ONE*radius*2,Color(1,1,1,1-t)):
 			canvas.draw_arc(item["pos"],radius,0,TAU,24,c,2,true)
 			canvas.draw_arc(item["pos"],radius*0.75,0,TAU,24,Color(c,c.a*0.45),1,true)
+
+func _paint_enemy(canvas: Node2D,bank: RefCounted,item: Dictionary,t: float,color: Color) -> void:
+	var p: Vector2=item["pos"]
+	var radius:=float(item["radius"])
+	var dimensions:=Vector2.ONE*(2.35*radius)
+	if bank.paint_exact(canvas,str(item["object"]),"death",int(item["age"]),p,dimensions,Color(1,1,1,1-t)):
+		return
+	for i in range(7):
+		var direction:=Vector2.from_angle(i*TAU/7.0)
+		var start:=p+direction*radius*(0.25+t*1.75)
+		canvas.draw_line(start,start+direction*radius*(0.13+0.35*(1-t)),color,2.5,true)
+	canvas.draw_arc(p,radius*(0.75+t*1.3),0,TAU,24,color,2,true)

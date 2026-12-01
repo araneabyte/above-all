@@ -1,31 +1,35 @@
-# Above All sprite attachment guide
+# Sprite attachment guide
 
-Combat objects retain their existing IDs and deterministic collision/data model. Presentation resolves textures by object ID and state. No combat code needs changing to replace art with transparent PNGs of the same framing. This is a frame-clip attachment pipeline, not a skeletal rig or a sprite-sheet atlas parser.
+Artwork resolves by object ID and state. Gameplay keeps its own hitboxes, motion, durations, and replay rules. All art loads from `game/assets/sprites/`; Android exports include textures and clip metadata.
 
-## Stable IDs and live states
-
-| Object | Folder ID | States requested in-game |
+| Object | ID | Live states |
 | --- | --- | --- |
-| Guardian | guardian_fairy, guardian_mech, guardian_<catalog ID> | idle (home/collection), flight, attack, rush, blast |
-| Companion | companion_spark, companion_wisp, companion_<catalog ID> | idle, flight, attack, rush, blast |
-| Enemy | enemy_normal, enemy_ice, enemy_toxic, enemy_shadow, enemy_fire, enemy_bomb, enemy_chest, enemy_armored, enemy_fragment, enemy_lantern | flight, hit |
-| Boss | boss_spread, boss_arc, boss_split, boss_summon, boss_ice, boss_freeze, boss_mechanical, boss_labyrinth | enter, idle, attack, phase2, hit |
-| Pickup | pickup_attack, pickup_multi, pickup_magnet, pickup_rush, pickup_speed_rush, pickup_slow, pickup_blast, pickup_shield, pickup_coin, pickup_gem, pickup_gem20, pickup_gem40, pickup_energy, pickup_star | idle |
-| Projectile | projectile_normal, projectile_fire, projectile_light, projectile_nature, projectile_water, projectile_shadow, projectile_prismatic, projectile_hostile | flight |
-| Meteor | meteor | flight |
+| Guardian | `guardian_<catalog ID>` | `idle`, `flight`, `attack`, `hit`, `rush`, `blast`, `skill`, `death`, `victory` |
+| Companion | `companion_<catalog ID>`, optional `companion_<catalog ID>_s2` / `_s3` | Guardian states plus `hatch`, `evolve` |
+| Normal and special enemies | `enemy_normal`, `enemy_ice`, `enemy_toxic`, `enemy_shadow`, `enemy_fire`, `enemy_bomb`, `enemy_chest`, `enemy_armored`, `enemy_fragment`, `enemy_lantern` | `flight`, `hit`, `windup` (armored), `death` |
+| Boss | `boss_spread`, `boss_arc`, `boss_split`, `boss_summon`, `boss_ice`, `boss_freeze`, `boss_mechanical`, `boss_labyrinth` | `enter`, `idle`, `tell`, `attack`, `hit`, `phase_transition`, `phase2`, `death` |
+| Pickup | `pickup_attack`, `pickup_multi`, `pickup_magnet`, `pickup_rush`, `pickup_speed_rush`, `pickup_slow`, `pickup_blast`, `pickup_shield`, `pickup_coin`, `pickup_gem`, `pickup_gem20`, `pickup_gem40`, `pickup_energy`, `pickup_star` | `idle` |
+| Projectile | `projectile_<element>` (`normal`, `fire`, `light`, `nature`, `water`, `shadow`, `prismatic`); `projectile_blade`, `projectile_hostile`, and hostile variants `projectile_spark`, `projectile_ember`, `projectile_arc`, `projectile_ice_seed`, `projectile_frost`, `projectile_solar`, `projectile_missile` | `flight` |
+| Meteor | `meteor`; `fx_meteor_warning`;`fx_meteor_trail` | `flight`; `tracking`, `locked`; `flight` |
+| Sky | `sky_aerie`, `sky_ember`, `sky_glacier`, `sky_umbra`, `aerie_island`, `ember_ridge`, `glacier_shard`, `umbra_island`, `sky_cloud`, `sky_mote` | `idle` |
+| Active effect | `fx_magnet`, `fx_slow`, `fx_shield`, `fx_grace`, `fx_blast`, `fx_rush`, `fx_speed_rush`, `fx_echo` | `active` |
+| Hazard and transient effects | `fx_vortex`, `fx_ice_spire`, `fx_impact`, `fx_hazard`; `fx_pickup_<kind>`, `fx_rush_start`, `fx_skill`, `fx_shield_break`, `fx_boss_defeat`, `fx_boss_arrival`, `fx_boss_rewards` | `tell` / `active` for hazards, `burst` for transient effects |
+| Incubator | `egg` | `idle` |
 
-Use game/assets/sprites/<object_id>/<state>/00.png through 15.png (1–16 consecutive frames). Files must be square 128–1024px 8-bit RGBA; consistent dimensions and pivot. Transparent framing must stay consistent with the intended draw box. The frame index loops at the existing per-object animation cadence; state-specific one-shot timing, death animation, atlas packing and skeletal rigging are future work.
+## Add a clip
 
-Example:
-```bash
-python3 tools/import_sprites.py guardian_fairy ~/Art/Fairy/flight --state flight
-python3 tools/import_sprites.py guardian_fairy ~/Art/Fairy/rush --state rush
-python3 tools/import_sprites.py boss_spread ~/Art/StormCrown/enter --state enter
-python3 tools/import_sprites.py pickup_rush ~/Art/RushFlower --state idle
+Supply up to 64 consecutive RGBA PNGs, starting with `00.png`, or an RGBA sheet with cells ordered left to right, top to bottom. All frames in a sequence share dimensions. Keep the artwork’s anchor consistent. Friendly projectiles point up. Hostile projectiles point down. Authored sprite pivots are fractions of the draw rectangle measured from the top left.
+
+```sh
+python3 tools/import_sprites.py guardian_fairy ~/Art/Fairy/flight --state flight --durations 6
+python3 tools/import_sprites.py boss_spread ~/Art/StormCrown/phase.png --state phase_transition \
+  --sheet 192 192 --frames 4 --durations 7 7 12 15 --pivot .5 .6 --scale 1.05 --once --next phase2
+python3 tools/import_sprites.py boss_spread ~/Art/StormCrown/phase_glow.png --state phase_transition \
+  --layer overlay --sheet 192 192 --frames 4
 ```
 
-Use --replace only intentionally. The importer validates the PNG header and dimensions, not art quality or all PNG chunks. Godot editor/import step is required after adding files. Lookup: exact state, idle, legacy object folder, then original procedural fallback. Pickups/projectiles/meteors have direct drawing fallback. Existing legacy folders such as fairy/00.png still work. Texture cache capped at 128 entries; restart after asset import, or invalidate the bank in editor tools. Asset IDs are presentation-only. Do not copy EverWing art or attach images without rights.
+The importer writes metadata to `clip.cfg`. One duration applies to all frames. A list applies in order. Durations use 60 ticks per second. A clip loops by default. A one-shot holds its final frame unless a `next` state is present. An encounter or character can switch states before a clip ends, so match the art timing to the cue in the game. `underlay` and `overlay` share the base clip’s layout and timing. Use `--replace` to replace an existing clip and reimport through Godot.
 
-## Validation
+The renderer looks for the requested state, then `idle`, then the legacy frames in the object root, followed by procedural art. Enemy death checks for its dedicated clip before using procedural particles. Legacy character art folders such as `fairy/00.png` still work. Existing fallback art remains available during incremental replacement.
 
-Consolidated Godot suite: bash tools/test_all.sh. Manually inspect imported clips at 480×854 logical resolution, ensure actual transparent bounds, alignment and alpha; check hitbox fairness, rush animation, pickup readability, boss warnings and device performance. Art can be added incrementally. Final assets have not yet been created.
+The sheet import, atlas region, overlay, pivot, and one-shot timing passed a small headless fixture. Confirm alpha bounds, scale, readability, performance, and transitions on a portrait device as you attach production art.

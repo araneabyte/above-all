@@ -10,14 +10,14 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 
 | ID | Mechanic | Acceptance criteria | Status | Reference |
 | --- | --- | --- | --- | --- |
-| CORE-01 | Portrait scrolling playfield | Responsive aspect ratio; stable world coordinates and scrolling. | IN_PROGRESS | §2.1, §3.6 |
-| CORE-02 | Drag steering | Touch and mouse; clamp bounds, handle release and pause without jumps. | IN_PROGRESS | §2.1, §3.6 |
+| CORE-01 | Portrait scrolling playfield | Responsive aspect ratio; stable world coordinates and scrolling. | IMPLEMENTED | §2.1, §3.6 |
+| CORE-02 | Drag steering | Touch and mouse; clamp bounds, handle release and pause without jumps. | IMPLEMENTED | §2.1, §3.6 |
 | CORE-03 | Automatic fire | Independent fire cadence, damage and hit feedback; no tap required. | IMPLEMENTED | §2.1, §3.6 |
 | CORE-04 | Collision and defeat | Readable hitboxes; standard fatal enemy, projectile or meteor contact; explicit exceptions. | IMPLEMENTED | §2.1, §3.6 |
-| CORE-05 | Score and personal best | Deterministic combat/pickup scoring; clean and assisted records separate. | IN_PROGRESS | §2.1, §3.6 |
+| CORE-05 | Score and personal best | Deterministic combat/pickup scoring; clean and assisted records separate. | IMPLEMENTED | §2.1, §3.6 |
 | CORE-06 | Run lifecycle | Loadout, countdown, active, pause, boss, defeat, revive, settlement, retry. | IN_PROGRESS | §2.1, §3.6 |
 | CORE-07 | Difficulty and waves | Seeded escalating waves; post-boss escalation; preserve reachable escape lanes. | IN_PROGRESS | §2.1, §3.6 |
-| CORE-08 | Coins and drops | Collect once; show run earnings; settle atomically. | IN_PROGRESS | §2.1, §3.6 |
+| CORE-08 | Coins and drops | Collect once; show run earnings; settle atomically. | IMPLEMENTED | §2.1, §3.6 |
 | CORE-09 | Input and feedback | Touch responsiveness, hit flash, sound cues, accessible visual warnings. | IN_PROGRESS | §2.1, §3.6 |
 
 ## ENC — P0
@@ -27,10 +27,10 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | ENC-01 | Normal enemy rows | Configurable formations, health, speed, gap and progression; historical reference has 12 normal entries. | IN_PROGRESS | §2.2 |
 | ENC-02 | Elemental enemy variants | Original ice, toxic, shadow and fire behavior; test each. | IN_PROGRESS | §2.2 |
 | ENC-03 | Reward-marked enemy | Readable cue for bonus drops; predictable collection opportunity. | IMPLEMENTED | §2.2 |
-| ENC-04 | Meteor hazard | Fast descending hazard; warning, collision, rush/clearing interactions. | IN_PROGRESS | §2.2 |
-| ENC-05 | Explosive flying enemy | Telegraph detonation; validate blast radius and chain rules. | IN_PROGRESS | §2.2 |
-| ENC-06 | Treasure chest target | Optional destructible reward; configurable loot. | IN_PROGRESS | §2.2 |
-| ENC-07 | Armored loot encounter | Durable special enemy with distinct reward and pacing. | IN_PROGRESS | §2.2 |
+| ENC-04 | Meteor hazard | Fast descending hazard; warning, collision, rush/clearing interactions. | IMPLEMENTED | §2.2 |
+| ENC-05 | Explosive flying enemy | Destroy the bomb to clear its own row, preserve armored targets and settle each kill once. | IMPLEMENTED | §2.2 |
+| ENC-06 | Treasure chest target | Optional destructible reward; configurable loot. | IMPLEMENTED | §2.2 |
+| ENC-07 | Armored loot encounter | Durable special enemy with distinct reward and pacing. | IMPLEMENTED | §2.2 |
 | ENC-08 | Seasonal spawned targets | Companion-triggered themed enemies; original content, explicit trigger. | IN_PROGRESS | §2.2 |
 
 ## PWR — P0
@@ -43,7 +43,7 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | PWR-04 | Rush | Temporary speed, invulnerability and clearing; restore normal state cleanly. | IMPLEMENTED | §2.6 |
 | PWR-05 | Time slowdown | Bounded slow effect; define simulation clocks and expiration. | IMPLEMENTED | §2.6 |
 | PWR-06 | Screen clearing blast | Remove eligible enemies/projectiles and meteor interaction; award rules explicit. | IMPLEMENTED | §2.6 |
-| PWR-07 | Gem/crystal pickups | Multiple reward tiers, original presentation, configurable values. | IN_PROGRESS | §2.6 |
+| PWR-07 | Gem/crystal pickups | Multiple reward tiers, original presentation, configurable values. | IMPLEMENTED | §2.6 |
 | PWR-08 | Raid energy | Boss drops feed raid attempts; defer online settlement until raid milestone. | IN_PROGRESS | §2.6 |
 | PWR-09 | Shield or second chance | Proposed original protection variant; not asserted as universal EverWing rule. | IMPLEMENTED | §2.6 |
 | PWR-10 | Effect composition | Test overlaps, refresh, duplicate skills, pause, death and restart. | IN_PROGRESS | §2.6 |
@@ -53,14 +53,14 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | ID | Mechanic | Acceptance criteria | Status | Reference |
 | --- | --- | --- | --- | --- |
 | BOSS-01 | Boss encounter director | Entry, telegraph, HP, attack scheduler, phases, defeat and reward; avoid impossible patterns. | IN_PROGRESS | §2.5 |
-| BOSS-02 | Spread and aimed shots | Wide slow spreads, faster targeted attacks and later rebounds. | IN_PROGRESS | §2.5 |
-| BOSS-03 | Asymmetric arcs | One-sided arcs escalating into wider volleys. | IN_PROGRESS | §2.5 |
+| BOSS-02 | Spread and aimed shots | Wide slow spreads, faster targeted attacks and later rebounds. | IMPLEMENTED | §2.5 |
+| BOSS-03 | Asymmetric arcs | One-sided arcs escalating into wider volleys. | IMPLEMENTED | §2.5 |
 | BOSS-04 | Splitting boss | Large body divides into smaller threats; clear all required targets. | IN_PROGRESS | §2.5 |
-| BOSS-05 | Summoner and vortex | Subordinate spirits with distinct attacks and area hazard. | IN_PROGRESS | §2.5 |
-| BOSS-06 | Ice hazards | Splitting snowballs and ceiling/floor attacks with warning. | IN_PROGRESS | §2.5 |
-| BOSS-07 | Ice-themed phase boss | Original phase design; historical exact timings unresolved. | IN_PROGRESS | §2.5 |
+| BOSS-05 | Summoner and vortex | Subordinate spirits with distinct attacks and area hazard. | IMPLEMENTED | §2.5 |
+| BOSS-06 | Ice hazards | Splitting snowballs and ceiling/floor attacks with warning. | IMPLEMENTED | §2.5 |
+| BOSS-07 | Ice-themed phase boss | Original phase design; historical exact timings unresolved. | IMPLEMENTED | §2.5 |
 | BOSS-08 | Mechanical boss | Aimed missiles, descending explosives, rotating weapon patterns. | IN_PROGRESS | §2.5 |
-| BOSS-09 | Boss scaling and variants | Elemental weakness, later-stage pattern changes, original enhancements. | IN_PROGRESS | §2.5 |
+| BOSS-09 | Boss scaling and variants | Elemental weakness, later-stage pattern changes, original enhancements. | IMPLEMENTED | §2.5 |
 | BOSS-10 | Roster reconciliation | Research summary counts eight bosses while detailed table has seven named entries; resolve eighth before claiming coverage. | NEEDS_RESEARCH | §2.5 |
 
 ## CHAR — P1
@@ -68,7 +68,7 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | ID | Mechanic | Acceptance criteria | Status | Reference |
 | --- | --- | --- | --- | --- |
 | CHAR-01 | Four starter archetypes | Fairy, Mech, Crossbreed, Steampunk; original names, art and lore. | IN_PROGRESS | §2.3, §7.3 |
-| CHAR-02 | Character leveling | Permanent XP and upgrades separate from run attack level. | IN_PROGRESS | §2.3, §7.3 |
+| CHAR-02 | Character leveling | Permanent XP and upgrades separate from run attack level. | IMPLEMENTED | §2.3, §7.3 |
 | CHAR-03 | Training specialist | Companion XP bonus. | IN_PROGRESS | §2.3, §7.3 |
 | CHAR-04 | Quest specialist | Reduced dispatch duration. | IN_PROGRESS | §2.3, §7.3 |
 | CHAR-05 | Coin specialist | Configurable income boost. | IN_PROGRESS | §2.3, §7.3 |
@@ -105,13 +105,15 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 
 | ID | Mechanic | Acceptance criteria | Status | Reference |
 | --- | --- | --- | --- | --- |
-| META-01 | Inventory and equipment | Owned characters, companions, eggs and equipped selection. | IN_PROGRESS | §4, §7.4 |
-| META-02 | Run settlement ledger | Integer coins, unique event IDs, exactly-once rewards. | IN_PROGRESS | §4, §7.4 |
+| META-01 | Inventory and equipment | Owned characters, companions, eggs and equipped selection. | IMPLEMENTED | §4, §7.4 |
+| META-02 | Run settlement ledger | Integer coins, unique event IDs, exactly-once rewards. | IMPLEMENTED | §4, §7.4 |
 | META-03 | Premium score gate | Clean qualifying personal best plus earned coins; atomic purchase. | IMPLEMENTED | §4, §7.4 |
-| META-04 | Quest dispatch | Timed character/companion assignments, unavailable while dispatched, claim once. | IN_PROGRESS | §4, §7.4 |
+| META-04 | Quest dispatch | Timed character/companion assignments, unavailable while dispatched, claim once. | IMPLEMENTED | §4, §7.4 |
 | META-05 | Economy simulation | Test earn rates, gates, hatch odds, duplicates and inflation. | IN_PROGRESS | §4, §7.4 |
-| META-06 | Local saves | Versioned atomic saves, restart and migration recovery. | IN_PROGRESS | §4, §7.4 |
+| META-06 | Local saves | Versioned atomic saves, restart and migration recovery. | IMPLEMENTED | §4, §7.4 |
 | META-07 | Offline provisional rewards | Outbox, sync receipts and conflict handling; never replace server balance blindly. | IN_PROGRESS | §4, §7.4 |
+| META-08 | Boss trials | All eight opponents available offline with independent damage and clear records. | IMPLEMENTED | Above All 0.8 |
+| META-09 | Offline milestones | Claim earned goals once with no request to a server. | IMPLEMENTED | Above All 0.8 |
 
 ## ONLINE — P2
 
@@ -135,10 +137,11 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | --- | --- | --- | --- | --- |
 | UX-01 | Gameplay HUD | Score, coins, boss HP, active boosts, pause and clear warnings. | IN_PROGRESS | §3, §7.9 |
 | UX-02 | Menus and results | Title, home, loadout, collections, upgrades, defeat, results, retry, settings and sync states. | IN_PROGRESS | §3, §7.9 |
-| UX-03 | Scrolling environments | Original parallax backgrounds, distinct hazards and readable depth. | IN_PROGRESS | §3, §7.9 |
+| UX-03 | Scrolling environments | Original parallax backgrounds, distinct hazards and readable depth. | IMPLEMENTED | §3, §7.9 |
 | UX-04 | Original character assets | AI-assisted original art, transparent atlases, pivots, flight/attack/hit/defeat animation. | IN_PROGRESS | §3, §7.9 |
 | UX-05 | Combat VFX and audio | Original bullets, pickups, damage, boss cues and effects; music/SFX controls. | IN_PROGRESS | §3, §7.9 |
 | UX-06 | Mobile performance | Object pooling where justified, frame profiling, touch device tests and offline smoke test. | IN_PROGRESS | §3, §7.9 |
+| UX-07 | Sprite attachment | Object and state clips, timed sequences and sheets, anchors, one-shots and overlays independent of combat rules. | IMPLEMENTED | [Sprite guide](SPRITE_ATTACHMENT_GUIDE.md) |
 
 ## Release gates
 
@@ -147,7 +150,7 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 - Full parity: every row verified or an explicit owner-approved difference recorded, with open historical questions reconciled or documented. No claim of 1:1 historical numerical accuracy until measured.
 - Production: original art/audio license records, Android device performance, security/privacy validation and backend reconciliation tests.
 
-Total tracker rows: 89. See docs/VALIDATION_LOG.md for dated implementation and test evidence.
+Total tracker rows: 92. See docs/VALIDATION_LOG.md for dated implementation and test evidence.
 
 ## Consolidated offline prototype v0.1.0
 
@@ -194,3 +197,12 @@ See [EverWing visual spec](EVERWING_VISUAL_SPEC.md) for historical public refere
 ## v0.7.4 flight polish
 
 Rush/Speed Rush, accelerated waves and scenery, wide magnet, double-shot, blast, separate hit grace, original icons/trails, stable object and animation IDs; tests pending. Speed Rush is free pickup, not a paid consumable. Final artwork remains pending.
+
+
+## v0.8.0 development batch
+
+- Combat now runs staggered formations, target-lock meteors, post-boss escalation, armored windups and loot, phase breaks, boss-specific tells and a reward burst. The labelling and cues are original Above All tuning.
+- Local flight now has expanded settlement records, expeditions, collection tabs, an incubator, earned upgrades, milestone claims, boss trials, and previous-snapshot recovery.
+- Sprite sheets, sequences, duration lists, pivots, layers and animation transitions render through the existing art bank. Procedural art fills missing clips.
+- Source for timed cooperative raid flights, ranked replay limits, ruleset-specific leaderboard, and Android remembered sessions is present. SQL, Edge, device and multi-device behavior remain open.
+- Targeted Godot checks cover selected paths. Full acceptance evidence, current known limitations, and external dependencies are in the [stabilization backlog](STABILIZATION_BACKLOG_V080.md).

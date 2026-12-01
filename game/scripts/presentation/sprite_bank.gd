@@ -131,8 +131,16 @@ func texture(kind: String,tint: Color,frame: int=0) -> Texture2D:
 	return value if value!=null else _remember(key,Art.texture(kind,tint,index))
 
 # Returns false so the caller can draw an original procedural effect in place.
+func paint_exact(canvas: CanvasItem,id: String,state: String,elapsed: int,p: Vector2,size: Vector2,modulate: Color=Color.WHITE) -> bool:
+	if not _valid(id) or not _valid(state):
+		return false
+	var folder:=ROOT+id+"/"+state
+	return int(_clip(folder)["count"])>0 and _paint_clip(canvas,id,folder,elapsed,p,size,modulate,0.0)
+
 func paint(canvas: CanvasItem,id: String,state: String,elapsed: int,p: Vector2,size: Vector2,modulate: Color=Color.WHITE,rotation: float=0.0) -> bool:
-	var folder:=_find(id,state)
+	return _paint_clip(canvas,id,_find(id,state),elapsed,p,size,modulate,rotation)
+
+func _paint_clip(canvas: CanvasItem,id: String,folder: String,elapsed: int,p: Vector2,size: Vector2,modulate: Color,rotation: float) -> bool:
 	if folder.is_empty():
 		return false
 	var clip:=_clip(folder)

@@ -39,6 +39,8 @@ var effects:=Effects.new()
 var mobile_theme: Theme
 var home_scroll: ScrollContainer
 var crew_preview: SpriteView
+var companion_portraits: Array[SpriteView]=[]
+var trial_slot: int=-1
 var formation_banner: int=0
 var skill_at: int=-120
 var defeat_age: int=0
@@ -54,6 +56,8 @@ var leave_dialog: ConfirmationDialog
 var hud_notice: String=""
 var settings_dialog: AcceptDialog
 var quest_dialog: AcceptDialog
+var trial_dialog: AcceptDialog
+var trial_items: VBoxContainer
 var quest_items: VBoxContainer
 var quest_refresh_at: int=-1
 var quest_timer: Label
@@ -68,7 +72,7 @@ var training_dialog: AcceptDialog
 var training_ticks: int=0
 var new_record: bool=false
 var hud_back: Panel
-var last_hud_tick: int=-1
+var hangar_fade: Tween
 var shop_dialog: AcceptDialog
 var shop_items: VBoxContainer
 var sfx_toggle: CheckButton
@@ -110,6 +114,7 @@ func _ready() -> void:
 	mobile_theme=VisualTheme.create()
 	_build_menu()
 	_generate_stars(DEFAULT_SEED)
+	combat.capture_visuals=true
 	if profile.recovered_backup or not profile.last_error.is_empty():
 		hud_notice="Loaded the previous flight journal." if profile.recovered_backup else profile.last_error
 	_sync_hud()
@@ -121,13 +126,14 @@ func _generate_stars(seed_value: int) -> void:
 	for i in range(STAR_COUNT):
 		stars.append(Vector2(rng.randf_range(0.0, WORLD_SIZE.x), rng.randf_range(0.0, WORLD_SIZE.y)))
 
-func start_run(seed_value: int = DEFAULT_SEED) -> void:
+func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1) -> void:
 	online_run=false
+	trial_slot=boss_trial
 	run.start(seed_value)
-	run_id = "%s-%s-%s" % [str(Time.get_unix_time_from_system()), str(Time.get_ticks_usec()), str(seed_value)]
+	run_id=Crypto.new().generate_random_bytes(16).hex_encode()
 	settlement_ok = true
 	var id := str(profile.data.get("character","fairy"))
-	combat.configure(id, profile.data["equipped"], profile.data["evolution"], profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])))
+	combat.configure(id, profile.data["equipped"], profile.data["evolution"], profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])),trial_slot)
 	combat.reset(seed_value)
 	_reset_flight_fx()
 	flight_scroll=0.0
@@ -168,7 +174,7 @@ func _physics_process(delta: float) -> void:
 	var old_grace:=combat.active("grace")
 	var old_warnings:=combat.warnings.size()
 	var previous_boss_pos: Vector2= combat.boss.get("pos",Vector2(240,185))
-	if online_run or bool(profile.data["record_replay"]):
+	if online_run or (trial_slot<0 and bool(profile.data["record_replay"])):
 		recorder.append_frame(player_position,pending_skill)
 	if pending_skill:
 		var charge_before:=combat.charge
@@ -181,6 +187,11 @@ func _physics_process(delta: float) -> void:
 	flight_scroll+=3.2 if combat.rushing() else (0.45 if combat.active("slow") else 1.0)
 	boost_banner_ticks=maxi(0,boost_banner_ticks-1)
 	effects.advance()
+	for event in combat.defeated_enemies:
+		effects.enemy_defeat(event)
+	combat.defeated_enemies.clear()
+	if combat.boss_recovery==Combat.BOSS_RECOVERY_TICKS-Combat.BOSS_DEATH_TICKS:
+		effects.emit(previous_boss_pos if combat.fallen_boss.is_empty() else combat.fallen_boss["pos"],Color("#ffe89b"),160,"boss_rewards")
 	formation_banner=maxi(0,formation_banner-1)
 	if combat.formations_cleared>old_formations and not combat.rushing():
 		formation_banner=65
@@ -221,7 +232,7 @@ func _physics_process(delta: float) -> void:
 	elif not was_blast and combat.active("blast"):
 		audio.cue("blast")
 	elif combat.pickup_serial>old_pickup and combat.last_pickup!="coin":
-		audio.cue("boost")
+		audio.cue("boost_"+combat.last_pickup,"boost")
 	elif combat.warnings.size()>old_warnings:
 		audio.cue("meteor")
 	elif combat.coins>old_coins:
@@ -236,6 +247,8 @@ func _physics_process(delta: float) -> void:
 		run.defeat()
 		if online_run:
 			online_panel.finish_challenge(recorder.export_run(combat))
+		elif trial_slot>=0:
+			_settle_run()
 		else:
 			var best_key:="assist_best" if combat.assisted else "best"
 			new_record=combat.score>int(profile.data[best_key])
@@ -316,31 +329,47 @@ func _sync_hud() -> void:
 			state_label.text = "THE SKY IS YOURS"
 			action_button.text = "FLY"
 		RunState.Phase.RUNNING:
-			state_label.text = (("Raid" if online_mode=="raid" else "Ranked") if online_run else ("Assist" if combat.assisted else "Free flight"))+" | %d pts • %d coins • W%d" % [combat.score,combat.coins,combat.wave]
+			state_label.text = (("Raid" if online_mode=="raid" else "Ranked") if online_run else ("Trial" if trial_slot>=0 else ("Assist" if combat.assisted else "Free flight")))+" | %d pts • %d coins • W%d" % [combat.score,combat.coins,combat.wave]
 		RunState.Phase.PAUSED:
 			state_label.text = "Paused"
 			action_button.text = "Resume"
 		RunState.Phase.DEFEATED:
 			state_label.text = "Score %d   Coins %d   Best %d" % [combat.score, combat.coins, best_score]
-			action_button.text = "FLY AGAIN"
+			action_button.text = "FLY" if trial_slot>=0 else "FLY AGAIN"
 	pause_button.disabled = run.phase != RunState.Phase.RUNNING and run.phase != RunState.Phase.PAUSED
 	pause_button.text = "Resume" if run.phase == RunState.Phase.PAUSED else "Pause"
 	var showing_results:=run.phase==RunState.Phase.DEFEATED and defeat_age>=54
 	action_button.visible = run.phase in [RunState.Phase.READY,RunState.Phase.PAUSED] or showing_results
 	hint.visible = action_button.visible
 	hint.text = ("Online run • submit replay in Online" if online_run else "Run ended • local rewards saved") if settlement_ok else "Save failed • Retry to save again"
+	if trial_slot>=0 and run.phase==RunState.Phase.DEFEATED and settlement_ok:
+		hint.text="Local trial record saved"
 	if run.phase != RunState.Phase.DEFEATED:
 		hint.text = "Drag to steer • auto-fire" if hud_notice.is_empty() else hud_notice
 	if is_instance_valid(menu):
 		leave_flight.visible=run.phase==RunState.Phase.PAUSED
 		menu.visible = run.phase == RunState.Phase.READY or showing_results
-		home_panel.visible=menu.visible
+		if home_panel.visible!=menu.visible:
+			home_panel.visible=menu.visible
+			if hangar_fade!=null and hangar_fade.is_valid():
+				hangar_fade.kill()
+			home_panel.modulate.a=1.0
+			if home_panel.visible and bool(profile.data["motion"]):
+				home_panel.modulate.a=0.0
+				hangar_fade=create_tween()
+				hangar_fade.tween_property(home_panel,"modulate:a",1.0,0.23)
 		results_label.visible=run.phase==RunState.Phase.DEFEATED
 		crew_preview.visible=not results_label.visible
+		for portrait in companion_portraits:
+			portrait.visible=crew_preview.visible
 		if results_label.visible:
 			var heading:="PERSONAL BEST" if new_record and settlement_ok else ("RAID REPORT" if online_run and online_mode=="raid" else "FLIGHT REPORT")
 			var reason:=str(PAST_TENSE.get(combat.defeat_cause,"Flight ended"))
-			results_label.text="%s\n%s\n%d points  ·  %d coins\nWave %d  ·  %d bosses  ·  %d cleared rows" % [heading,reason,combat.score,combat.coins,combat.wave,combat.bosses_defeated,combat.formations_cleared]
+			if combat.raid_boss>=0:
+				var opponent:=str(Catalog.BOSSES[combat.raid_boss]["name"])
+				results_label.text="%s  ·  %s\n%s\n%d boss damage" % ["BOSS TRIAL" if trial_slot>=0 else "RAID REPORT",opponent,reason,combat.boss_damage]
+			else:
+				results_label.text="%s\n%s\n%d points  ·  %d coins\nWave %d  ·  %d bosses  ·  %d cleared rows" % [heading,reason,combat.score,combat.coins,combat.wave,combat.bosses_defeated,combat.formations_cleared]
 		pause_button.visible=run.phase==RunState.Phase.RUNNING or run.phase==RunState.Phase.PAUSED
 		$HUD/Title.visible=menu.visible
 		if not menu.visible:
@@ -356,7 +385,7 @@ func _sync_hud() -> void:
 		if combat.assisted:
 			parts.append("ASSIST")
 		if combat.raid_boss>=0:
-			parts.append("RAID %ds  ·  %d DMG" % [maxi(0,ceili(float(Combat.RAID_TICKS-combat.ticks)/60)),combat.boss_damage])
+			parts.append("%s %ds  ·  %d DMG" % ["TRIAL" if trial_slot>=0 else "RAID",maxi(0,ceili(float(Combat.RAID_TICKS-combat.ticks)/60)),combat.boss_damage])
 		if combat.character_id=="festival":
 			parts.append("STARS %d/5" % combat.festival_stars)
 		for k in combat.effects:
@@ -480,9 +509,10 @@ func _draw_combat() -> void:
 			draw_arc(p,radius+3,0,TAU,24,Color(colors.get(enemy["kind"],"#ffffff")),3,true)
 		if bool(enemy["reward"]):
 			draw_circle(p + Vector2(0, 8), 4.0, Color("#ffe174"))
-		var ratio := float(enemy["hp"]) / float(enemy["max_hp"])
-		draw_rect(Rect2(p + Vector2(-16, -radius - 7), Vector2(32, 3)), Color("#394660"))
-		draw_rect(Rect2(p + Vector2(-16, -radius - 7), Vector2(32 * ratio, 3)), Color("#f2a6a0"))
+		if int(enemy["hp"])<int(enemy["max_hp"]):
+			var ratio:=float(enemy["hp"])/float(enemy["max_hp"])
+			draw_rect(Rect2(p+Vector2(-16,-radius-7),Vector2(32,3)),Color("#394660"))
+			draw_rect(Rect2(p+Vector2(-16,-radius-7),Vector2(32*ratio,3)),Color("#f2a6a0"))
 	for warning in combat.warnings:
 		var x: float=warning["x"]
 		var left:=int(warning["remaining"])
@@ -613,6 +643,9 @@ func _boss_banner(heading: String, sub: String, y: float, color: Color) -> void:
 	_center_text(sub,y+22,16,Color("#f2e9d8"))
 
 func _settle_run() -> void:
+	if trial_slot>=0:
+		settlement_ok=profile.record_trial(trial_slot,combat.boss_damage,combat.bosses_defeated>0)
+		return
 	settlement_ok = profile.settle(run_id,combat.score,combat.coins,combat.energy,combat.assisted,combat.character_id,combat.pet_ids,combat.wave,combat.ticks,recorder.export_run(combat) if bool(profile.data["record_replay"]) else {},
 		{"bosses":combat.bosses_defeated,"formations":combat.formations_cleared,"cause":combat.defeat_cause})
 	_refresh_wallet()
@@ -660,7 +693,18 @@ func _build_menu() -> void:
 	crew_preview.bank=sprite_bank
 	crew_preview.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	crew_preview.custom_minimum_size=Vector2(218,218)
-	preview_row.add_child(crew_preview)
+	var portraits:=HBoxContainer.new()
+	portraits.add_theme_constant_override("separation",0)
+	preview_row.add_child(portraits)
+	for i in range(2):
+		var companion:=SpriteView.new()
+		companion.bank=sprite_bank
+		companion.custom_minimum_size=Vector2(70,95)
+		companion.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+		companion_portraits.append(companion)
+		portraits.add_child(companion)
+	portraits.add_child(crew_preview)
+	portraits.move_child(crew_preview,1)
 	crew_name=Label.new()
 	crew_name.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	crew_name.add_theme_font_size_override("font_size",29)
@@ -810,6 +854,17 @@ func _build_menu() -> void:
 	quest_items=VBoxContainer.new()
 	quest_items.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	quest_scroll.add_child(quest_items)
+	trial_dialog=AcceptDialog.new()
+	trial_dialog.title="Boss trials"
+	trial_dialog.theme=mobile_theme
+	$HUD.add_child(trial_dialog)
+	var trial_scroll:=ScrollContainer.new()
+	trial_scroll.custom_minimum_size=Vector2(392,465)
+	trial_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	trial_dialog.add_child(trial_scroll)
+	trial_items=VBoxContainer.new()
+	trial_items.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	trial_scroll.add_child(trial_items)
 	reveal_dialog=AcceptDialog.new()
 	reveal_dialog.theme=mobile_theme
 	$HUD.add_child(reveal_dialog)
@@ -867,6 +922,7 @@ func _ask_leave() -> void:
 func _leave_flight() -> void:
 	run.reset()
 	online_run=false
+	trial_slot=-1
 	combat.reset(DEFAULT_SEED)
 	flight_scroll=0
 	_clear_input()
@@ -913,10 +969,15 @@ func _preview_changed(_index: int) -> void:
 	crew_preview.show_clip("guardian_"+str(item["id"]),"idle",str(item["id"]),Color(item["color"]))
 	crew_name.text=str(item["name"])
 	var companions: PackedStringArray=[]
-	for picker in pet_pickers:
-		var pet:=Catalog.pet(_selected_id(picker))
-		if not pet.is_empty():
+	for i in range(pet_pickers.size()):
+		var id:=_selected_id(pet_pickers[i])
+		var pet:=Catalog.pet(id)
+		var portrait:=companion_portraits[i]
+		if pet.is_empty():
+			portrait.show_clip("","","",Color.TRANSPARENT)
+		else:
 			companions.append(str(pet["name"]))
+			portrait.show_clip("companion_"+id,"idle","pet",_rarity_tint(str(pet["rarity"])))
 	crew_details.text=str(item["role"])+("  ·  "+" & ".join(companions) if not companions.is_empty() else "")
 	mode_label.text="Assist flight" if assist_picker.button_pressed else "Free flight"
 
@@ -1045,8 +1106,42 @@ func _open_quests() -> void:
 		button.disabled=claimed or amount<int(goal["goal"])
 		button.pressed.connect(_claim_milestone.bind(str(goal["id"])))
 		quest_items.add_child(button)
+	var trials:=Button.new()
+	trials.text="Boss trials"
+	trials.custom_minimum_size.y=44
+	trials.pressed.connect(_open_trials)
+	quest_items.add_child(trials)
 	if not quest_dialog.visible:
 		quest_dialog.popup_centered(Vector2i(432,622))
+
+func _open_trials() -> void:
+	for child in trial_items.get_children():
+		trial_items.remove_child(child)
+		child.queue_free()
+	for slot in range(Catalog.BOSSES.size()):
+		var boss: Dictionary=Catalog.BOSSES[slot]
+		var record: Dictionary=profile.data["trials"].get(boss["pattern"],{})
+		var button:=Button.new()
+		var detail:="Cleared" if bool(record.get("cleared",false)) else ("Best damage %d" % int(record["damage"]) if record.has("damage") else "Unplayed")
+		button.text="%s  ·  %s\n%s weakness" % [boss["name"],detail,str(boss["weakness"]).capitalize()]
+		button.icon=sprite_bank.object_texture("boss_"+str(boss["pattern"]),"idle",Color("#dbb483"),0,"boss_"+str(boss["pattern"]))
+		button.add_theme_constant_override("icon_max_width",43)
+		button.custom_minimum_size.y=60
+		button.pressed.connect(_start_trial.bind(slot))
+		trial_items.add_child(button)
+	trial_dialog.popup_centered(Vector2i(424,560))
+
+func _start_trial(slot: int) -> void:
+	if not _save_loadout():
+		trial_dialog.hide()
+		quest_dialog.hide()
+		menu_message.text="Choose an available crew."
+		_open_crew()
+		return
+	trial_dialog.hide()
+	quest_dialog.hide()
+	start_run(next_seed,slot)
+	next_seed+=1
 
 func _take_quest(route: String) -> void:
 	var now:=int(Time.get_unix_time_from_system())
@@ -1244,6 +1339,7 @@ func _start_online(spec: Dictionary) -> void:
 		return
 	var seed_value:=int(spec.get("seed",0))
 	run.start(seed_value)
+	trial_slot=-1
 	online_run=true
 	online_mode=str(spec.get("mode","challenge"))
 	settlement_ok=true

@@ -63,6 +63,8 @@ var fallen_boss: Dictionary = {}
 var formation_kills: Dictionary = {}
 var formations_cleared: int = 0
 var defeat_cause: String = ""
+var capture_visuals: bool=false
+var defeated_enemies: Array[Dictionary]=[]
 var next_meteor_tick: int = METEOR_INTERVAL
 var last_boss_name: String = ""
 var cinematic_boss: bool = false
@@ -112,6 +114,7 @@ func reset(seed_value: int) -> void:
 	formation_kills.clear()
 	formations_cleared = 0
 	defeat_cause = ""
+	defeated_enemies.clear()
 	next_meteor_tick = METEOR_INTERVAL
 	last_boss_name = ""
 	cinematic_boss = raid_boss>=0
@@ -640,6 +643,8 @@ func _kill_enemy(index: int, cleared: bool = false) -> void:
 	var e: Dictionary = enemies[index]
 	var p: Vector2 = e["pos"]
 	var kind := str(e["kind"])
+	if capture_visuals and defeated_enemies.size()<48:
+		defeated_enemies.append({"kind":kind,"pos":p,"radius":e["radius"],"reward":e["reward"]})
 	score += (5 if cleared else 10)*int(e["max_hp"])
 	var value := 1 if cleared else (5 if bool(e["reward"]) else 1)
 	if kind=="chest":

@@ -59,4 +59,5 @@ ffmpeg -version
 Godot app path may vary. VS Code can be opened from Applications. Verify Android SDK/JDK and matching Godot export templates before export. Use a project virtual environment for Python asset tooling; select a Python version supported by the required packages rather than assuming the newest Python is compatible.
 
 ## Current status
-Planning only. No Godot source, APK, backend deployment or executed game tests are claimed by this document. Next action: initialize the actual Godot project and implement the Day 1 foundation in the existing repository.
+
+Version 0.8.0 has offline flight, crew progression, expeditions, inventory, boss trials, sprite attachments, and a candidate online backend. Use the tracker for feature status and the stabilization backlog for dependency and validation work. [Gameplay parity tracker](GAMEPLAY_PARITY_TRACKER.md) · [Stabilization backlog](STABILIZATION_BACKLOG_V080.md)
