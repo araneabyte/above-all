@@ -1,0 +1,48 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/game_root.gd" id="1"]
+
+[node name="GameRoot" type="Node2D"]
+script = ExtResource("1")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Title" type="Label" parent="HUD"]
+offset_left = 20.0
+offset_top = 18.0
+offset_right = 340.0
+offset_bottom = 55.0
+theme_override_font_sizes/font_size = 25
+text = "ABOVE ALL"
+
+[node name="StateLabel" type="Label" parent="HUD"]
+offset_left = 20.0
+offset_top = 55.0
+offset_right = 340.0
+offset_bottom = 83.0
+theme_override_font_sizes/font_size = 16
+text = "Foundation"
+
+[node name="PauseButton" type="Button" parent="HUD"]
+offset_left = 366.0
+offset_top = 18.0
+offset_right = 460.0
+offset_bottom = 65.0
+text = "Pause"
+disabled = true
+
+[node name="ActionButton" type="Button" parent="HUD"]
+offset_left = 130.0
+offset_top = 379.0
+offset_right = 350.0
+offset_bottom = 441.0
+theme_override_font_sizes/font_size = 24
+text = "Start"
+
+[node name="Hint" type="Label" parent="HUD"]
+offset_left = 24.0
+offset_top = 459.0
+offset_right = 456.0
+offset_bottom = 520.0
+horizontal_alignment = 1
+text = "Drag to steer • release to hold"
