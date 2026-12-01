@@ -1,0 +1,228 @@
+-- Above All v0.4.0 candidate schema. Not applied to a hosted project.
+-- Use a dedicated disposable Supabase environment and generate migration via CLI.
+begin;
+create schema aa_private;
+revoke all on schema aa_private from public, anon, authenticated;
+grant usage on schema aa_private to service_role;
+
+create table aa_private.accounts (
+ id uuid primary key default gen_random_uuid(),
+ username text not null unique check (username ~ '^[a-z0-9]{3,6}$'),
+ pin_salt text not null check (pin_salt ~ '^[a-f0-9]{32}$'),
+ pin_hash text not null check (pin_hash ~ '^[a-f0-9]{64}$'),
+ recovery_hash text not null unique check (recovery_hash ~ '^[a-f0-9]{64}$'),
+ epoch bigint not null default 1,
+ created_at timestamptz not null default now()
+);
+create table aa_private.sessions (
+ token_hash text primary key check (token_hash ~ '^[a-f0-9]{64}$'),
+ account_id uuid not null references aa_private.accounts(id) on delete cascade,
+ expires_at timestamptz not null,
+ epoch bigint not null
+);
+create index aa_sessions_owner on aa_private.sessions(account_id);
+create table aa_private.auth_limits (
+ bucket text primary key, window_start timestamptz not null, attempts integer not null check(attempts>=0)
+);
+create table aa_private.wallet (
+ account_id uuid primary key references aa_private.accounts(id) on delete cascade,
+ coins bigint not null default 0 check(coins>=0), energy bigint not null default 0 check(energy>=0),
+ revision bigint not null default 0
+);
+create table aa_private.ledger (
+ account_id uuid not null references aa_private.accounts(id) on delete cascade,
+ event_id text not null check(length(event_id) between 1 and 160),
+ coins bigint not null, energy bigint not null, created_at timestamptz not null default now(),
+ primary key(account_id,event_id)
+);
+create table aa_private.sync_events (
+ account_id uuid not null references aa_private.accounts(id) on delete cascade,
+ event_id text not null check(length(event_id) between 1 and 160),
+ payload jsonb not null, status text not null check(status in ('practice_only','rejected','pending_verification')),
+ created_at timestamptz not null default now(), primary key(account_id,event_id)
+);
+create table aa_private.character_ownership (
+ account_id uuid not null references aa_private.accounts(id) on delete cascade,
+ character_id text not null, xp bigint not null default 0 check(xp>=0), primary key(account_id,character_id)
+);
+create table aa_private.companions (
+ id uuid primary key default gen_random_uuid(), account_id uuid not null references aa_private.accounts(id) on delete cascade,
+ family text not null, stage integer not null default 1 check(stage between 1 and 3), xp bigint not null default 0 check(xp>=0)
+);
+create table aa_private.run_attempts (
+ id uuid primary key default gen_random_uuid(), account_id uuid not null references aa_private.accounts(id) on delete cascade,
+ seed bigint not null, ruleset text not null, loadout jsonb not null,
+ mode text not null check(mode in ('challenge','assist','revived','raid')),
+ expires_at timestamptz not null, status text not null default 'issued' check(status in ('issued','verified','rejected')),
+ score bigint check(score>=0), coins bigint check(coins>=0), created_at timestamptz not null default now()
+);
+create table aa_private.friends (
+ requester uuid not null references aa_private.accounts(id) on delete cascade,
+ recipient uuid not null references aa_private.accounts(id) on delete cascade,
+ status text not null default 'pending' check(status in ('pending','accepted')),
+ primary key(requester,recipient), check(requester<>recipient)
+);
+create unique index aa_friends_pair on aa_private.friends(least(requester,recipient),greatest(requester,recipient));
+create table aa_private.raids (
+ id uuid primary key default gen_random_uuid(), title text not null,
+ max_hp bigint not null check(max_hp>0), hp bigint not null check(hp>=0 and hp<=max_hp),
+ starts_at timestamptz not null, ends_at timestamptz not null check(ends_at>starts_at),
+ reward_coins bigint not null check(reward_coins between 0 and 100000)
+);
+create table aa_private.raid_contributions (
+ raid_id uuid not null references aa_private.raids(id),
+ attempt_id uuid primary key references aa_private.run_attempts(id),
+ account_id uuid not null references aa_private.accounts(id) on delete cascade,
+ damage bigint not null check(damage>0), created_at timestamptz not null default now()
+);
+create table aa_private.raid_claims (
+ raid_id uuid not null references aa_private.raids(id), account_id uuid not null references aa_private.accounts(id) on delete cascade,
+ primary key(raid_id,account_id)
+);
+create table aa_private.events (
+ id text primary key, title text not null, starts_at timestamptz not null, ends_at timestamptz not null check(ends_at>starts_at),
+ config jsonb not null default '{}'::jsonb
+);
+create table aa_private.ad_receipts (
+ provider text not null, provider_event_id text not null, attempt_id uuid not null unique references aa_private.run_attempts(id),
+ account_id uuid not null references aa_private.accounts(id) on delete cascade, verified_at timestamptz not null default now(),
+ consumed_at timestamptz, primary key(provider,provider_event_id)
+);
+create index aa_verified_board on aa_private.run_attempts(mode,score desc) where status='verified';
+create index aa_raid_contributor on aa_private.raid_contributions(raid_id,account_id);
+create index aa_friends_recipient on aa_private.friends(recipient);
+do $$ declare t record; begin
+ for t in select tablename from pg_tables where schemaname='aa_private' loop
+  execute format('alter table aa_private.%I enable row level security',t.tablename);
+  execute format('revoke all on aa_private.%I from public, anon, authenticated',t.tablename);
+  execute format('grant select, insert, update, delete on aa_private.%I to service_role',t.tablename);
+ end loop;
+end $$;
+
+-- Fixed-window atomic budgets. Both budgets are acquired on every auth attempt.
+-- Global budget is intentionally conservative for an initial prototype; replace with
+-- platform/WAF origin rate limits before public launch to avoid global denial of service.
+create function aa_private.take_budget(p_key text,p_max integer,p_seconds integer) returns boolean
+language plpgsql security invoker set search_path='' as $$
+declare n integer;
+begin
+ insert into aa_private.auth_limits as b(bucket,window_start,attempts) values(p_key,now(),1)
+ on conflict(bucket) do update set
+ attempts=case when b.window_start<=now()-make_interval(secs=>p_seconds) then 1 else least(b.attempts+1,p_max+1) end,
+ window_start=case when b.window_start<=now()-make_interval(secs=>p_seconds) then now() else b.window_start end
+ returning attempts into n;
+ return n<=p_max;
+end $$;
+create function public.aa_auth_lookup(p_username text) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare a aa_private.accounts%rowtype;
+begin
+ if p_username !~ '^[a-z0-9]{3,6}$' then return jsonb_build_object('ok',false); end if;
+ if not aa_private.take_budget('global',120,60) then return jsonb_build_object('ok',false,'limited',true); end if;
+ if not aa_private.take_budget('user:'||p_username,5,300) then return jsonb_build_object('ok',false,'limited',true); end if;
+ select * into a from aa_private.accounts where username=p_username;
+ if not found then return jsonb_build_object('ok',true,'exists',false); end if;
+ return jsonb_build_object('ok',true,'exists',true,'salt',a.pin_salt,'hash',a.pin_hash,'epoch',a.epoch);
+end $$;
+
+create function public.aa_auth_finish(p_action text,p_username text,p_expected_hash text,p_epoch bigint,p_salt text,p_hash text,p_recovery_old text,p_recovery_new text,p_token_hash text) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare a aa_private.accounts%rowtype;
+begin
+ if p_username !~ '^[a-z0-9]{3,6}$' or p_token_hash !~ '^[a-f0-9]{64}$' then return jsonb_build_object('ok',false); end if;
+ if p_action='register' then
+  insert into aa_private.accounts(username,pin_salt,pin_hash,recovery_hash)
+  values(p_username,p_salt,p_hash,p_recovery_new) on conflict(username) do nothing returning * into a;
+  if not found then return jsonb_build_object('ok',false); end if;
+  insert into aa_private.wallet(account_id) values(a.id);
+  insert into aa_private.character_ownership(account_id,character_id) select a.id,x from unnest(array['fairy','mech','crossbreed','steampunk']) as x;
+  insert into aa_private.companions(account_id,family) values(a.id,'spark'),(a.id,'wisp');
+ else
+  select * into a from aa_private.accounts where username=p_username for update;
+  if not found then return jsonb_build_object('ok',false); end if;
+  if p_action='login' then
+   if a.pin_hash is distinct from p_expected_hash or a.epoch is distinct from p_epoch then return jsonb_build_object('ok',false); end if;
+  elsif p_action='recover' then
+   if a.recovery_hash is distinct from p_recovery_old then return jsonb_build_object('ok',false); end if;
+   update aa_private.accounts set pin_salt=p_salt,pin_hash=p_hash,recovery_hash=p_recovery_new,epoch=epoch+1 where id=a.id returning * into a;
+   delete from aa_private.sessions where account_id=a.id;
+  else return jsonb_build_object('ok',false);
+  end if;
+ end if;
+ delete from aa_private.sessions where account_id=a.id and expires_at<=now();
+ insert into aa_private.sessions(token_hash,account_id,expires_at,epoch) values(p_token_hash,a.id,now()+interval '7 days',a.epoch);
+ return jsonb_build_object('ok',true,'username',a.username,'expires_in',604800);
+end $$;
+
+-- Only the Edge service can invoke this RPC; account identity comes from the
+-- hashed opaque token, never from the client-supplied account ID.
+create function public.aa_game(p_token_hash text,p_action text,p_payload jsonb) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare uid uuid; target uuid; rid uuid; r aa_private.raids%rowtype; ev jsonb; eid text; old_payload jsonb; old_status text; receipts jsonb:='[]'::jsonb; rowcount integer; w aa_private.wallet%rowtype;
+begin
+ select s.account_id into uid from aa_private.sessions s join aa_private.accounts a on a.id=s.account_id and a.epoch=s.epoch where s.token_hash=p_token_hash and s.expires_at>now() for share of a;
+ if uid is null then return jsonb_build_object('ok',false,'code','unauthorized'); end if;
+ if p_action='logout' then
+  delete from aa_private.sessions where token_hash=p_token_hash;
+  return jsonb_build_object('ok',true);
+ elsif p_action='snapshot' then
+  select * into w from aa_private.wallet where account_id=uid;
+  return jsonb_build_object('ok',true,'coins',w.coins,'energy',w.energy,'revision',w.revision,'characters',(select coalesce(jsonb_agg(character_id),'[]'::jsonb) from aa_private.character_ownership where account_id=uid),'companions',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'family',family,'stage',stage,'xp',xp)),'[]'::jsonb) from aa_private.companions where account_id=uid));
+ elsif p_action='sync' then
+  if jsonb_typeof(p_payload->'events') is distinct from 'array' or jsonb_array_length(p_payload->'events')>50 then return jsonb_build_object('ok',false,'code','invalid_batch'); end if;
+  for ev in select value from jsonb_array_elements(p_payload->'events') loop
+   eid:=ev->>'id';
+   if eid is null or length(eid) not between 1 and 160 or jsonb_typeof(ev)!='object' or octet_length(ev::text)>4096 or ev->>'kind' is distinct from 'run_summary' then
+    receipts:=receipts||jsonb_build_array(jsonb_build_object('id',eid,'status','invalid')); continue;
+   end if;
+   insert into aa_private.sync_events(account_id,event_id,payload,status) values(uid,eid,ev,'practice_only') on conflict(account_id,event_id) do nothing;
+   select payload,status into old_payload,old_status from aa_private.sync_events where account_id=uid and event_id=eid;
+   receipts:=receipts||jsonb_build_array(jsonb_build_object('id',eid,'status',case when old_payload=ev then old_status else 'conflict' end));
+  end loop;
+  return jsonb_build_object('ok',true,'receipts',receipts);
+ elsif p_action='friend_request' then
+  select id into target from aa_private.accounts where username=lower(p_payload->>'username');
+  if target is null or target=uid then return jsonb_build_object('ok',false,'code','unavailable'); end if;
+  insert into aa_private.friends(requester,recipient) values(uid,target) on conflict do nothing;
+  return jsonb_build_object('ok',true);
+ elsif p_action='friend_accept' then
+  select id into target from aa_private.accounts where username=lower(p_payload->>'username');
+  update aa_private.friends set status='accepted' where requester=target and recipient=uid and status='pending';
+  get diagnostics rowcount=row_count;
+  return jsonb_build_object('ok',rowcount=1);
+ elsif p_action='friends' then
+  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(jsonb_build_object('username',a.username,'status',f.status,'incoming',f.recipient=uid)),'[]'::jsonb) from aa_private.friends f join aa_private.accounts a on a.id=case when f.requester=uid then f.recipient else f.requester end where uid in(f.requester,f.recipient)));
+ elsif p_action='leaderboard' then
+  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(to_jsonb(q) order by q.score desc,q.username),'[]'::jsonb) from (select a.username,max(t.score) as score from aa_private.run_attempts t join aa_private.accounts a on a.id=t.account_id where t.status='verified' and t.mode='challenge' group by a.username order by score desc,a.username limit 100) q));
+ elsif p_action='raids' then
+  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(to_jsonb(r2) order by r2.ends_at),'[]'::jsonb) from (select id,title,hp,max_hp,ends_at,reward_coins from aa_private.raids where starts_at<=now() and ends_at>now() limit 50) r2));
+ elsif p_action='raid_claim' then
+  if coalesce(p_payload->>'raid_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then return jsonb_build_object('ok',false,'code','invalid_raid'); end if;
+  rid:=(p_payload->>'raid_id')::uuid;
+  select * into r from aa_private.raids where id=rid for update;
+  if not found or r.hp<>0 or not exists(select 1 from aa_private.raid_contributions where raid_id=rid and account_id=uid) then return jsonb_build_object('ok',false,'code','ineligible'); end if;
+  insert into aa_private.raid_claims(raid_id,account_id) values(rid,uid) on conflict do nothing;
+  get diagnostics rowcount=row_count;
+  if rowcount=1 then
+   insert into aa_private.ledger(account_id,event_id,coins,energy) values(uid,'raid:'||rid::text,r.reward_coins,0);
+   update aa_private.wallet set coins=coins+r.reward_coins,revision=revision+1 where account_id=uid;
+  end if;
+  return jsonb_build_object('ok',true,'already_claimed',rowcount=0);
+ elsif p_action='events' then
+  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(to_jsonb(e)),'[]'::jsonb) from aa_private.events e where starts_at<=now() and ends_at>now()));
+ elsif p_action='revive' then
+  return jsonb_build_object('ok',false,'code','provider_not_configured');
+ end if;
+ return jsonb_build_object('ok',false,'code','unknown_action');
+end $$;
+
+-- All privileged RPCs callable by service_role only. No direct client table access.
+revoke all on function aa_private.take_budget(text,integer,integer) from public,anon,authenticated;
+grant execute on function aa_private.take_budget(text,integer,integer) to service_role;
+revoke all on function public.aa_auth_lookup(text) from public,anon,authenticated;
+revoke all on function public.aa_auth_finish(text,text,text,bigint,text,text,text,text,text) from public,anon,authenticated;
+revoke all on function public.aa_game(text,text,jsonb) from public,anon,authenticated;
+grant execute on function public.aa_auth_lookup(text) to service_role;
+grant execute on function public.aa_auth_finish(text,text,text,bigint,text,text,text,text,text) to service_role;
+grant execute on function public.aa_game(text,text,jsonb) to service_role;
+commit;

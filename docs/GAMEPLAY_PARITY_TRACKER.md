@@ -117,14 +117,14 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 
 | ID | Mechanic | Acceptance criteria | Status | Reference |
 | --- | --- | --- | --- | --- |
-| ONLINE-01 | Account and recovery | 3–6 ASCII alphanumeric username; seven-digit PIN as string; secure sessions, recovery code, throttling. | PLANNED | §2.5, §4, §7.5–7.8 |
-| ONLINE-02 | Sync and backend authority | Idempotent events, server-side economy checks, multi-device reconciliation. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-01 | Account and recovery | 3–6 ASCII alphanumeric username; seven-digit PIN as string; secure sessions, recovery code, throttling. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
+| ONLINE-02 | Sync and backend authority | Idempotent events, server-side economy checks, multi-device reconciliation. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
 | ONLINE-03 | Score validation | Versioned rules and seeds; clean/assisted/provisional labels; no claim of offline tamper-proofing. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
-| ONLINE-04 | Leaderboards and friends | Eligible scores, comparisons and shareable results. | PLANNED | §2.5, §4, §7.5–7.8 |
-| ONLINE-05 | Cooperative boss raid | Shared boss health, contributions, expiry, rewards and single claims; no real-time dependency initially. | PLANNED | §2.5, §4, §7.5–7.8 |
-| ONLINE-06 | Raid progression and reset | Configurable scheduling, participation rules, tier rewards and reconnect tests. | PLANNED | §2.5, §4, §7.5–7.8 |
-| ONLINE-07 | Referral and events | Optional referrals, limited events, original rewards; avoid forced invitations. | PLANNED | §2.5, §4, §7.5–7.8 |
-| ONLINE-08 | Rewarded revive | Optional verified ad completion after defeat; decline/no fill/failure paths, no forced ads or IAP. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-04 | Leaderboards and friends | Eligible scores, comparisons and shareable results. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
+| ONLINE-05 | Cooperative boss raid | Shared boss health, contributions, expiry, rewards and single claims; no real-time dependency initially. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
+| ONLINE-06 | Raid progression and reset | Configurable scheduling, participation rules, tier rewards and reconnect tests. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
+| ONLINE-07 | Referral and events | Optional referrals, limited events, original rewards; avoid forced invitations. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
+| ONLINE-08 | Rewarded revive | Optional verified ad completion after defeat; decline/no fill/failure paths, no forced ads or IAP. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
 | ONLINE-09 | Player intelligence and Assist | Bounded adaptive encounter selection; fixed Challenge rules unaffected. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
 | ONLINE-10 | Telemetry and simulation | Minimal events, deterministic replay and automated player bots. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
 | ONLINE-11 | Experiments, analytics and privacy | Consent, fairness floors, rollback, separate ad analytics from combat. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
@@ -160,3 +160,7 @@ Source-level additions: twelve character entries, twelve companion families, cha
 ## v0.3.0 checkpoint
 
 Prototype additions: 13 character entries, 20 companion families, eighth original boss (not historical roster reconciliation), seasonal target/star rush, diminishing matching passive roles, split fragments and new lane pattern, gem tiers and bomb zone telegraph, local opt-in last-run replay, seeded bot/economy smoke, durable provisional run-summary outbox, records/privacy UI, layered background and projectile glow. Backend contract is a draft only. No server, network sync or final anime art generated. Individual companion XP/traits, full UI, advanced boss coverage, real performance profiling and full parity remain open. Five consolidated suites passed on the owner's Mac at 188a345 on 2026-12-01. See validation log for exact scope and bot/hatch sample; row-level acceptance criteria remain open.
+
+## v0.4.0 checkpoint
+
+Candidate Supabase schema, private RLS tables, service-only auth/game RPCs, Edge API, opaque expiring sessions, recovery rotation, provisional sync, friendship requests, verified-only leaderboard read, raid list and transactional eligible claim, event list and fail-closed revive; client transport and pure receipt helpers, six-seed bot test. None deployed; auth screen/secure storage, server-issued attempts and authoritative replay/contribution worker, actual ads, full client sync/receipt persistence, referral behavior, and production integration remain open. No live test or provider selected for ads. No final artwork or Android validation.

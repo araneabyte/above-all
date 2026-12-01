@@ -55,3 +55,7 @@
 - Hatch sample: 5000 trials, common 1967 (39.34%), rare 2296 (45.92%), epic 737 (14.74%). Target 40/45/15%; all pass configured smoke tolerance.
 - New suite exercises seasonal rush, matching passive stacking, split boss fragments, deterministic bot replay, altered result rejection, provisional outbox persistence, local replay consent/deletion and hatch distribution. No proof of production anti-cheat, full gameplay coverage or real server synchronization.
 - No gameplay source changes in validation record. Manual GUI/audio/touch, sustained performance, Android export, all boss patterns, final artwork and live backend remain open.
+
+## v0.4.0 source checkpoint
+- Added candidate Supabase database/Edge source, local Godot API adapter and receipt rules, database smoke fixture and sixth Godot suite (six seeded bot runs).
+- No hosted database identified for Above All; no migration or Edge deployment attempted. No database, Edge, or v0.4.0 Godot execution evidence. Explicitly practice-only unsigned client events; no authoritative credits from local runs. See BACKEND_STAGING.md for blockers.

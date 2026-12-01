@@ -24,3 +24,6 @@ Optional verified rewarded-ad completion after defeat only. Server validates pro
 
 ## API contract status
 All endpoints above are proposed; none live. Next step: owner selects backend and ad provider, implement and test authenticated service with real integration environment.
+
+## v0.4.0 candidate implementation
+See backend/sql/above_all_schema.sql, supabase/functions/above-all-api/index.ts and docs/BACKEND_STAGING.md. Candidate uses peppered PBKDF2-HMAC-SHA256 (600,000 iterations) and hashed opaque seven-day tokens, not Argon2id or Supabase Auth JWTs; deployment performance/security review required. No hosted project selected or modified. Practice-only sync receipts, not online reward validation. Backend remains unverified.
