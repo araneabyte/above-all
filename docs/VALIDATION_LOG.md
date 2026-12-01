@@ -12,3 +12,10 @@
 - Proposed tuning: 60 ticks/s, 8-tick shot interval, 150-tick row cadence, 420-tick meteor cadence, 75-tick warning. These are not authenticated EverWing values.
 - Combat smoke suite written; not executed yet. Run foundation and combat suites against the new commit and manually play. No claim of validated fairness, complete parity or Android support.
 - Deferred: enemy projectiles, boss phases, boosts, permanent wallet, audio, clean/assisted score eligibility, full encounter catalog and persistence.
+
+## v0.1.0 consolidated prototype
+- Owner requests implement before testing; no intermediate runtime validation requested.
+- Added source for seven boost pickups, seven rotating boss patterns, hostile projectiles, enemy variants, four free character archetypes plus gated premium, eight companions, local wallet and progression, egg hatch/evolution, quest timer, fixed Assist and separate best, menu and HUD.
+- New tests cover boost expiry, hazard clearing, boss spawn/defeat rotation, second chance, idempotent local settlement, score-gated unlock, loadout, hatch, quest and save reload. Runner executes three suites once.
+- No consolidated execution yet. Local save and UI behavior, difficulty, reachability, Android, full historical mechanics and production systems are unverified.
+- Simplifications: seven boss patterns rather than exact historical attacks; per-family evolution; quest timer without character lock; static Assist; provisional prices and balance. Online integrations and final assets/audio remain open.

@@ -1,27 +1,22 @@
 # Above All
 
-Original portrait arcade shooter RPG. Current milestone: v0.0.2 core combat (prototype; placeholder graphics).
+v0.1.0 consolidated offline gameplay prototype. Original placeholder graphics; not production or complete historical parity.
 
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Gameplay parity tracker](docs/GAMEPLAY_PARITY_TRACKER.md)
+- [Validation log](docs/VALIDATION_LOG.md)
 
-## Run on macOS
-From the repository root:
-
+## Run
 ```sh
 /Applications/Godot.app/Contents/MacOS/Godot --path game
 ```
+Pick a character and two different owned companions, choose Challenge or Assist, then Start. Drag to steer, auto-fire, collect boosts and coins, avoid enemies and meteors, fight rotating bosses. Pause via button/Escape. Ascendant skill: Space or Rush button after charge. Defeat settles local rewards; retry starts a new run. The menu supports eggs, evolution, premium unlock and a basic quest timer. Eight pets have equal hatch odds; earned egg or 30 coins. Premium requires clean best 1500 and 250 coins. All tuning is provisional.
 
-Click Start, then drag inside the playfield. Release to hold position. Pause/Resume is available via the HUD or Escape. No internet connection is needed. Auto-fire, enemy rows, marked loot enemies, meteor warnings and hazards, run coins, score and retry are included. Bosses, boosts, permanent wallet and online systems are not yet included. Personal best is session-only.
-
-## Open editor
+## One consolidated test
 ```sh
-/Applications/Godot.app/Contents/MacOS/Godot --editor --path game
+bash tools/test_all.sh
 ```
+Optional GODOT environment variable overrides the executable. Tests do not require online services. Only the original foundation suite has previously passed on the owner's Mac; consolidated tests are pending.
 
-## Headless smoke test
-```sh
-/Applications/Godot.app/Contents/MacOS/Godot --headless --path game --script res://tests/foundation_smoke.gd
-```
-
-Run the combat suite too: `/Applications/Godot.app/Contents/MacOS/Godot --headless --path game --script res://tests/combat_smoke.gd`. The foundation suite passed on the original v0.0.1 commit; the updated build requires regression testing. Android export templates and SDK compatibility still need verification. All visual assets are procedural placeholders.
+## Limitations
+No production backend, account/recovery, secure competitive validation, online sync, live ads, co-op raids, final assets/audio or Android package yet. Local save is not tamper-proof. Assist is a fixed easier mode. No promised exact EverWing constants. See tracker for partial mechanics.

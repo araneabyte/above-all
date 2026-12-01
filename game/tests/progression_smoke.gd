@@ -1,0 +1,60 @@
+extends SceneTree
+const Profile = preload("res://scripts/progression/profile.gd")
+const Combat = preload("res://scripts/combat/combat_world.gd")
+var failures := 0
+func _initialize() -> void:
+	call_deferred("_test")
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		push_error("FAIL: "+label)
+func _test() -> void:
+	var c := Combat.new()
+	c.reset(7)
+	c.apply_boost("attack")
+	check(c.attack_level==2,"attack pickup")
+	c.apply_boost("multi")
+	check(c.active("multi"),"multi duration")
+	c.spawn_meteor(100)
+	c.emit_hostile(Vector2.ZERO,Vector2.DOWN)
+	c.apply_boost("rush")
+	check(c.meteors.is_empty() and c.hostile.is_empty(),"rush clears hazards")
+	c.effects["rush"]=1
+	c.step(Vector2(240,700))
+	check(not c.active("rush"),"rush expiry")
+	c.reset(7)
+	for i in range(7):
+		c._spawn_boss()
+		check(not c.boss.is_empty(),"boss spawn")
+		c._damage_boss(99999)
+		check(c.boss.is_empty(),"boss defeated")
+	check(c.boss_count==7,"boss rotation")
+	c.configure("crossbreed",[],{},0,false)
+	c.reset(7)
+	c._take_hit()
+	check(not c.defeated and not c.spare_life,"second chance")
+	c.configure("fairy",[],{},0,false)
+	c.reset(7)
+	c._take_hit()
+	check(c.defeated,"normal defeat")
+	var p := Profile.new()
+	p.path = "user://above_all_test_%s.json" % str(Time.get_ticks_usec())
+	p.load_profile()
+	check(p.settle("test",2000,300,1,false,"fairy",["spark","wisp"]),"settlement saved")
+	check(p.settle("test",2000,300,1,false,"fairy",["spark","wisp"]),"settlement repeat")
+	check(int(p.data["coins"])==300,"no duplicate wallet")
+	check(p.unlock_premium(),"premium gate")
+	check(int(p.data["coins"])==50,"premium cost")
+	check(not p.select_loadout("fairy",["spark","spark"],false),"duplicate slots rejected")
+	check(p.hatch(),"earned egg hatch")
+	check(p.quest_action(100),"dispatch")
+	check(not p.quest_action(200),"early claim rejected")
+	check(p.quest_action(401),"claim")
+	var q := Profile.new()
+	q.path=p.path
+	q.load_profile()
+	check(q.data["owned"].has("ascendant") and int(q.data["coins"])==75,"save reload")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.path))
+	if failures == 0:
+		print("PASS: progression and boss smoke tests")
+	quit(0 if failures==0 else 1)
