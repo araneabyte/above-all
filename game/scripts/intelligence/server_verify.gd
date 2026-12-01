@@ -22,6 +22,8 @@ func _run() -> void:
 static func verify_attempt(spec: Dictionary,record: Dictionary) -> Dictionary:
 	if spec.get("ruleset")!=Replay.RULESET or spec.get("character")!="fairy" or spec.get("pets")!=["spark","wisp"] or int(spec.get("damage",-1))!=0 or bool(spec.get("assist",true)):
 		return {"ok":false,"reason":"server_spec"}
+	if spec.has("raid_boss") and (not (spec["raid_boss"] is int or spec["raid_boss"] is float) or float(spec["raid_boss"])!=int(spec["raid_boss"]) or int(spec["raid_boss"])<0 or int(spec["raid_boss"])>=8):
+		return {"ok":false,"reason":"raid_spec"}
 	if not record.get("config") is Dictionary or record["config"]!=spec:
 		return {"ok":false,"reason":"loadout_mismatch"}
 	if not record.get("result") is Dictionary or not bool(record["result"].get("defeated",false)):

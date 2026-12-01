@@ -5,6 +5,15 @@ var music_enabled: bool = true
 var cues: Dictionary = {}
 var voice: AudioStreamPlayer
 var music: AudioStreamPlayer
+var music_fade: Tween
+var current_scene: String="home"
+var tracks: Dictionary={}
+const THEMES := {
+	"home":[[220.0,329.63,440.0,392.0,261.63,392.0,523.25,329.63],0.46],
+	"flight":[[220.0,277.18,329.63,277.18,196.0,246.94,293.66,329.63],0.33],
+	"boss":[[110.0,110.0,130.81,146.83,103.83,110.0,164.81,130.81],0.24],
+	"rush":[[293.66,369.99,440.0,587.33,440.0,369.99,329.63,440.0],0.17]
+}
 const RATE: int = 22050
 
 func _ready() -> void:
@@ -26,18 +35,44 @@ func _ready() -> void:
 	cues["blast"] = _tone(520.0,140.0,0.42)
 	cues["boost"] = _tone(480.0,960.0,0.18)
 	cues["defeat"] = _tone(300.0,75.0,0.42)
-	var notes := [220.0,329.63,440.0,392.0,261.63,392.0,523.25,329.63]
-	var buffer := PackedByteArray()
-	for f in notes:
-		buffer.append_array(_samples(float(f),float(f),0.4))
-	var song := AudioStreamWAV.new()
-	song.format = AudioStreamWAV.FORMAT_16_BITS
-	song.mix_rate = RATE
-	song.data = buffer
-	song.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	song.loop_begin = 0
-	song.loop_end = buffer.size()/2
-	music.stream = song
+	cues["meteor"] = _tone(830.0,380.0,0.25)
+	cues["hatch"] = _tone(392.0,1046.5,0.48)
+	cues["evolve"] = _tone(261.6,784.0,0.65)
+	music.stream=_track(current_scene)
+	if music_enabled:
+		music.play()
+
+func _track(scene: String) -> AudioStreamWAV:
+	if tracks.has(scene):
+		return tracks[scene]
+	var data: Array=THEMES[scene]
+	var buffer:=PackedByteArray()
+	for note in data[0]:
+		buffer.append_array(_samples(float(note),float(note)*1.002,float(data[1])))
+	var song:=AudioStreamWAV.new()
+	song.format=AudioStreamWAV.FORMAT_16_BITS
+	song.mix_rate=RATE
+	song.data=buffer
+	song.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	song.loop_end=buffer.size()/2
+	tracks[scene]=song
+	return song
+
+func set_scene(scene: String) -> void:
+	if scene==current_scene:
+		return
+	current_scene=scene
+	if not is_instance_valid(music) or not music_enabled:
+		return
+	if music_fade!=null and music_fade.is_valid():
+		music_fade.kill()
+	music_fade=create_tween()
+	music_fade.tween_property(music,"volume_db",-50.0,0.20)
+	music_fade.tween_callback(_switch_track)
+	music_fade.tween_property(music,"volume_db",-25.0,0.28)
+
+func _switch_track() -> void:
+	music.stream=_track(current_scene)
 	if music_enabled:
 		music.play()
 
@@ -71,6 +106,9 @@ func settings(sfx: bool, play_music: bool) -> void:
 	music_enabled = play_music
 	if is_instance_valid(music):
 		if play_music and not music.playing:
-			music.play()
+			music.volume_db=-25
+			_switch_track()
 		elif not play_music:
+			if music_fade!=null and music_fade.is_valid():
+				music_fade.kill()
 			music.stop()

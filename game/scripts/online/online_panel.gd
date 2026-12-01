@@ -1,5 +1,7 @@
 extends AcceptDialog
 const Client = preload("res://scripts/online/api_client.gd")
+const Catalog = preload("res://scripts/data/catalog.gd")
+const Replay = preload("res://scripts/intelligence/run_replay.gd")
 signal challenge_ready(spec: Dictionary)
 var client: Client
 var profile: RefCounted
@@ -8,8 +10,11 @@ var key: LineEdit
 var user: LineEdit
 var pin: LineEdit
 var recovery: LineEdit
+var remember_session: CheckButton
+var restore_checked: bool=false
+var local_signout: bool=false
 var other: LineEdit
-var raid_id: LineEdit
+var raid_items: VBoxContainer
 var output: RichTextLabel
 var status: Label
 var auth_buttons: Array[Button]=[]
@@ -38,7 +43,7 @@ func setup(owner_profile: RefCounted) -> void:
 	content.add_theme_constant_override("separation",8)
 	scroll.add_child(content)
 	_label(content,"Account")
-	_label(content,"Connect to your dedicated test server. Online and practice coins are separate. Sign in again after closing the game. Finished online runs are saved for submission.")
+	_label(content,"Sign in for shared raids and ranked flights. Your local flight journal has its own wallet.")
 	url=_field(content,"https://project.supabase.co")
 	key=_field(content,"sb_publishable_…")
 	key.secret=true
@@ -50,6 +55,10 @@ func setup(owner_profile: RefCounted) -> void:
 	recovery=_field(content,"Recovery code (recovery only)")
 	recovery.secret=true
 	recovery.max_length=64
+	remember_session=CheckButton.new()
+	remember_session.text="Remember on this device"
+	remember_session.visible=Client.Vault.available()
+	content.add_child(remember_session)
 	var row:=HBoxContainer.new()
 	content.add_child(row)
 	for action in ["register","login","recover"]:
@@ -69,12 +78,12 @@ func setup(owner_profile: RefCounted) -> void:
 	for action in ["friend_request","friend_accept","friends"]:
 		online_buttons.append(_button(friends_row,{"friend_request":"Request","friend_accept":"Accept","friends":"Friends"}[action],_friend.bind(action)))
 	online_buttons.append(_button(content,"Active raids",_call.bind("raids",{})))
-	raid_id=_field(content,"Raid ID (join or claim)")
-	online_buttons.append(_button(content,"Join raid",_issue_raid))
-	online_buttons.append(_button(content,"Discard saved online attempt",_discard_attempt))
-	online_buttons.append(_button(content,"Claim raid reward",_claim))
+	raid_items=VBoxContainer.new()
+	content.add_child(raid_items)
+	online_buttons.append(_button(content,"Abandon unsubmitted attempt",_discard_attempt))
 	online_buttons.append(_button(content,"Events",_call.bind("events",{})))
-	online_buttons.append(_button(content,"Sign out",_call.bind("logout",{})))
+	online_buttons.append(_button(content,"Sign out",_sign_out))
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	output=RichTextLabel.new()
 	output.bbcode_enabled=false
 	output.custom_minimum_size=Vector2(392,180)
@@ -103,17 +112,35 @@ func _button(parent: Node, caption: String, callback: Callable) -> Button:
 	parent.add_child(button)
 	return button
 
+func resume_if_remembered() -> void:
+	if restore_checked:
+		return
+	restore_checked=true
+	if client.restore_session():
+		_restore_attempt()
+		status.text="Signed in as "+client.username
+		_refresh()
+
+func _restore_attempt() -> void:
+	active_scope=client.session_scope()
+	var saved: Dictionary=profile.online_attempt(active_scope)
+	active_attempt=str(saved.get("id",""))
+	pending_record=saved.get("record",{}).duplicate(true)
+	pending_attempt=active_attempt if saved.get("status","") in ["submitted","verified","rejected"] else ""
+
 func _refresh() -> void:
 	var signed_in: bool=not client.token.is_empty()
 	for button in auth_buttons:
 		button.disabled=busy or signed_in
 	for button in online_buttons:
 		button.disabled=busy or not signed_in
+	raid_items.visible=signed_in and not busy
 	url.editable=not signed_in and not busy
 	key.editable=url.editable
 	user.editable=url.editable
 	pin.editable=url.editable
 	recovery.editable=url.editable
+	remember_session.disabled=not url.editable
 
 func _auth(action: String) -> void:
 	if not client.configure(url.text.strip_edges(),key.text.strip_edges()):
@@ -122,6 +149,7 @@ func _auth(action: String) -> void:
 	var payload: Dictionary={"username":user.text.strip_edges(),"pin":pin.text}
 	if action=="recover":
 		payload["recovery"]=recovery.text.strip_edges()
+	client.remember=remember_session.visible and remember_session.button_pressed
 	pin.clear()
 	recovery.clear()
 	_call(action,payload)
@@ -134,7 +162,7 @@ func _call(action: String,payload: Dictionary) -> void:
 		status.text="Request not sent: "+error_string(err)
 		return
 	busy=true
-	status.text="Request: "+action
+	status.text="Connecting…"
 	_refresh()
 
 func _sync() -> void:
@@ -148,29 +176,71 @@ func _sync() -> void:
 func _friend(action: String) -> void:
 	_call(action,{"username":other.text.strip_edges()})
 
-func _claim() -> void:
-	_call("raid_claim",{"raid_id":raid_id.text.strip_edges()})
-
 func _issue() -> void:
 	if not pending_record.is_empty():
-		status.text="Submit or finish checking the previous replay first."
+		status.text="Submit or abandon the previous replay first."
 		return
 	_call("issue_run",{})
 
-func _issue_raid() -> void:
+func _issue_raid(id: String) -> void:
 	if not pending_record.is_empty():
-		status.text="Submit or discard the previous replay first."
+		status.text="Submit or abandon the previous replay first."
 		return
-	_call("issue_raid",{"raid_id":raid_id.text.strip_edges()})
+	_call("issue_raid",{"raid_id":id})
 
 func _discard_attempt() -> void:
-	if profile.discard_online_attempt(client.session_scope()):
-		pending_record={}
-		pending_attempt=""
-		active_attempt=""
-		status.text="Local replay discarded; server attempt may remain until expiry."
-	else:
-		status.text="Could not discard local evidence."
+	if active_attempt.is_empty() or active_scope!=client.session_scope():
+		status.text="There is no unsubmitted attempt on this device."
+		return
+	_call("abandon_run",{"attempt_id":active_attempt})
+
+func _sign_out() -> void:
+	_call("logout",{})
+	local_signout=true
+	var cleared:=client.clear_local_session()
+	remember_session.set_pressed_no_signal(false)
+	_forget_session_view()
+	output.text="Signed out on this device." if cleared else "Signed out. The encrypted session could not be removed."
+	_refresh()
+
+func _forget_session_view() -> void:
+	pending_record={}
+	pending_attempt=""
+	active_attempt=""
+	active_scope=""
+	_clear_raids()
+
+func _clear_raids() -> void:
+	for child in raid_items.get_children():
+		raid_items.remove_child(child)
+		child.queue_free()
+
+func _show_raids(items: Array) -> void:
+	_clear_raids()
+	for item in items:
+		if not item is Dictionary:
+			continue
+		var id:=str(item.get("id",""))
+		var hp:=int(item.get("hp",0))
+		var max_hp:=maxi(1,int(item.get("max_hp",1)))
+		var damage:=int(item.get("your_damage",0))
+		var slot:=clampi(int(item.get("boss_slot",0)),0,Catalog.BOSSES.size()-1)
+		_label(raid_items,"%s  ·  %s" % [item.get("title","Raid"),Catalog.BOSSES[slot]["name"]])
+		var health:=ProgressBar.new()
+		health.max_value=max_hp
+		health.value=hp
+		health.show_percentage=false
+		health.custom_minimum_size.y=16
+		raid_items.add_child(health)
+		var ends:=str(item.get("ends_at","")).replace("T"," ").left(16)
+		_label(raid_items,"%d / %d HP  ·  Your damage %d\n%s" % [hp,max_hp,damage,("Closes "+ends+" UTC") if hp>0 else "Boss defeated"])
+		if bool(item.get("open",false)):
+			_button(raid_items,"Join raid",_issue_raid.bind(id))
+		elif hp==0 and damage>0:
+			var claimed:=bool(item.get("claimed",false))
+			var action:=_button(raid_items,"Reward claimed" if claimed else "Claim %d coins" % int(item.get("reward_coins",0)),_call.bind("raid_claim",{"raid_id":id}))
+			action.disabled=claimed
+	output.text="No raids available." if items.is_empty() else ""
 
 func _submit() -> void:
 	if pending_record.is_empty() or active_scope!=client.session_scope():
@@ -200,29 +270,57 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 	if not bool(body.get("ok",false)):
 		if client.token.is_empty():
 			output.text=""
-			pending_record={}
-			pending_attempt=""
-			active_attempt=""
-			active_scope=""
-		status.text="Request failed (%d): %s" % [code,str(body.get("code","unavailable"))]
+			_forget_session_view()
+		if action=="logout" and local_signout:
+			local_signout=false
+			status.text="Server could not confirm sign-out."
+			return
+		var error_code:=str(body.get("code","unavailable"))
+		if error_code=="network":
+			status.text="Connection unavailable. Your local flight journal is ready to use."
+		elif error_code=="active_attempt":
+			var existing:=str(body.get("attempt_id",""))
+			if not existing.is_empty() and pending_record.is_empty():
+				active_attempt=existing
+				active_scope=client.session_scope()
+			status.text="An attempt is already open. Submit it on the original device or abandon it."
+		else:
+			status.text="Request failed (%d) · %s" % [code,error_code]
 		return
-	status.text="Success: "+action
+	status.text=""
 	match action:
 		"register","login","recover":
-			active_scope=client.session_scope()
-			var saved: Dictionary=profile.online_attempt(active_scope)
-			active_attempt=str(saved.get("id",""))
-			pending_record=saved.get("record",{}).duplicate(true)
-			pending_attempt=active_attempt if saved.get("status","") in ["submitted","verified","rejected"] else ""
+			_restore_attempt()
+			if client.remember and not bool(body.get("remembered",false)):
+				status.text="Could not remember this session on this device."
 			output.text="Signed in as "+str(client.username)
 			if body.has("recovery"):
 				output.text+="\nSave this new recovery code privately (shown now):\n"+str(body["recovery"])
 		"logout":
-			output.text="Signed out. Local practice data remains on device."
-			pending_record={}
-			active_attempt=""
-			pending_attempt=""
-			active_scope=""
+			local_signout=false
+			_forget_session_view()
+		"abandon_run":
+			if profile.discard_online_attempt(active_scope):
+				pending_record={}
+				pending_attempt=""
+				active_attempt=""
+				output.text="Attempt closed."
+			else:
+				status.text="Server closed the attempt. Local evidence could not be cleared."
+		"leaderboard":
+			var lines:=PackedStringArray()
+			var position:=0
+			for item in body.get("items",[]):
+				position+=1
+				lines.append("%d.  %s  ·  %d" % [position,item.get("username",""),int(item.get("score",0))])
+			output.text="No verified flights yet." if lines.is_empty() else "Ranked flights\n"+"\n".join(lines)
+		"raids":
+			_show_raids(body.get("items",[]))
+		"raid_claim":
+			output.text="Reward already claimed." if bool(body.get("already_claimed",false)) else "Raid reward added to your online wallet."
+			_call("raids",{})
+		"snapshot":
+			output.text="%s’s online wallet\n%d coins  ·  %d energy" % [client.username,int(body.get("coins",0)),int(body.get("energy",0))]
 		"sync":
 			var receipts: Array=body.get("receipts",[])
 			status.text="Practice receipts saved." if profile.store_sync_receipts(sent_scope,sent,receipts) else "Receipt save failed; retry is safe."
@@ -234,6 +332,9 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 			active_scope=client.session_scope()
 			challenge["attempt_id"]=active_attempt
 			challenge["mode"]=str(body.get("mode","challenge"))
+			if challenge.get("ruleset")!=Replay.RULESET:
+				status.text="This server uses a different flight version."
+				return
 			hide()
 			challenge_ready.emit(challenge)
 		"submit_run":
@@ -248,6 +349,17 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 			if current in ["verified","rejected"]:
 				if not profile.update_online_attempt(active_scope,pending_attempt,current):
 					status.text="Final state received; local save failed."
-			output.text=JSON.stringify(body,"  ")
+			output.text="Verified score  %d" % int(body.get("score",0)) if current=="verified" else ("Replay rejected." if current=="rejected" else "Awaiting replay verification.")
+		"friends":
+			var lines:=PackedStringArray()
+			for item in body.get("items",[]):
+				var summary:="Friend" if item.get("status")=="accepted" else ("Incoming request" if bool(item.get("incoming",false)) else "Request sent")
+				lines.append("%s  ·  %s" % [item.get("username",""),summary])
+			output.text="No friends or requests." if lines.is_empty() else "\n".join(lines)
+		"events":
+			var titles:=PackedStringArray()
+			for item in body.get("items",[]):
+				titles.append(str(item.get("title","")))
+			output.text="No events open." if titles.is_empty() else "\n".join(titles)
 		_:
-			output.text=JSON.stringify(body,"  ")
+			output.text="Saved."

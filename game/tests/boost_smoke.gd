@@ -46,7 +46,7 @@ func _test() -> void:
 	c.spawn_drop(player,1,"rush")
 	c.step(player)
 	check(c.pickup_serial==1 and c.last_pickup=="rush" and c.rushing(),"pickup event")
-	check(Replay.RULESET=="flight-0.7.4","updated replay version")
+	check(Replay.RULESET=="flight-0.8.0","updated replay version")
 	if failures==0:
 		print("PASS: rush, blast and power-up mechanics tests")
 	quit(0 if failures==0 else 1)

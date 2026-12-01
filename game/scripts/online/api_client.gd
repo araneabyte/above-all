@@ -1,5 +1,8 @@
 extends Node
-# Opt-in transport. No URL or credential is bundled. Opaque session stays in RAM.
+# Opt-in transport. No URL or credential is bundled.
+const Vault = preload("res://scripts/online/session_vault.gd")
+var remember: bool=false
+var restored_session: bool=false
 signal completed(action: String, status: int, body: Dictionary)
 var endpoint: String = ""
 var publishable_key: String = ""
@@ -14,6 +17,38 @@ func _ready() -> void:
 	request.body_size_limit=262144
 	add_child(request)
 	request.request_completed.connect(_on_completed)
+
+func restore_session() -> bool:
+	if not token.is_empty():
+		return true
+	var saved:=Vault.restore()
+	if saved.is_empty():
+		return false
+	if int(saved.get("expires",0))<=int(Time.get_unix_time_from_system()):
+		Vault.clear()
+		return false
+	var saved_token:=str(saved.get("token",""))
+	var saved_user:=str(saved.get("username",""))
+	var pattern:=RegEx.new()
+	pattern.compile("^[a-f0-9]{64}$")
+	if pattern.search(saved_token)==null or not valid_credentials(saved_user,"0000000"):
+		Vault.clear()
+		return false
+	if not configure(str(saved.get("project","")),str(saved.get("key",""))):
+		Vault.clear()
+		return false
+	token=saved_token
+	username=saved_user
+	remember=true
+	restored_session=true
+	return true
+
+func clear_local_session() -> bool:
+	token=""
+	username=""
+	remember=false
+	restored_session=false
+	return Vault.clear()
 
 func configure(project_url: String, key: String) -> bool:
 	# Hosted Supabase only; no plaintext HTTP or custom arbitrary destination.
@@ -69,12 +104,15 @@ func _on_completed(result: int,status: int,_headers: PackedStringArray,bytes: Pa
 		token=str(parsed.get("token",""))
 		username=str(parsed.get("username",""))
 		parsed.erase("token")
+		restored_session=false
+		if remember:
+			var expires:=int(Time.get_unix_time_from_system())+int(parsed.get("expires_in",0))
+			parsed["remembered"]=Vault.save({"project":endpoint.trim_suffix("/functions/v1/above-all-api"),
+				"key":publishable_key,"username":username,"token":token,"expires":expires})
 	elif status==401 and not action in ["register","login","recover"]:
-		token=""
-		username=""
+		clear_local_session()
 	elif status==200 and action=="logout":
-		token=""
-		username=""
+		clear_local_session()
 	completed.emit(action,status,parsed)
 
 func session_scope() -> String:

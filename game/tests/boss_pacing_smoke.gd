@@ -52,7 +52,7 @@ func _test() -> void:
 	check(c.wave==previous_wave and c.boss_recovery==0,"no wave during recovery")
 	c.reset(42)
 	check(c.boss_entry==0 and c.boss_alert==0 and c.boss_recovery==0,"reset transitions")
-	check(Replay.RULESET=="flight-0.7.4","new deterministic ruleset")
+	check(Replay.RULESET=="flight-0.8.0","new deterministic ruleset")
 	if failures==0:
 		print("PASS: boss entrance, telegraph and victory pacing tests")
 	quit(0 if failures==0 else 1)

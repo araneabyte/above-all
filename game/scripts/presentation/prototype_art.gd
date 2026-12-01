@@ -1,5 +1,38 @@
 extends RefCounted
 # Original vector sprites built locally, with no external art or copied characters.
+const BOSS_SILHOUETTES := {
+	"spread":"M4 44L28 31 38 9 53 26 64 3 75 26 90 9 100 31 124 44 114 83 96 86 83 114 64 125 45 114 32 86 14 83Z",
+	"arc":"M3 82L23 48 6 19 40 32 49 20 64 39 79 20 88 32 122 19 105 48 125 82 101 73 112 115 80 104 64 91 48 104 16 115 27 73Z",
+	"split":"M8 54L21 29 39 34 49 10 64 19 79 10 89 34 107 29 120 54 115 93 96 118 74 110 64 125 54 110 32 118 13 93Z",
+	"summon":"M6 97L16 61 6 37 33 41 39 18 64 4 89 18 95 41 122 37 112 61 122 97 98 83 92 111 64 123 36 111 30 83Z",
+	"ice":"M5 71L26 53 19 20 48 33 64 4 80 33 109 20 102 53 123 71 103 97 94 120 64 105 34 120 25 97Z",
+	"freeze":"M5 30L29 41 43 26 45 9 64 22 83 9 85 26 99 41 123 30 113 81 91 113 64 122 37 113 15 81Z",
+	"mechanical":"M4 61L4 31 29 31 40 15 88 15 99 31 124 31 124 61 110 68 110 96 93 96 81 117 47 117 35 96 18 96 18 68Z",
+	"labyrinth":"M64 3L78 25 101 12 101 38 124 44 111 65 124 86 101 92 101 117 78 105 64 126 50 105 27 117 27 92 4 86 17 65 4 44 27 38 27 12 50 25Z"
+}
+const BOSS_MARKS := ["M23 53L45 47M83 47L105 53M64 24V42","M22 69Q24 88 41 89M106 69Q104 88 87 89","M64 25L56 48 68 66 60 91","M43 38Q64 16 85 38M43 91Q64 111 85 91","M64 31V96M43 54L85 76M85 54L43 76","M36 60Q64 40 92 60M39 79Q64 97 89 79","M17 45H42V76H21M111 45H86V76H107","M64 36L88 65 64 94 40 65Z"]
+
+static func boss_shape(pattern: String,color: String) -> String:
+	var shape:=str(BOSS_SILHOUETTES.get(pattern,BOSS_SILHOUETTES["spread"]))
+	var mark:=str(BOSS_MARKS[maxi(0,BOSS_SILHOUETTES.keys().find(pattern))])
+	return '<path d="'+shape+'" fill="'+color+'" stroke="#f5dcba" stroke-width="3" stroke-linejoin="round"/><path d="M20 60L40 43 64 52 88 43 108 60 98 86 64 112 30 86Z" fill="#21273e" stroke="'+color+'" stroke-width="3"/><path d="M34 64L57 68 50 80 36 75M94 64L71 68 78 80 92 75" fill="#fff1b0"/><path d="'+mark+'" fill="none" stroke="#fff3d4" stroke-width="3" stroke-linecap="round"/><path d="M56 93L64 86 72 93 64 102Z" fill="'+color+'"/>'
+
+static func enemy_shape(kind: String,color: String) -> String:
+	var silhouettes := {
+		"ice":"M10 58L34 40 32 15 56 32 64 6 73 32 96 15 94 40 118 58 94 107 64 121 34 107Z",
+		"toxic":"M8 73Q17 38 38 39Q38 8 67 19Q92 16 95 42Q121 50 119 94L95 116 72 107 51 120 22 103Z",
+		"shadow":"M8 26L42 43 64 20 86 43 120 26 104 88 83 99 64 123 45 99 24 88Z",
+		"fire":"M10 87L28 50 20 27 49 40 65 7 75 40 108 24 98 54 119 88 88 117 43 117Z",
+		"bomb":"M4 34L32 43 59 27 67 9 79 26 97 43 124 34 110 81 91 75 84 105 64 120 44 105 37 75 18 81Z",
+		"armored":"M10 50L22 22 45 26 64 13 83 26 106 22 118 50 113 92 87 120 41 120 15 92Z",
+		"fragment":"M8 57L37 22 64 35 91 22 120 57 110 90 64 122 18 90Z",
+		"lantern":"M12 43L45 35 64 8 83 35 116 43 103 83 83 98 64 122 45 98 25 83Z"
+	}
+	if kind=="chest":
+		return '<path d="M13 48Q14 25 35 22H93Q114 25 115 48V96L99 109H29L13 96Z" fill="#56353b" stroke="#eec47a" stroke-width="6"/><path d="M14 55H114M36 26V105M91 26V105" stroke="#eec47a" stroke-width="7"/><rect x="53" y="48" width="22" height="29" rx="4" fill="#fff0b4"/>'
+	var shape:=str(silhouettes.get(kind,"M11 60L28 20 47 35 64 12 81 35 100 20 117 60 100 108 64 119 28 108Z"))
+	return '<path d="'+shape+'" fill="'+color+'" stroke="#f2d9e4" stroke-width="3"/><path d="M30 59L53 65 49 77 31 71M98 59L75 65 79 77 97 71" fill="#182133"/><path d="M47 90L64 81 81 90 64 101Z" fill="#fff0a5"/>'
+
 static func texture(kind: String, tint: Color, frame: int = 0) -> Texture2D:
 	var c := "#"+tint.to_html(false)
 	var body := ""
@@ -18,8 +51,14 @@ static func texture(kind: String, tint: Color, frame: int = 0) -> Texture2D:
 		body = '<path d="M11 60 L28 20 L47 35 L64 12 L81 35 L100 20 L117 60 L100 108 L64 119 L28 108 Z" fill="'+c+'" stroke="#f4d6ed" stroke-width="3"/><path d="M32 58 L53 64 L49 76 L31 71 M96 58 L75 64 L79 76 L97 71" fill="#192437"/><circle cx="64" cy="90" r="11" fill="#ffdb9a"/><path d="M22 46 L64 29 L106 46" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width="5"/>'
 	else:
 		body += '<path d="M48 69 Q37 86 35 102 L64 111 L93 102 Q91 85 80 69 Z" fill="'+c+'" stroke="#223b58" stroke-width="3"/><path d="M45 42 Q45 18 64 18 Q83 18 83 42 L78 69 L50 69 Z" fill="#19283f" stroke="'+c+'" stroke-width="3"/><ellipse cx="64" cy="45" rx="18" ry="20" fill="#f4d2bd"/><path d="M44 42 Q42 15 66 15 Q91 20 84 47 L73 31 L55 45 Z" fill="'+c+'"/><path d="M53 46 L59 46 M69 46 L75 46" stroke="#273347" stroke-width="3" stroke-linecap="round"/><path d="M58 77 L70 77 L64 88 Z" fill="#fff4c9"/>'
+	if kind.begins_with("boss_"):
+		body=boss_shape(kind.trim_prefix("boss_"),c)
+	elif kind.begins_with("enemy_"):
+		body=enemy_shape(kind.trim_prefix("enemy_"),c)
+	elif kind=="egg":
+		body='<path d="M64 10C87 10 108 51 108 80C108 105 90 119 64 119C38 119 20 105 20 80C20 51 43 10 64 10Z" fill="'+c+'" stroke="#fff1ba" stroke-width="4"/><path d="M51 47L69 53 59 66 76 75 69 92" fill="none" stroke="#765d81" stroke-width="4"/><circle cx="44" cy="76" r="7" fill="#fff2c9"/><circle cx="80" cy="36" r="5" fill="#fff2c9"/>'
 	var squash := [1.0,0.90,0.81,0.90]
-	var scale_x: float=1.0 if kind=="boss" else lerpf(1.0,float(squash[posmod(frame,4)]),0.45)
+	var scale_x: float=1.0 if kind=="boss" or kind.begins_with("boss_") else lerpf(1.0,float(squash[posmod(frame,4)]),0.45)
 	var transform := "translate(64 0) scale(%.2f 1) translate(-64 0)" % scale_x
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><g transform="'+transform+'">'+body+'</g></svg>'
 	var im := Image.new()

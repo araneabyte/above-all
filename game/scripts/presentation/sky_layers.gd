@@ -1,0 +1,57 @@
+extends RefCounted
+
+const THEMES := [
+	["aerie","#152240","#425778","#668aa6","#a9bbc9","island"],
+	["ember","#27182b","#713a49","#af6255","#ffc081","ridge"],
+	["glacier","#142d43","#396578","#63a4b4","#c1e7ec","shard"],
+	["umbra","#17182f","#44365f","#735887","#ecc9e3","island"]
+]
+
+static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, scroll: float, stage: int, next_stage_weight: float) -> void:
+	var theme_data: Array=THEMES[posmod(stage,THEMES.size())]
+	var upcoming: Array=THEMES[posmod(stage+1,THEMES.size())]
+	var id: String=theme_data[0]
+	var dark:=Color(theme_data[1]).lerp(Color(upcoming[1]),next_stage_weight)
+	var light:=Color(theme_data[2]).lerp(Color(upcoming[2]),next_stage_weight)
+	var foreground:=Color(theme_data[3]).lerp(Color(upcoming[3]),next_stage_weight)
+	var glow:=Color(theme_data[4]).lerp(Color(upcoming[4]),next_stage_weight)
+	if not bank.paint(canvas,"sky_"+id,"idle",floori(scroll),Vector2(240,427),Vector2(480,854)):
+		for i in range(12):
+			canvas.draw_rect(Rect2(0,i*72,480,73),dark.lerp(light,float(i)/11.0))
+	for i in range(4):
+		var y:=fposmod(i*267.0+scroll*0.27,1068.0)-124.0
+		var x:=float(posmod(i*193+40,480))
+		var origin:=Vector2(x,y)
+		if not bank.paint(canvas,id+"_"+str(theme_data[5]),"idle",floori(scroll)+i,origin,Vector2(224,155),Color(1,1,1,0.5)):
+			_landmark(canvas,origin,foreground,glow,str(theme_data[5]),i%2==0)
+	for i in range(stars.size()):
+		var p:=stars[i]
+		p.y=fposmod(p.y+scroll*(0.35+float(i%3)*0.42),854)
+		var size:=1.0+float(i%3)*0.4
+		if not bank.paint(canvas,"sky_mote","idle",floori(scroll)+i,p,Vector2.ONE*size*2,Color(glow,0.6)):
+			canvas.draw_circle(p,size,Color(glow,0.45))
+	for i in range(5):
+		var p:=Vector2(float(posmod(i*173+76,480)),fposmod(i*216.0+scroll*0.72,1080)-114)
+		if not bank.paint(canvas,"sky_cloud","idle",floori(scroll)+i,p,Vector2(260,62),Color(glow,0.2)):
+			canvas.draw_set_transform(p,0,Vector2(1,0.22))
+			canvas.draw_circle(Vector2.ZERO,120,Color(glow,0.06))
+			canvas.draw_circle(Vector2(-40,-25),82,Color(glow,0.06))
+			canvas.draw_set_transform(Vector2.ZERO)
+
+static func _landmark(canvas: Node2D,p: Vector2,color: Color,glow: Color,kind: String,left: bool) -> void:
+	var vertices:=PackedVector2Array()
+	var accent:=PackedVector2Array()
+	match kind:
+		"ridge":
+			vertices=PackedVector2Array([Vector2(-114,31),Vector2(-66,-21),Vector2(-46,-13),Vector2(-14,-63),Vector2(21,-27),Vector2(71,-44),Vector2(113,28),Vector2(65,84),Vector2(-77,75)])
+			accent=PackedVector2Array([Vector2(-66,-21),Vector2(-46,-13),Vector2(-14,-63),Vector2(21,-27),Vector2(71,-44)])
+		"shard":
+			vertices=PackedVector2Array([Vector2(-105,39),Vector2(-40,-23),Vector2(-24,6),Vector2(13,-76),Vector2(60,-26),Vector2(108,22),Vector2(54,56),Vector2(3,110)])
+			accent=PackedVector2Array([Vector2(13,-76),Vector2(28,-1),Vector2(3,110)])
+		_:
+			vertices=PackedVector2Array([Vector2(-111,1),Vector2(-45,-34),Vector2(35,-27),Vector2(108,9),Vector2(45,62),Vector2(-6,109),Vector2(-64,63)])
+			accent=PackedVector2Array([Vector2(-111,1),Vector2(-45,-34),Vector2(35,-27),Vector2(108,9)])
+	canvas.draw_set_transform(p,0,Vector2(1 if left else -1,1))
+	canvas.draw_colored_polygon(vertices,Color(color,0.32))
+	canvas.draw_polyline(accent,Color(glow,0.28),2,true)
+	canvas.draw_set_transform(Vector2.ZERO)

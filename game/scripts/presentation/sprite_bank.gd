@@ -1,12 +1,13 @@
 extends RefCounted
-# Object-specific, state-specific clips; no gameplay data in the art registry.
+
 const Art = preload("res://scripts/presentation/prototype_art.gd")
 const ROOT := "res://assets/sprites/"
+const MAX_CLIP_FRAMES := 64
+const MAX_TEXTURES := 192
 const FRAME_COUNT := 4
-const MAX_CLIP_FRAMES := 16
-const MAX_TEXTURES := 128
+
 var cache: Dictionary={}
-var clip_counts: Dictionary={}
+var clips: Dictionary={}
 
 func _valid(value: String) -> bool:
 	if value.is_empty():
@@ -17,16 +18,48 @@ func _valid(value: String) -> bool:
 			return false
 	return true
 
-func _clip_count(folder: String) -> int:
-	if clip_counts.has(folder):
-		return int(clip_counts[folder])
+func _clip(folder: String) -> Dictionary:
+	if clips.has(folder):
+		return clips[folder]
+	var config:=ConfigFile.new()
+	config.load(folder+"/clip.cfg")
 	var count:=0
-	for i in range(MAX_CLIP_FRAMES):
-		if not ResourceLoader.exists(folder+"/%02d.png" % i,"Texture2D"):
-			break
-		count+=1
-	clip_counts[folder]=count
-	return count
+	var region:=Vector2i(
+		int(config.get_value("clip","width",0)),
+		int(config.get_value("clip","height",0))
+	)
+	var columns:=1
+	var has_sheet:=ResourceLoader.exists(folder+"/sheet.png","Texture2D") and region.x>0 and region.y>0
+	if has_sheet:
+		var sheet:=_load_texture(folder+"/sheet.png")
+		var rows:=sheet.get_height()/region.y
+		columns=maxi(1,sheet.get_width()/region.x)
+		if region.x<=sheet.get_width() and region.y<=sheet.get_height():
+			count=clampi(int(config.get_value("clip","frames",columns*rows)),1,mini(MAX_CLIP_FRAMES,columns*rows))
+	else:
+		for i in range(MAX_CLIP_FRAMES):
+			if not ResourceLoader.exists(folder+"/%02d.png" % i,"Texture2D"):
+				break
+			count+=1
+	var durations: Array=[]
+	var ticks:=0
+	var configured: Variant=config.get_value("clip","durations",[])
+	var default_ticks:=clampi(int(config.get_value("clip","frame_ticks",6)),1,240)
+	for i in range(count):
+		ticks+=clampi(int(configured[i]),1,240) if configured is Array and i<configured.size() else default_ticks
+		durations.append(ticks)
+	var pivot:=Vector2(
+		clampf(float(config.get_value("clip","pivot_x",0.5)),0.0,1.0),
+		clampf(float(config.get_value("clip","pivot_y",0.5)),0.0,1.0)
+	)
+	clips[folder]={"count":count,"sheet":has_sheet,"region":region,"columns":columns,
+		"durations":durations,"ticks":ticks,"pivot":pivot,"scale":clampf(float(config.get_value("clip","scale",1.0)),0.1,4.0),
+		"loop":bool(config.get_value("clip","loop",true)),"next":str(config.get_value("clip","next","")),
+		"underlay":_has_layer(folder+"/underlay"),"overlay":_has_layer(folder+"/overlay")}
+	return clips[folder]
+
+func _has_layer(folder: String) -> bool:
+	return ResourceLoader.exists(folder+"/sheet.png","Texture2D") or ResourceLoader.exists(folder+"/00.png","Texture2D")
 
 func _remember(key: String, value: Texture2D) -> Texture2D:
 	if cache.size()>=MAX_TEXTURES:
@@ -34,55 +67,100 @@ func _remember(key: String, value: Texture2D) -> Texture2D:
 	cache[key]=value
 	return value
 
-func _imported(folder: String, frame: int) -> Texture2D:
-	var count:=_clip_count(folder)
-	if count==0:
-		return null
-	var path:=folder+"/%02d.png" % posmod(frame,count)
+func _load_texture(path: String) -> Texture2D:
 	if cache.has(path):
 		return cache[path]
+	if not ResourceLoader.exists(path,"Texture2D"):
+		return null
 	return _remember(path,load(path) as Texture2D)
 
-# Legacy API retained for existing art folders and tests.
+func _frame(folder: String, clip: Dictionary, index: int, layer: String = "") -> Texture2D:
+	var source:=folder if layer.is_empty() else folder+"/"+layer
+	if not bool(clip["sheet"]):
+		return _load_texture(source+"/%02d.png" % index)
+	var key:="%s#%d" % [source,index]
+	if cache.has(key):
+		return cache[key]
+	var sheet:=_load_texture(source+"/sheet.png")
+	if sheet==null:
+		return null
+	var size: Vector2i=clip["region"]
+	var columns:=int(clip["columns"])
+	var rect:=Rect2(Vector2(index%columns,index/columns)*Vector2(size),Vector2(size))
+	if not Rect2(Vector2.ZERO,sheet.get_size()).encloses(rect):
+		return null
+	var atlas:=AtlasTexture.new()
+	atlas.atlas=sheet
+	atlas.region=rect
+	atlas.filter_clip=true
+	return _remember(key,atlas)
+
+func _find(id: String, state: String) -> String:
+	if not _valid(id) or not _valid(state):
+		return ""
+	var root:=ROOT+id
+	for folder in [root+"/"+state,root+"/idle",root]:
+		if int(_clip(folder)["count"])>0:
+			return folder
+	return ""
+
+func _animated_frame(clip: Dictionary, elapsed: int) -> int:
+	var tick:=posmod(elapsed,int(clip["ticks"])) if bool(clip["loop"]) else clampi(elapsed,0,int(clip["ticks"])-1)
+	for i in range(int(clip["count"])):
+		if tick<int(clip["durations"][i]):
+			return i
+	return 0
+
+func optional_texture(id: String,state: String,frame: int) -> Texture2D:
+	var folder:=_find(id,state)
+	if folder.is_empty():
+		return null
+	var clip:=_clip(folder)
+	return _frame(folder,clip,posmod(frame,int(clip["count"])))
+
+func object_texture(id: String,state: String,tint: Color,frame: int,fallback: String) -> Texture2D:
+	var value:=optional_texture(id,state,frame)
+	return value if value!=null else texture(fallback,tint,frame)
+
 func texture(kind: String,tint: Color,frame: int=0) -> Texture2D:
 	var index:=posmod(frame,FRAME_COUNT)
 	var key:=kind+":"+tint.to_html()+":"+str(index)
 	if cache.has(key):
 		return cache[key]
-	var value: Texture2D
-	if _valid(kind):
-		value=_imported(ROOT+kind,frame)
+	var value:=optional_texture(kind,"idle",frame)
+	return value if value!=null else _remember(key,Art.texture(kind,tint,index))
+
+# Returns false so the caller can draw an original procedural effect in place.
+func paint(canvas: CanvasItem,id: String,state: String,elapsed: int,p: Vector2,size: Vector2,modulate: Color=Color.WHITE,rotation: float=0.0) -> bool:
+	var folder:=_find(id,state)
+	if folder.is_empty():
+		return false
+	var clip:=_clip(folder)
+	var next_state:=str(clip["next"])
+	if not bool(clip["loop"]) and elapsed>=int(clip["ticks"]) and _valid(next_state):
+		var next_folder:=ROOT+id+"/"+next_state
+		var next_clip:=_clip(next_folder)
+		if next_folder!=folder and int(next_clip["count"])>0:
+			elapsed-=int(clip["ticks"])
+			folder=next_folder
+			clip=next_clip
+	var index:=_animated_frame(clip,elapsed)
+	var draw_size:=size*float(clip["scale"])
+	var pivot: Vector2=clip["pivot"]
+	canvas.draw_set_transform(p,rotation)
+	var rect:=Rect2(-draw_size*pivot,draw_size)
+	if bool(clip["underlay"]):
+		_paint_layer(canvas,_frame(folder,clip,index,"underlay"),rect,modulate)
+	_paint_layer(canvas,_frame(folder,clip,index),rect,modulate)
+	if bool(clip["overlay"]):
+		_paint_layer(canvas,_frame(folder,clip,index,"overlay"),rect,modulate)
+	canvas.draw_set_transform(Vector2.ZERO)
+	return true
+
+func _paint_layer(canvas: Node2D,value: Texture2D,rect: Rect2,modulate: Color) -> void:
 	if value!=null:
-		return value
-	return _remember(key,Art.texture(kind,tint,index))
+		canvas.draw_texture_rect(value,rect,false,modulate)
 
-func optional_texture(id: String,state: String,frame: int) -> Texture2D:
-	if not _valid(id) or not _valid(state):
-		return null
-	var value:=_imported(ROOT+id+"/"+state,frame)
-	if value==null and state!="idle":
-		value=_imported(ROOT+id+"/idle",frame)
-	if value==null:
-		value=_imported(ROOT+id,frame)
-	return value
-
-# Stable object IDs: guardian_fairy, companion_spark, enemy_ice, boss_spread,
-# pickup_rush, projectile_fire, meteor, etc. Exact state -> idle -> legacy -> vector.
-func object_texture(id: String,state: String,tint: Color,frame: int,fallback: String) -> Texture2D:
-	if _valid(id) and _valid(state):
-		var value:=_imported(ROOT+id+"/"+state,frame)
-		if value!=null:
-			return value
-		if state!="idle":
-			value=_imported(ROOT+id+"/idle",frame)
-			if value!=null:
-				return value
-		value=_imported(ROOT+id,frame)
-		if value!=null:
-			return value
-	return texture(fallback,tint,frame)
-
-# Call after an editor-side asset import if hot reloading is desired.
 func invalidate() -> void:
 	cache.clear()
-	clip_counts.clear()
+	clips.clear()

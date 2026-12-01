@@ -2,45 +2,92 @@ extends RefCounted
 
 const Catalog = preload("res://scripts/data/catalog.gd")
 const Receipts = preload("res://scripts/online/sync_receipts.gd")
+const Replay = preload("res://scripts/intelligence/run_replay.gd")
 const Intelligence = preload("res://scripts/intelligence/player_model.gd")
 const SAVE_PATH := "user://above_all_profile_v1.json"
 var path: String = SAVE_PATH
 var data: Dictionary = {}
 var last_error: String = ""
+var recovered_backup: bool = false
+var last_hatch: String = ""
+var last_evolved_stage: int = 0
+const EXPEDITIONS := {
+	"patrol":{"name":"Aerie patrol","duration":300,"coins":25,"xp":25,"eggs":0,"energy":0},
+	"survey":{"name":"Glacier survey","duration":900,"coins":65,"xp":60,"eggs":1,"energy":0},
+	"beacon":{"name":"Ember beacon","duration":2400,"coins":145,"xp":135,"eggs":1,"energy":2}
+}
+const MILESTONES := [
+	{"id":"first_flight","title":"First flight","metric":"runs","goal":1,"coins":20,"eggs":0},
+	{"id":"clear_skies","title":"Clear three formations","metric":"formations","goal":3,"coins":60,"eggs":1},
+	{"id":"crown_keeper","title":"Defeat five bosses","metric":"bosses","goal":5,"coins":140,"eggs":1},
+	{"id":"creature_keeper","title":"Hatch five companions","metric":"hatches","goal":5,"coins":100,"eggs":0},
+	{"id":"field_research","title":"Complete three expeditions","metric":"expeditions","goal":3,"coins":120,"eggs":1},
+	{"id":"sky_warden","title":"Score 5,000 in a free flight","metric":"best","goal":5000,"coins":230,"eggs":2}
+]
 
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{}}
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"motion":true}
+
+func _read_snapshot(location: String) -> Dictionary:
+	if not FileAccess.file_exists(location):
+		return {}
+	var json:=JSON.new()
+	if json.parse(FileAccess.get_file_as_string(location))!=OK:
+		return {}
+	var parsed: Variant=json.data
+	if parsed is Dictionary and int(parsed.get("version",0))==1 and parsed.get("owned") is Array and parsed.get("pets") is Dictionary:
+		return parsed
+	return {}
 
 func load_profile() -> void:
-	data = defaults()
-	_ensure_stacks()
-	last_error = ""
-	if not FileAccess.file_exists(path):
-		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not parsed is Dictionary or int(parsed.get("version", 0)) != 1:
-		last_error = "Save unreadable or unsupported. Original preserved."
-		return
+	data=defaults()
+	last_error=""
+	recovered_backup=false
+	var parsed:=_read_snapshot(path)
+	if parsed.is_empty():
+		parsed=_read_snapshot(path+".bak")
+		recovered_backup=not parsed.is_empty()
+	if parsed.is_empty() and (FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak")):
+		last_error="Flight journal unreadable. Both copies have been preserved."
 	for key in data:
-		if parsed.has(key) and typeof(parsed[key]) == typeof(data[key]):
-			data[key] = parsed[key]
-		elif key in ["coins","best","assist_best","eggs","energy","runs"] and parsed.has(key) and parsed[key] is float:
-			data[key] = maxi(0, int(parsed[key]))
-	if not parsed.has("stacks"):
-		data["stacks"] = {}
+		if parsed.has(key) and typeof(parsed[key])==typeof(data[key]):
+			data[key]=parsed[key]
+		elif data[key] is int and parsed.get(key) is float:
+			data[key]=maxi(0,int(parsed[key]))
 	_ensure_stacks()
+
+func _write_snapshot(location: String,contents: String) -> bool:
+	var f:=FileAccess.open(location,FileAccess.WRITE)
+	if f==null:
+		return false
+	f.store_string(contents)
+	f.flush()
+	var result:=f.get_error()
+	f.close()
+	return result==OK
+
+func _replace(from_path: String,to_path: String) -> bool:
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(from_path),ProjectSettings.globalize_path(to_path))==OK
 
 func save_profile() -> bool:
 	if not last_error.is_empty():
 		return false
-	var temp := path + ".tmp"
-	var f := FileAccess.open(temp, FileAccess.WRITE)
-	if f == null:
+	var temp:=path+".tmp"
+	if not _write_snapshot(temp,JSON.stringify(data)) or _read_snapshot(temp).is_empty():
 		return false
-	f.store_string(JSON.stringify(data))
-	f.flush()
-	f.close()
-	return DirAccess.rename_absolute(ProjectSettings.globalize_path(temp), ProjectSettings.globalize_path(path)) == OK
+	var prior_path:=path+".bak" if recovered_backup else path
+	var prior:=_read_snapshot(prior_path)
+	if not prior.is_empty():
+		if not bool(data["record_replay"]):
+			prior["record_replay"]=false
+			prior["last_replay"]={}
+		var backup_temp:=path+".bak.tmp"
+		if not _write_snapshot(backup_temp,JSON.stringify(prior)) or not _replace(backup_temp,path+".bak"):
+			return false
+	if not _replace(temp,path):
+		return false
+	recovered_backup=false
+	return true
 
 func commit(previous: Dictionary) -> bool:
 	if save_profile():
@@ -48,13 +95,13 @@ func commit(previous: Dictionary) -> bool:
 	data = previous
 	return false
 
-func settle(id: String, score: int, coins: int, energy: int, assisted: bool, character_id: String, pets: Array, wave: int = 0, ticks: int = 0, evidence: Dictionary = {}) -> bool:
+func settle(id: String, score: int, coins: int, energy: int, assisted: bool, character_id: String, pets: Array, wave: int = 0, ticks: int = 0, evidence: Dictionary = {}, stats: Dictionary = {}) -> bool:
 	if data["settled"].has(id):
 		return true
 	var previous := data.duplicate(true)
 	data["settled"][id] = true
 	# A local receipt is provisional. Never treat it as a server credit.
-	data["outbox"][id]={"id":id,"kind":"run_summary","ruleset":"flight-0.7.4","score":score,"coins":coins,"energy":energy,"assist":assisted,"character":character_id,"pets":pets.duplicate(),"wave":wave,"ticks":ticks,"status":"pending"}
+	data["outbox"][id]={"id":id,"kind":"run_summary","ruleset":Replay.RULESET,"score":score,"coins":coins,"energy":energy,"assist":assisted,"character":character_id,"pets":pets.duplicate(),"wave":wave,"ticks":ticks,"status":"pending"}
 	if bool(data["record_replay"]) and not evidence.is_empty():
 		data["last_replay"]=evidence.duplicate(true)
 	data["coins"] = int(data["coins"]) + maxi(0, coins)
@@ -62,7 +109,20 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	var best_key := "assist_best" if assisted else "best"
 	data[best_key] = maxi(int(data[best_key]), score)
 	data["runs"] = int(data["runs"]) + 1
-	data["history"] = Intelligence.summarize(data["history"],wave,score,ticks)
+	data["history"] = Intelligence.summarize(data["history"],wave,score,ticks,assisted,stats)
+	var records: Array=data["records"]
+	records.append({"score":score,"coins":coins,"wave":wave,"ticks":ticks,"character":character_id,"assist":assisted})
+	records.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return int(a["score"])>int(b["score"]))
+	var retained: Array=[]
+	var groups: Dictionary={true:0,false:0}
+	for record in records:
+		var is_assist:=bool(record["assist"])
+		if int(groups[is_assist])<8:
+			groups[is_assist]+=1
+			retained.append(record)
+	data["records"]=retained
+	_add_total("bosses",int(stats.get("bosses",0)))
+	_add_total("formations",int(stats.get("formations",0)))
 	data["xp"][character_id] = int(data["xp"].get(character_id,0)) + maxi(1, score / 10)
 	for pet_id in pets:
 		if not str(pet_id).is_empty():
@@ -97,6 +157,7 @@ func unlock_premium(id: String = "ascendant") -> bool:
 func hatch() -> bool:
 	if int(data["eggs"]) < 1 and int(data["coins"]) < 30:
 		return false
+	last_hatch=""
 	var previous := data.duplicate(true)
 	if int(data["eggs"]) > 0:
 		data["eggs"] = int(data["eggs"]) - 1
@@ -109,7 +170,11 @@ func hatch() -> bool:
 	counts[0] = int(counts[0])+1
 	data["stacks"][id] = counts
 	_refresh_family(id)
-	return commit(previous)
+	_add_total("hatches")
+	if not commit(previous):
+		return false
+	last_hatch=id
+	return true
 
 func _ensure_stacks() -> void:
 	# Migrate the old per-family stage into one highest-stage copy, plus base copies.
@@ -141,37 +206,86 @@ func evolve(id: String) -> bool:
 	counts[stage+1] = int(counts[stage+1])+1
 	data["stacks"][id] = counts
 	_refresh_family(id)
-	return commit(previous)
+	if not commit(previous):
+		return false
+	last_evolved_stage=stage+2
+	return true
 
 func is_dispatched(id: String) -> bool:
 	return not id.is_empty() and (data["quest"].get("character","") == id or data["quest"].get("pets",[]).has(id))
 
-func quest_action(now: int, character_id: String = "", pets: Array = []) -> bool:
+func quest_action(now: int, character_id: String = "", pets: Array = [], route: String = "patrol") -> bool:
 	var previous := data.duplicate(true)
 	if data["quest"].is_empty():
 		if character_id.is_empty():
-			character_id = str(data["character"])
-			pets = data["equipped"].duplicate()
-		if not data["owned"].has(character_id):
+			character_id=str(data["character"])
+			pets=data["equipped"].duplicate()
+		if not EXPEDITIONS.has(route) or not data["owned"].has(character_id):
 			return false
 		if pets.size()>2 or (pets.size()==2 and pets[0]==pets[1] and not str(pets[0]).is_empty()):
 			return false
 		for id in pets:
 			if not str(id).is_empty() and int(data["pets"].get(id,0))<1:
 				return false
-		var duration := 150 if character_id == "scout" else 300
-		duration = roundi(float(duration)*(1.0-0.25*Catalog.passive(pets,"quest")))
-		data["quest"] = {"due":now+duration,"character":character_id,"pets":pets.duplicate()}
-	elif now >= int(data["quest"]["due"]):
-		var id := str(data["quest"].get("character","fairy"))
-		data["xp"][id] = int(data["xp"].get(id,0))+25
+		var spec: Dictionary=EXPEDITIONS[route]
+		var duration:=float(spec["duration"])*(0.5 if character_id=="scout" else 1.0)
+		duration*=1.0-0.25*Catalog.passive(pets,"quest")
+		data["quest"]={"route":route,"due":now+roundi(duration),"character":character_id,"pets":pets.duplicate()}
+	elif now>=int(data["quest"]["due"]):
+		var spec: Dictionary=EXPEDITIONS.get(str(data["quest"].get("route","patrol")),EXPEDITIONS["patrol"])
+		var id:=str(data["quest"].get("character","fairy"))
+		data["xp"][id]=int(data["xp"].get(id,0))+int(spec["xp"])
 		for pet in data["quest"].get("pets",[]):
 			if not str(pet).is_empty():
-				data["pet_xp"][pet] = int(data["pet_xp"].get(pet,0))+15
-		data["quest"] = {}
-		data["coins"] = int(data["coins"])+25
+				data["pet_xp"][pet]=int(data["pet_xp"].get(pet,0))+roundi(0.6*float(spec["xp"]))
+		data["quest"]={}
+		for resource in ["coins","eggs","energy"]:
+			data[resource]=int(data[resource])+int(spec[resource])
+		_add_total("expeditions")
 	else:
 		return false
+	return commit(previous)
+
+func _add_total(id: String,amount: int=1) -> void:
+	data["totals"][id]=int(data["totals"].get(id,0))+maxi(0,amount)
+
+func milestone_value(metric: String) -> int:
+	return int(data.get(metric,0)) if metric in ["best","runs"] else int(data["totals"].get(metric,0))
+
+func claim_milestone(id: String) -> bool:
+	if data["milestones"].has(id):
+		return false
+	for spec in MILESTONES:
+		if spec["id"]==id and milestone_value(str(spec["metric"]))>=int(spec["goal"]):
+			var previous:=data.duplicate(true)
+			data["milestones"][id]=true
+			data["coins"]=int(data["coins"])+int(spec["coins"])
+			data["eggs"]=int(data["eggs"])+int(spec["eggs"])
+			return commit(previous)
+	return false
+
+func damage_upgrade_cost(id: String) -> int:
+	var level:=int(data["upgrades"].get(id,0))
+	return (level+1)*70 if level<3 else 0
+
+func upgrade_damage(id: String) -> bool:
+	var cost:=damage_upgrade_cost(id)
+	var level:=int(data["upgrades"].get(id,0))
+	if not data["owned"].has(id) or is_dispatched(id) or cost==0 or int(data["coins"])<cost or int(data["xp"].get(id,0))<(level+1)*100:
+		return false
+	var previous:=data.duplicate(true)
+	data["coins"]=int(data["coins"])-cost
+	data["upgrades"][id]=level+1
+	return commit(previous)
+
+func practice_damage(id: String) -> int:
+	return mini(8,int(data["xp"].get(id,0))/200)+int(data["upgrades"].get(id,0))
+
+func set_preference(key: String,value: bool) -> bool:
+	if not key in ["motion","seen_training"]:
+		return false
+	var previous:=data.duplicate(true)
+	data[key]=value
 	return commit(previous)
 
 func set_audio(sfx: bool, music: bool) -> bool:

@@ -71,7 +71,7 @@ Deno.serve(async(req:Request)=>{
    if(result.ok!==true)return fail();
    return reply(200,{ok:true,username:result.username,token,expires_in:result.expires_in,...(action!=="login"?{recovery}: {})});
   }
-  const allowed=["logout","snapshot","sync","friend_request","friend_accept","friends","leaderboard","raids","raid_claim","events","revive","issue_run","issue_raid","submit_run","run_status"];
+  const allowed=["logout","snapshot","sync","friend_request","friend_accept","friends","leaderboard","raids","raid_claim","events","revive","issue_run","issue_raid","submit_run","run_status","abandon_run"];
   if(!allowed.includes(action))return bad();
   const authorization=req.headers.get("authorization")||"";
   if(!authorization.startsWith("Bearer ")||!tokenPattern.test(authorization.slice(7)))return fail();

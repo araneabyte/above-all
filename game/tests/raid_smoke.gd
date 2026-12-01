@@ -3,6 +3,7 @@ const Profile = preload("res://scripts/progression/profile.gd")
 const Combat = preload("res://scripts/combat/combat_world.gd")
 const Bot = preload("res://scripts/intelligence/player_bot.gd")
 const Replay = preload("res://scripts/intelligence/run_replay.gd")
+const Verify = preload("res://scripts/intelligence/server_verify.gd")
 var failures: int=0
 func _initialize() -> void:
 	call_deferred("_test")
@@ -21,6 +22,19 @@ func _test() -> void:
 	check(c.boss_damage==hp,"overkill excluded")
 	c.reset(43)
 	check(c.boss_damage==0,"damage reset")
+	c.configure("fairy",["spark","wisp"],{},0,false,0.0,6)
+	c.reset(52)
+	check(c.upcoming_boss_name()=="Iron Orbit" and c.boss_alert>0,"server-selected raid opponent")
+	var raid:=Replay.new()
+	raid.begin(52,c)
+	for tick in range(Combat.RAID_TICKS):
+		raid.append_frame(Replay.START,false)
+		c.step(Replay.START)
+		if c.defeated:
+			break
+	var evidence:=raid.export_run(c)
+	check(c.wave==0 and c.boss_damage>0 and c.defeated,"raid plays one timed encounter")
+	check(bool(Verify.verify_attempt(evidence["config"],evidence)["ok"]),"trusted worker replays the raid")
 	var sample:=Bot.run(42,false,1200)
 	var verified:=Replay.verify(sample["record"])
 	check(bool(verified["ok"]) and verified["actual"].has("boss_damage"),"server computed damage")

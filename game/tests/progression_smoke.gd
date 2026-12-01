@@ -27,6 +27,11 @@ func _test() -> void:
 		c._spawn_boss()
 		check(not c.boss.is_empty(),"boss spawn")
 		c._damage_boss(99999)
+		if c.boss.get("pattern","")=="split":
+			check(c.boss_phase_shift==Combat.BOSS_PHASE_TICKS and c.enemies.size()==2,"split transition")
+			c.boss_phase_shift=0
+			c.enemies.clear()
+			c._damage_boss(99999)
 		check(c.boss.is_empty(),"boss defeated")
 	check(c.boss_count==7,"boss rotation")
 	c.configure("crossbreed",[],{},0,false)
@@ -54,7 +59,19 @@ func _test() -> void:
 	q.path=p.path
 	q.load_profile()
 	check(q.data["owned"].has("ascendant") and int(q.data["coins"])==75,"save reload")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.path))
+	check(q.claim_milestone("first_flight") and not q.claim_milestone("first_flight"),"milestone claim idempotent")
+	check(q.set_preference("motion",false),"save creates previous snapshot")
+	var broken:=FileAccess.open(p.path,FileAccess.WRITE)
+	if broken!=null:
+		broken.store_string("{")
+		broken.close()
+	var recovered:=Profile.new()
+	recovered.path=p.path
+	recovered.load_profile()
+	check(recovered.recovered_backup and int(recovered.data["coins"])==95,"reads previous journal after interrupted save")
+	check(not recovered.claim_milestone("first_flight"),"fallback preserves settled milestone")
+	for suffix in ["",".bak"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(p.path+suffix))
 	if failures == 0:
 		print("PASS: progression and boss smoke tests")
 	quit(0 if failures==0 else 1)
