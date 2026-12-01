@@ -73,3 +73,7 @@
 
 ## v0.6.0 source checkpoint
 - Owner asked to continue before v0.5.0 validation. Reconstructed malformed candidate SQL (duplicate replacement text and damaged dollar delimiters); source structural checks only. Added raid-tagged attempt, trusted boss damage computation, transactional capped shared HP update, account-scoped durable replay state, new local and SQL tests. No Godot v0.5/v0.6, SQL or live execution evidence. No hosted database modified. See RELEASE_V060.md.
+
+## 2026-12-01 — v0.6.0 partial execution and targeted fix
+- Owner tested cb073da8a6d572101e999ba6ada9945bbf92cd34 on Godot 4.7.2. First six suites passed; integration_smoke failed to parse because constant Panel shadows the native Panel class at line 5. Raid suite was not reached. Bot sample and hatch counts unchanged; six-seed total score 5685, peak entities 51.
+- Targeted repair: rename alias to OnlinePanelScript, explicitly type online panel/client with their script types, and extend integration smoke to instantiate actual main scene with temporary profile path and start offline practice. No balance, SQL, or network behavior changes. Re-run consolidated tests; fix is not independently executed. Backend and Android remain unvalidated.

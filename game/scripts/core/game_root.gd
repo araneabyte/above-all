@@ -16,7 +16,7 @@ const MAX_POSITION := Vector2(456.0, 822.0)
 const DEFAULT_SEED := 20261201
 const STAR_COUNT := 64
 
-var online_panel: AcceptDialog
+var online_panel: OnlinePanel
 var online_run: bool=false
 var online_mode: String="challenge"
 var recorder := Replay.new()

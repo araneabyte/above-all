@@ -2,7 +2,7 @@ extends SceneTree
 const Profile = preload("res://scripts/progression/profile.gd")
 const Bot = preload("res://scripts/intelligence/player_bot.gd")
 const Verifier = preload("res://scripts/intelligence/server_verify.gd")
-const Panel = preload("res://scripts/online/online_panel.gd")
+const OnlinePanelScript = preload("res://scripts/online/online_panel.gd")
 var failures: int=0
 func _initialize() -> void:
 	call_deferred("_test")
@@ -33,11 +33,22 @@ func _test() -> void:
 	altered=record.duplicate(true)
 	altered["result"]["defeated"]=false
 	check(not bool(Verifier.verify_attempt(spec,altered)["ok"]),"unfinished run rejected")
-	var panel:=Panel.new()
+	var panel:=OnlinePanelScript.new()
 	root.add_child(panel)
 	panel.setup(p)
 	check(panel.client.token.is_empty() and panel.client.endpoint.is_empty(),"online UI does not connect on load")
 	panel.free()
+	# Instantiate the actual gameplay scene as well as the standalone online panel.
+	var scene: PackedScene = load("res://scenes/gameplay/main.tscn")
+	check(scene != null,"main scene loads")
+	if scene != null:
+		var game = scene.instantiate()
+		game.profile.path = p.path
+		root.add_child(game)
+		check(is_instance_valid(game.online_panel),"gameplay online panel mounted")
+		game.start_run(42)
+		check(not game.online_run,"practice starts without network")
+		game.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.path))
 	if failures==0:
 		print("PASS: account UI and trusted replay integration tests")

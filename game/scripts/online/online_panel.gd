@@ -1,7 +1,7 @@
 extends AcceptDialog
 const Client = preload("res://scripts/online/api_client.gd")
 signal challenge_ready(spec: Dictionary)
-var client: Node
+var client: Client
 var profile: RefCounted
 var url: LineEdit
 var key: LineEdit
