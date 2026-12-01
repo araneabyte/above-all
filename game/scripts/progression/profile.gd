@@ -1,16 +1,18 @@
 extends RefCounted
 
 const Catalog = preload("res://scripts/data/catalog.gd")
+const Intelligence = preload("res://scripts/intelligence/player_model.gd")
 const SAVE_PATH := "user://above_all_profile_v1.json"
 var path: String = SAVE_PATH
 var data: Dictionary = {}
 var last_error: String = ""
 
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false}
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true}
 
 func load_profile() -> void:
 	data = defaults()
+	_ensure_stacks()
 	last_error = ""
 	if not FileAccess.file_exists(path):
 		return
@@ -23,6 +25,7 @@ func load_profile() -> void:
 			data[key] = parsed[key]
 		elif key in ["coins","best","assist_best","eggs","energy","runs"] and parsed.has(key) and parsed[key] is float:
 			data[key] = maxi(0, int(parsed[key]))
+	_ensure_stacks()
 
 func save_profile() -> bool:
 	if not last_error.is_empty():
@@ -42,7 +45,7 @@ func commit(previous: Dictionary) -> bool:
 	data = previous
 	return false
 
-func settle(id: String, score: int, coins: int, energy: int, assisted: bool, character_id: String, pets: Array) -> bool:
+func settle(id: String, score: int, coins: int, energy: int, assisted: bool, character_id: String, pets: Array, wave: int = 0, ticks: int = 0) -> bool:
 	if data["settled"].has(id):
 		return true
 	var previous := data.duplicate(true)
@@ -52,21 +55,22 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	var best_key := "assist_best" if assisted else "best"
 	data[best_key] = maxi(int(data[best_key]), score)
 	data["runs"] = int(data["runs"]) + 1
+	data["history"] = Intelligence.summarize(data["history"],wave,score,ticks)
 	data["xp"][character_id] = int(data["xp"].get(character_id,0)) + maxi(1, score / 10)
 	for pet_id in pets:
 		if not str(pet_id).is_empty():
-			data["pet_xp"][pet_id] = int(data["pet_xp"].get(pet_id,0)) + maxi(1, score / 20)
+			data["pet_xp"][pet_id] = int(data["pet_xp"].get(pet_id,0)) + maxi(1, score / 20) * (2 if character_id == "mentor" else 1)
 	if score >= 250:
 		data["eggs"] = int(data["eggs"]) + 1
 	return commit(previous)
 
 func select_loadout(character_id: String, pet_ids: Array, assisted: bool) -> bool:
-	if not data["owned"].has(character_id) or pet_ids.size() != 2:
+	if not data["owned"].has(character_id) or pet_ids.size() != 2 or is_dispatched(character_id):
 		return false
 	if pet_ids[0] == pet_ids[1] and not str(pet_ids[0]).is_empty():
 		return false
 	for id in pet_ids:
-		if not str(id).is_empty() and int(data["pets"].get(id,0)) < 1:
+		if not str(id).is_empty() and (int(data["pets"].get(id,0)) < 1 or is_dispatched(str(id))):
 			return false
 	var previous := data.duplicate(true)
 	data["character"] = character_id
@@ -74,13 +78,13 @@ func select_loadout(character_id: String, pet_ids: Array, assisted: bool) -> boo
 	data["assist"] = assisted
 	return commit(previous)
 
-func unlock_premium() -> bool:
-	var item := Catalog.character("ascendant")
-	if data["owned"].has("ascendant") or int(data["best"]) < int(item["gate"]) or int(data["coins"]) < int(item["price"]):
+func unlock_premium(id: String = "ascendant") -> bool:
+	var item := Catalog.character(id)
+	if item["id"] != id or int(item["price"]) <= 0 or data["owned"].has(id) or int(data["best"]) < int(item["gate"]) or int(data["coins"]) < int(item["price"]):
 		return false
 	var previous := data.duplicate(true)
 	data["coins"] = int(data["coins"]) - int(item["price"])
-	data["owned"].append("ascendant")
+	data["owned"].append(id)
 	return commit(previous)
 
 func hatch() -> bool:
@@ -93,26 +97,79 @@ func hatch() -> bool:
 		data["coins"] = int(data["coins"]) - 30
 	var roll := RandomNumberGenerator.new()
 	roll.randomize()
-	var id: String = Catalog.PETS[roll.randi_range(0,Catalog.PETS.size()-1)]["id"]
-	data["pets"][id] = int(data["pets"].get(id,0)) + 1
+	var id := Catalog.hatch_id(roll)
+	var counts: Array = data["stacks"].get(id,[0,0,0])
+	counts[0] = int(counts[0])+1
+	data["stacks"][id] = counts
+	_refresh_family(id)
 	return commit(previous)
+
+func _ensure_stacks() -> void:
+	# Migrate the old per-family stage into one highest-stage copy, plus base copies.
+	for id in data["pets"]:
+		if not data["stacks"].has(id):
+			var count := maxi(0,int(data["pets"][id]))
+			var stage := clampi(int(data["evolution"].get(id,1)),1,3)
+			var counts: Array = [count,0,0]
+			if count > 0 and stage > 1:
+				counts[0] = count-1
+				counts[stage-1] = 1
+			data["stacks"][id] = counts
+		_refresh_family(str(id))
+
+func _refresh_family(id: String) -> void:
+	var counts: Array = data["stacks"].get(id,[0,0,0])
+	data["pets"][id] = int(counts[0])+int(counts[1])+int(counts[2])
+	data["evolution"][id] = 3 if int(counts[2])>0 else (2 if int(counts[1])>0 else 1)
 
 func evolve(id: String) -> bool:
-	var stage := int(data["evolution"].get(id,1))
-	if int(data["pets"].get(id,0)) < 2 or stage >= 3 or int(data["pet_xp"].get(id,0)) < stage * 100:
+	if is_dispatched(id):
+		return false
+	var counts: Array = data["stacks"].get(id,[0,0,0])
+	var stage := 1 if int(counts[1]) >= 2 and int(data["pet_xp"].get(id,0)) >= 200 else 0
+	if int(counts[stage]) < 2 or int(data["pet_xp"].get(id,0)) < (stage+1)*100:
 		return false
 	var previous := data.duplicate(true)
-	data["pets"][id] = int(data["pets"][id]) - 1
-	data["evolution"][id] = stage + 1
+	counts[stage] = int(counts[stage])-2
+	counts[stage+1] = int(counts[stage+1])+1
+	data["stacks"][id] = counts
+	_refresh_family(id)
 	return commit(previous)
 
-func quest_action(now: int) -> bool:
+func is_dispatched(id: String) -> bool:
+	return not id.is_empty() and (data["quest"].get("character","") == id or data["quest"].get("pets",[]).has(id))
+
+func quest_action(now: int, character_id: String = "", pets: Array = []) -> bool:
 	var previous := data.duplicate(true)
 	if data["quest"].is_empty():
-		data["quest"] = {"due":now+300}
+		if character_id.is_empty():
+			character_id = str(data["character"])
+			pets = data["equipped"].duplicate()
+		if not data["owned"].has(character_id):
+			return false
+		if pets.size()>2 or (pets.size()==2 and pets[0]==pets[1] and not str(pets[0]).is_empty()):
+			return false
+		for id in pets:
+			if not str(id).is_empty() and int(data["pets"].get(id,0))<1:
+				return false
+		var duration := 150 if character_id == "scout" else 300
+		if pets.has("trail"):
+			duration = roundi(float(duration)*0.75)
+		data["quest"] = {"due":now+duration,"character":character_id,"pets":pets.duplicate()}
 	elif now >= int(data["quest"]["due"]):
+		var id := str(data["quest"].get("character","fairy"))
+		data["xp"][id] = int(data["xp"].get(id,0))+25
+		for pet in data["quest"].get("pets",[]):
+			if not str(pet).is_empty():
+				data["pet_xp"][pet] = int(data["pet_xp"].get(pet,0))+15
 		data["quest"] = {}
-		data["coins"] = int(data["coins"]) + 25
+		data["coins"] = int(data["coins"])+25
 	else:
 		return false
+	return commit(previous)
+
+func set_audio(sfx: bool, music: bool) -> bool:
+	var previous := data.duplicate(true)
+	data["sfx"] = sfx
+	data["music"] = music
 	return commit(previous)

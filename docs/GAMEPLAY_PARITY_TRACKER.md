@@ -69,17 +69,17 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | --- | --- | --- | --- | --- |
 | CHAR-01 | Four starter archetypes | Fairy, Mech, Crossbreed, Steampunk; original names, art and lore. | IN_PROGRESS | §2.3, §7.3 |
 | CHAR-02 | Character leveling | Permanent XP and upgrades separate from run attack level. | IN_PROGRESS | §2.3, §7.3 |
-| CHAR-03 | Training specialist | Companion XP bonus. | PLANNED | §2.3, §7.3 |
-| CHAR-04 | Quest specialist | Reduced dispatch duration. | PLANNED | §2.3, §7.3 |
-| CHAR-05 | Coin specialist | Configurable income boost. | PLANNED | §2.3, §7.3 |
-| CHAR-06 | Attraction specialist | Persistent pickup attraction. | PLANNED | §2.3, §7.3 |
+| CHAR-03 | Training specialist | Companion XP bonus. | IN_PROGRESS | §2.3, §7.3 |
+| CHAR-04 | Quest specialist | Reduced dispatch duration. | IN_PROGRESS | §2.3, §7.3 |
+| CHAR-05 | Coin specialist | Configurable income boost. | IN_PROGRESS | §2.3, §7.3 |
+| CHAR-06 | Attraction specialist | Persistent pickup attraction. | IN_PROGRESS | §2.3, §7.3 |
 | CHAR-07 | Second-chance specialist | Defined recovery state and score eligibility. | IN_PROGRESS | §2.3, §7.3 |
 | CHAR-08 | Charged invulnerability | Active charged damage/protection ability. | IN_PROGRESS | §2.3, §7.3 |
-| CHAR-09 | Companion synergy ability | Temporary companion copies or loadout-dependent ability. | PLANNED | §2.3, §7.3 |
-| CHAR-10 | Elemental flexibility | Flexible elemental attack behavior. | PLANNED | §2.3, §7.3 |
+| CHAR-09 | Companion synergy ability | Temporary companion copies or loadout-dependent ability. | IN_PROGRESS | §2.3, §7.3 |
+| CHAR-10 | Elemental flexibility | Flexible elemental attack behavior. | IN_PROGRESS | §2.3, §7.3 |
 | CHAR-11 | Pickup-triggered rush | Collect themed items to charge rush. | PLANNED | §2.3, §7.3 |
-| CHAR-12 | Piercing/freezing ability | Line attacks and controlled status effects. | PLANNED | §2.3, §7.3 |
-| CHAR-13 | Returning projectile | Catch returning projectile for partial recharge. | PLANNED | §2.3, §7.3 |
+| CHAR-12 | Piercing/freezing ability | Line attacks and controlled status effects. | IN_PROGRESS | §2.3, §7.3 |
+| CHAR-13 | Returning projectile | Catch returning projectile for partial recharge. | IN_PROGRESS | §2.3, §7.3 |
 | CHAR-14 | Character acquisition | Starter, milestones, clean score plus earned coin premium unlock; no cash purchases. | IN_PROGRESS | §2.3, §7.3 |
 
 ## PET — P1
@@ -136,7 +136,7 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | UX-01 | Gameplay HUD | Score, coins, boss HP, active boosts, pause and clear warnings. | IN_PROGRESS | §3, §7.9 |
 | UX-02 | Menus and results | Title, home, loadout, collections, upgrades, defeat, results, retry, settings and sync states. | IN_PROGRESS | §3, §7.9 |
 | UX-03 | Scrolling environments | Original parallax backgrounds, distinct hazards and readable depth. | IN_PROGRESS | §3, §7.9 |
-| UX-04 | Original character assets | AI-assisted original art, transparent atlases, pivots, flight/attack/hit/defeat animation. | PLANNED | §3, §7.9 |
+| UX-04 | Original character assets | AI-assisted original art, transparent atlases, pivots, flight/attack/hit/defeat animation. | IN_PROGRESS | §3, §7.9 |
 | UX-05 | Combat VFX and audio | Original bullets, pickups, damage, boss cues and effects; music/SFX controls. | IN_PROGRESS | §3, §7.9 |
 | UX-06 | Mobile performance | Object pooling where justified, frame profiling, touch device tests and offline smoke test. | PLANNED | §3, §7.9 |
 
@@ -152,3 +152,7 @@ Total tracker rows: 89. See docs/VALIDATION_LOG.md for dated implementation and 
 ## Consolidated offline prototype v0.1.0
 
 The v0.1.0 consolidated smoke suites passed on the owner's Mac at commit f83ef64; row statuses remain conservative because smoke coverage does not establish every row's full acceptance criteria. See the validation log for exact coverage. Seven original boss patterns are represented with simplified behavior; split, ice, summoner/vortex and mechanical patterns are partial, not historical parity. Four free archetypes and one premium prototype, eight companions, local save, earned wallet, score gates, eggs, evolution and a simple dispatch timer are present. Companion evolution uses a simplified per-family stage rather than individually staged duplicates. Quest does not lock loadouts. Equal hatch odds across eight pets are provisional. Assist is a static difficulty setting, not a player-intelligence engine. No actual rewarded-ad provider, online accounts, sync, competitive validation, multiplayer raids, or complete original audiovisual assets. Do not mark those complete.
+
+## v0.2.0 expansion
+
+Source-level additions: twelve character entries, twelve companion families, charged echo/frost/returning blade, coin/XP/quest specialists, distinct elemental attacks, telegraphed boss zones, same-stage duplicate evolution and crew lock, rarity odds, local bounded Assist relief, procedural vector sprites and synthesized audio, collection/shop and audio toggles. Family-level XP is still simplified; only initial run difficulty adapts; full historical boss phases, individual companion levels and trait matching, final art/audio, complete UI and all online services remain open. No new runtime results yet.

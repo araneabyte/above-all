@@ -28,3 +28,8 @@
 - Result: 3/3 smoke suites passed, based on the owner-provided terminal transcript, not an independently executed run by the assistant.
 - Covered: run-state transitions, steering clamp and seeded backgrounds; initial auto-fire, enemy defeat, bonus pickup and no duplicate collection, enemy/meteor collision, meteor warning timing, deterministic row generation and retry reset; attack pickup, multishot activation, rush clearing and expiry, seven boss spawn/defeat cycles, second chance, local settlement deduplication, premium purchase, duplicate-slot rejection, earned egg hatch, quest timing/claim and save reload.
 - This supersedes the earlier pending execution note for this exact source. It does not establish full parity, complete boss attack behavior, all boost combinations, manual GUI interaction, touch behavior, Android support, final art/audio, performance, or production/backend readiness. No game code modified by this validation record.
+
+## v0.2.0 source checkpoint
+- Consolidated expansion requested after v0.1.0 test pass. Added new advanced smoke suite and included in single runner; no intermediate user testing requested.
+- Implemented prototype-level combat, crew/progression, local adaptive relief, procedural presentation and collection additions described in tracker. Original procedural assets require visual review. New prices, odds, durations and patterns are proposed tuning; not measured EverWing values.
+- Runtime pending. Four suites must be run on the consolidated commit. Final sprites/music, complete parity, Android and online services remain unverified/open.

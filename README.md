@@ -1,22 +1,21 @@
 # Above All
-
-v0.1.0 consolidated offline gameplay prototype. Original placeholder graphics; not production or complete historical parity.
+v0.2.0 offline prototype — original procedural sprite art, audio, expanded character skills, progression and encounter hazards. Not production or complete historical parity.
 
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Gameplay parity tracker](docs/GAMEPLAY_PARITY_TRACKER.md)
 - [Validation log](docs/VALIDATION_LOG.md)
 
-## Run
+## Run on macOS
 ```sh
 /Applications/Godot.app/Contents/MacOS/Godot --path game
 ```
-Pick a character and two different owned companions, choose Challenge or Assist, then Start. Drag to steer, auto-fire, collect boosts and coins, avoid enemies and meteors, fight rotating bosses. Pause via button/Escape. Ascendant skill: Space or Rush button after charge. Defeat settles local rewards; retry starts a new run. The menu supports eggs, evolution, premium unlock and a basic quest timer. Eight pets have equal hatch odds; earned egg or 30 coins. Premium requires clean best 1500 and 250 coins. All tuning is provisional.
+Select character and two different available companion families (or empty slots). Drag to steer; firing is automatic. Collect boosts and defeat bosses. Space or Skill activates charged abilities on supported characters. Collection shows owned characters, score/coin unlocks and companion stage counts. Hatch odds: common 40%, rare 45%, epic 15%, uniform within each tier. Evolution consumes two matching same-stage copies; XP is still tracked per family. Dispatch locks selected crew until claim. Assist adapts initial run difficulty using recent local run summaries; Challenge is independent of history. SFX and music can be disabled separately.
 
-## One consolidated test
+## Consolidated test
 ```sh
 bash tools/test_all.sh
 ```
-Optional GODOT environment variable overrides the executable. Tests do not require online services. All three consolidated smoke suites passed on the owner's Mac at commit f83ef64 (Godot 4.7.2). See the validation log for scope; manual gameplay and Android validation remain open.
+Four suites. v0.1.0 passed three suites on the owner's Mac; v0.2.0 has not yet been run. Use GODOT to override executable path.
 
-## Limitations
-No production backend, account/recovery, secure competitive validation, online sync, live ads, co-op raids, final assets/audio or Android package yet. Local save is not tamper-proof. Assist is a fixed easier mode. No promised exact EverWing constants. See tracker for partial mechanics.
+## Limits
+Procedural artwork and synthesized sounds are prototype assets, not final anime illustrations or a polished soundtrack. Boss patterns, content balance, full UI, replay validation and AI simulation remain partial. Backend auth, sync, ads, multiplayer and Android release remain open. Local saves are untrusted for online rewards.

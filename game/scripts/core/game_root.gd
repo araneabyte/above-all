@@ -4,6 +4,9 @@ const RunState = preload("res://scripts/core/run_state.gd")
 const Combat = preload("res://scripts/combat/combat_world.gd")
 const Catalog = preload("res://scripts/data/catalog.gd")
 const Profile = preload("res://scripts/progression/profile.gd")
+const Intelligence = preload("res://scripts/intelligence/player_model.gd")
+const Art = preload("res://scripts/presentation/prototype_art.gd")
+const Audio = preload("res://scripts/presentation/prototype_audio.gd")
 const WORLD_SIZE := Vector2(480.0, 854.0)
 const PLAYER_START := Vector2(240.0, 700.0)
 const MIN_POSITION := Vector2(24.0, 106.0)
@@ -11,6 +14,12 @@ const MAX_POSITION := Vector2(456.0, 822.0)
 const DEFAULT_SEED := 20261201
 const STAR_COUNT := 64
 
+var audio := Audio.new()
+var textures: Dictionary = {}
+var shop_dialog: AcceptDialog
+var shop_items: VBoxContainer
+var sfx_toggle: CheckButton
+var music_toggle: CheckButton
 var profile := Profile.new()
 var run_id: String = ""
 var settlement_ok: bool = true
@@ -41,6 +50,9 @@ func _ready() -> void:
 	action_button.pressed.connect(_on_action)
 	pause_button.pressed.connect(_toggle_pause)
 	profile.load_profile()
+	audio.sfx_enabled = bool(profile.data["sfx"])
+	audio.music_enabled = bool(profile.data["music"])
+	add_child(audio)
 	best_score = int(profile.data["best"])
 	_build_menu()
 	_generate_stars(DEFAULT_SEED)
@@ -59,7 +71,7 @@ func start_run(seed_value: int = DEFAULT_SEED) -> void:
 	settlement_ok = true
 	var id := str(profile.data.get("character","fairy"))
 	var xp := int(profile.data["xp"].get(id,0))
-	combat.configure(id, profile.data["equipped"], profile.data["evolution"], mini(8,floori(float(xp)/200.0)), bool(profile.data["assist"]))
+	combat.configure(id, profile.data["equipped"], profile.data["evolution"], mini(8,floori(float(xp)/200.0)), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])))
 	combat.reset(seed_value)
 	player_position = PLAYER_START
 	target_position = PLAYER_START
@@ -73,8 +85,18 @@ func _physics_process(delta: float) -> void:
 		return
 	run.advance()
 	player_position = player_position.move_toward(target_position, (2200.0 if combat.active("rush") else 1600.0) * delta)
+	var old_coins := combat.coins
+	var old_score := combat.score
+	var old_boss := combat.boss_count
 	combat.step(player_position)
+	if combat.coins>old_coins:
+		audio.cue("coin")
+	elif combat.boss_count>old_boss:
+		audio.cue("boss")
+	elif combat.score>old_score:
+		audio.cue("hit")
 	if combat.defeated:
+		audio.cue("defeat")
 		run.defeat()
 		_settle_run()
 		best_score = int(profile.data["best"])
@@ -144,7 +166,7 @@ func _on_action() -> void:
 func _sync_hud() -> void:
 	match run.phase:
 		RunState.Phase.READY:
-			state_label.text = "Offline gameplay • v0.1.0"
+			state_label.text = "Offline gameplay • v0.2.0"
 			action_button.text = "Start"
 		RunState.Phase.RUNNING:
 			state_label.text = "Score %d   Coins %d   Wave %d" % [combat.score, combat.coins, combat.wave]
@@ -163,10 +185,13 @@ func _sync_hud() -> void:
 		hint.text = "Drag to steer • auto-fire"
 	if is_instance_valid(menu):
 		menu.visible = run.phase == RunState.Phase.READY or run.phase == RunState.Phase.DEFEATED
-		skill_button.visible = run.phase == RunState.Phase.RUNNING and combat.character_id == "ascendant"
+		skill_button.visible = run.phase == RunState.Phase.RUNNING and combat.character_id in ["ascendant","echo","glacier","rebound"]
 		skill_button.disabled = combat.charge < 10
+		skill_button.text = "%d/10" % combat.charge if combat.charge < 10 else "Skill"
 		boost_label.visible = run.phase == RunState.Phase.RUNNING or run.phase == RunState.Phase.PAUSED
 		var parts: PackedStringArray = ["ATK %d" % combat.attack_level]
+		if combat.assisted:
+			parts.append("ASSIST")
 		for k in combat.effects:
 			if combat.active(k):
 				parts.append("%s %.1fs" % [str(k).to_upper(),float(combat.effects[k])/60])
@@ -178,6 +203,9 @@ func _sync_hud() -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color("#101a30"))
+	for i in range(7):
+		var y := fposmod(float(i)*145.0+float(run.ticks)*0.23,1000.0)-100.0
+		draw_circle(Vector2(float((i*173)%480),y),95.0,Color(0.14,0.23,0.37,0.13))
 	for i in range(stars.size()):
 		var p := stars[i]
 		var speed := 0.6 + float(i % 3) * 0.5
@@ -185,15 +213,18 @@ func _draw() -> void:
 		draw_circle(p, 1.0 + float(i % 3) * 0.5, Color("#546c90"))
 	_draw_combat()
 	draw_circle(player_position, 27.0, Color(0.2, 0.6, 1.0, 0.13))
-	var hull := PackedVector2Array([player_position + Vector2(0, -22), player_position + Vector2(-18, 17), player_position + Vector2(0, 9), player_position + Vector2(18, 17)])
-	draw_colored_polygon(hull, Color(Catalog.character(combat.character_id)["color"]))
+	var spec := Catalog.character(combat.character_id)
+	var flap := sin(float(run.ticks)*0.15)*3.0
+	_draw_sprite(str(spec["id"]),Color(spec["color"]),player_position+Vector2(0,flap),Vector2(66,70))
 	for slot in range(combat.pet_ids.size()):
-		if not str(combat.pet_ids[slot]).is_empty():
-			draw_circle(player_position + Vector2(-36 if slot == 0 else 36,4),10,Color("#f5c881"))
+		var id := str(combat.pet_ids[slot])
+		if not id.is_empty():
+			_draw_sprite("pet",Color("#eac981") if slot==0 else Color("#94ddff"),player_position+Vector2(-40 if slot==0 else 40,8+flap),Vector2(35,35))
 	if combat.active("rush") or combat.active("shield"):
 		draw_arc(player_position,29,0,TAU,32,Color("#c7f9ff"),3,true)
-	draw_line(player_position + Vector2(-30, 6), player_position + Vector2(-10, -5), Color("#a9b6ff"), 4.0, true)
-	draw_line(player_position + Vector2(30, 6), player_position + Vector2(10, -5), Color("#a9b6ff"), 4.0, true)
+	if not combat.blade.is_empty():
+		var pos: Vector2 = combat.blade["pos"]
+		draw_arc(pos,15,0,TAU,20,Color("#ffc5ae"),4,true)
 
 func _draw_combat() -> void:
 	for shot in combat.shots:
@@ -205,9 +236,7 @@ func _draw_combat() -> void:
 		var color := Color("#e88c75") if bool(enemy["reward"]) else Color("#bb8ce8")
 		if int(enemy["flash"]) > 0:
 			color = Color.WHITE
-		draw_circle(p, radius, color)
-		draw_circle(p + Vector2(-6, -2), 3.0, Color("#25314d"))
-		draw_circle(p + Vector2(6, -2), 3.0, Color("#25314d"))
+		_draw_sprite("enemy",color,p,Vector2(radius*2.3,radius*2.3))
 		if enemy.get("kind","normal") != "normal":
 			var colors := {"ice":"#8fe3ff","toxic":"#94df77","shadow":"#9066d7","fire":"#f47d4e","bomb":"#ff5656","chest":"#ddaa44","armored":"#a6b2c2"}
 			draw_arc(p,radius+3,0,TAU,24,Color(colors.get(enemy["kind"],"#ffffff")),3,true)
@@ -237,13 +266,18 @@ func _draw_combat() -> void:
 		else:
 			draw_circle(p,16,Color("#216e85"))
 			draw_string(ThemeDB.fallback_font,p+Vector2(-15,4),str(Catalog.BOOST_LABELS.get(kind,kind)) ,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
+	for zone in combat.zones:
+		var pos: Vector2 = zone["pos"]
+		var r: float = zone["radius"]
+		draw_circle(pos,r,Color(0.95,0.25,0.3,0.12 if int(zone["delay"])>0 else 0.45))
+		draw_arc(pos,r,0,TAU,36,Color("#ff8b91"),2,true)
 	for bullet in combat.hostile:
 		var p: Vector2 = bullet["pos"]
 		draw_circle(p,float(bullet["radius"]),Color("#ff786f"))
 	if not combat.boss.is_empty():
 		var b: Dictionary = combat.boss
 		var p: Vector2 = b["pos"]
-		draw_circle(p,float(b["radius"]),Color("#f16d88") if bool(b["warning"]) else Color("#9367db"))
+		_draw_sprite("boss",Color("#f16d88") if bool(b["warning"]) else Color("#9367db"),p,Vector2(112,112))
 		draw_arc(p,48,0,TAU,32,Color("#ffe0b5"),3,true)
 		var ratio := float(b["hp"])/float(b["max_hp"])
 		draw_rect(Rect2(70,127,340,8),Color("#394660"))
@@ -251,7 +285,7 @@ func _draw_combat() -> void:
 		draw_string(ThemeDB.fallback_font,p+Vector2(-35,4),"BOSS",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
 
 func _settle_run() -> void:
-	settlement_ok = profile.settle(run_id,combat.score,combat.coins,combat.energy,combat.assisted,combat.character_id,combat.pet_ids)
+	settlement_ok = profile.settle(run_id,combat.score,combat.coins,combat.energy,combat.assisted,combat.character_id,combat.pet_ids,combat.wave,combat.ticks)
 	_refresh_wallet()
 
 func _build_menu() -> void:
@@ -273,15 +307,37 @@ func _build_menu() -> void:
 	menu.add_child(assist_picker)
 	var actions := HBoxContainer.new()
 	menu.add_child(actions)
-	for entry in ["Hatch","Evolve slot 1","Premium","Quest"]:
+	for entry in ["Hatch","Evolve 1","Collection","Quest"]:
 		var b := Button.new()
 		b.text = entry
 		b.pressed.connect(_menu_action.bind(entry))
 		actions.add_child(b)
 	menu_message = Label.new()
 	menu_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	menu_message.text = "Egg: 30 coins or earned egg. Equal chance for 8 pets."
+	menu_message.text = "Egg: 30 coins or earned egg. Common 40% / Rare 45% / Epic 15%."
 	menu.add_child(menu_message)
+	var settings_row := HBoxContainer.new()
+	menu.add_child(settings_row)
+	sfx_toggle = CheckButton.new()
+	sfx_toggle.text = "SFX"
+	sfx_toggle.button_pressed = bool(profile.data["sfx"])
+	settings_row.add_child(sfx_toggle)
+	music_toggle = CheckButton.new()
+	music_toggle.text = "Music"
+	music_toggle.button_pressed = bool(profile.data["music"])
+	settings_row.add_child(music_toggle)
+	sfx_toggle.toggled.connect(_audio_change)
+	music_toggle.toggled.connect(_audio_change)
+	shop_dialog = AcceptDialog.new()
+	shop_dialog.title = "Collection & shop"
+	shop_dialog.size = Vector2i(440,650)
+	$HUD.add_child(shop_dialog)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(408,540)
+	shop_dialog.add_child(scroll)
+	shop_items = VBoxContainer.new()
+	shop_items.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(shop_items)
 	boost_label = Label.new()
 	boost_label.position = Vector2(20,88)
 	boost_label.add_theme_font_size_override("font_size",14)
@@ -294,8 +350,8 @@ func _build_menu() -> void:
 	skill_button.pressed.connect(combat.activate_skill)
 	$HUD.add_child(skill_button)
 	# Leave space for the menu and the retry button.
-	action_button.position = Vector2(130,445)
-	hint.position = Vector2(24,510)
+	action_button.position = Vector2(130,490)
+	hint.position = Vector2(24,555)
 	_rebuild_pickers()
 	_refresh_wallet()
 
@@ -310,12 +366,12 @@ func _rebuild_pickers() -> void:
 		previous_character = str(profile.data["character"])
 	character_picker.clear()
 	for item in Catalog.CHARACTERS:
-		if not profile.data["owned"].has(item["id"]):
+		if not profile.data["owned"].has(item["id"]) or profile.is_dispatched(str(item["id"])):
 			continue
 		character_picker.add_item("%s • %s" % [item["name"],item["role"]])
 		var index := character_picker.item_count-1
 		character_picker.set_item_metadata(index,item["id"])
-		if item["id"] == previous_character:
+		if item["id"] == previous_character or character_picker.selected < 0:
 			character_picker.select(index)
 	for i in range(2):
 		var picker := pet_pickers[i]
@@ -327,7 +383,7 @@ func _rebuild_pickers() -> void:
 		for pet in Catalog.PETS:
 			var id: String = pet["id"]
 			var count := int(profile.data["pets"].get(id,0))
-			if count < 1:
+			if count < 1 or profile.is_dispatched(id):
 				continue
 			picker.add_item("%s • %s ×%d • Evo %d" % [pet["name"],pet["role"],count,int(profile.data["evolution"].get(id,1))])
 			var index := picker.item_count-1
@@ -350,14 +406,65 @@ func _menu_action(action: String) -> void:
 		"Hatch":
 			ok = profile.hatch()
 			menu_message.text = "Hatched companion." if ok else "Need 30 coins or an egg."
-		"Evolve slot 1":
+		"Evolve 1":
 			ok = profile.evolve(_selected_id(pet_pickers[0]))
 			menu_message.text = "Evolution complete." if ok else "Need duplicate and stage ×100 XP; max stage 3."
-		"Premium":
-			ok = profile.unlock_premium()
-			menu_message.text = "Ascendant unlocked." if ok else "Need clean best 1500 + 250 coins (or already owned)."
+		"Collection":
+			_open_collection()
+			return
 		"Quest":
-			ok = profile.quest_action(int(Time.get_unix_time_from_system()))
-			menu_message.text = "Quest dispatched for 5 min." if ok and not profile.data["quest"].is_empty() else ("Claimed 25 coins." if ok else "Quest not ready.")
+			ok = profile.quest_action(int(Time.get_unix_time_from_system()),_selected_id(character_picker),[_selected_id(pet_pickers[0]),_selected_id(pet_pickers[1])])
+			menu_message.text = "Quest dispatched; selected crew unavailable until claim." if ok and not profile.data["quest"].is_empty() else ("Claimed 25 coins." if ok else "Quest not ready.")
 	_rebuild_pickers()
 	_refresh_wallet()
+
+func _draw_sprite(kind: String, tint: Color, p: Vector2, dimensions: Vector2) -> void:
+	var key := kind+tint.to_html()
+	if not textures.has(key):
+		textures[key] = Art.texture(kind,tint)
+	var texture: Texture2D = textures[key]
+	if texture != null:
+		draw_texture_rect(texture,Rect2(p-dimensions*0.5,dimensions),false)
+	else:
+		draw_circle(p,dimensions.x*0.25,tint)
+
+func _audio_change(_enabled: bool) -> void:
+	if profile.set_audio(sfx_toggle.button_pressed,music_toggle.button_pressed):
+		audio.settings(sfx_toggle.button_pressed,music_toggle.button_pressed)
+	else:
+		menu_message.text = "Audio settings could not be saved."
+
+func _open_collection() -> void:
+	for child in shop_items.get_children():
+		shop_items.remove_child(child)
+		child.queue_free()
+	var heading := Label.new()
+	heading.text = "CHARACTERS • clean score + earned coins"
+	shop_items.add_child(heading)
+	for item in Catalog.CHARACTERS:
+		var b := Button.new()
+		var id := str(item["id"])
+		var owned: bool = profile.data["owned"].has(id)
+		b.text = "%s | %s" % [item["name"],"Owned" if owned else ("%d score + %d coins" % [int(item["gate"]),int(item["price"])])]
+		b.disabled = owned or int(profile.data["best"])<int(item["gate"]) or int(profile.data["coins"])<int(item["price"])
+		b.pressed.connect(_buy_character.bind(id))
+		shop_items.add_child(b)
+	var pets_header := Label.new()
+	pets_header.text = "COMPANIONS • stage counts (I / II / III)"
+	shop_items.add_child(pets_header)
+	for pet in Catalog.PETS:
+		var id := str(pet["id"])
+		var counts: Array = profile.data["stacks"].get(id,[0,0,0])
+		var label := Label.new()
+		label.text = "%s • %s • %d / %d / %d" % [pet["name"],pet["rarity"],int(counts[0]),int(counts[1]),int(counts[2])]
+		shop_items.add_child(label)
+	shop_dialog.popup_centered(Vector2i(440,650))
+
+func _buy_character(id: String) -> void:
+	if profile.unlock_premium(id):
+		menu_message.text = "Character unlocked."
+	else:
+		menu_message.text = "Purchase unavailable."
+	_rebuild_pickers()
+	_refresh_wallet()
+	_open_collection()
