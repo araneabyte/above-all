@@ -42,3 +42,7 @@
 - Result: 4/4 suites passed according to owner-provided terminal transcript; not independently executed by the assistant.
 - New tested paths: bounded Assist relief and Challenge independence, echo and returning-blade activation, coin specialist scoring, telegraphed hazard activation, legacy inventory migration, same-stage evolution, quest crew restriction and release, procedural sprite generation and valid hatch IDs. Earlier three suites passed again.
 - No game source modified by this validation record. Full historical parity, visual/audio quality, interactive GUI, Android, balancing, complete boss/character abilities, security and online services remain unverified. Tracker row statuses remain conservative.
+
+## v0.3.0 source checkpoint
+- Expanded original offline mechanics, local replay capture and deterministic bot, provisional run-summary outbox, records UI and draft backend contracts. Eighth boss is original, not evidence of eighth historical boss. New tests authored but not executed.
+- Five consolidated suites expected; runner now rejects missing success markers and reported script/parse errors. No independent runtime or device validation. No live backend, final anime assets or production release.

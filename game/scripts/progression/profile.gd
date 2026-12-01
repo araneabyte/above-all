@@ -8,7 +8,7 @@ var data: Dictionary = {}
 var last_error: String = ""
 
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true}
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false}
 
 func load_profile() -> void:
 	data = defaults()
@@ -47,11 +47,15 @@ func commit(previous: Dictionary) -> bool:
 	data = previous
 	return false
 
-func settle(id: String, score: int, coins: int, energy: int, assisted: bool, character_id: String, pets: Array, wave: int = 0, ticks: int = 0) -> bool:
+func settle(id: String, score: int, coins: int, energy: int, assisted: bool, character_id: String, pets: Array, wave: int = 0, ticks: int = 0, evidence: Dictionary = {}) -> bool:
 	if data["settled"].has(id):
 		return true
 	var previous := data.duplicate(true)
 	data["settled"][id] = true
+	# A local receipt is provisional. Never treat it as a server credit.
+	data["outbox"][id]={"id":id,"kind":"run_summary","ruleset":"offline-0.3.0","score":score,"coins":coins,"energy":energy,"assist":assisted,"character":character_id,"pets":pets.duplicate(),"wave":wave,"ticks":ticks,"status":"pending"}
+	if bool(data["record_replay"]) and not evidence.is_empty():
+		data["last_replay"]=evidence.duplicate(true)
 	data["coins"] = int(data["coins"]) + maxi(0, coins)
 	data["energy"] = int(data["energy"]) + maxi(0, energy)
 	var best_key := "assist_best" if assisted else "best"
@@ -155,8 +159,7 @@ func quest_action(now: int, character_id: String = "", pets: Array = []) -> bool
 			if not str(id).is_empty() and int(data["pets"].get(id,0))<1:
 				return false
 		var duration := 150 if character_id == "scout" else 300
-		if pets.has("trail"):
-			duration = roundi(float(duration)*0.75)
+		duration = roundi(float(duration)*(1.0-0.25*Catalog.passive(pets,"quest")))
 		data["quest"] = {"due":now+duration,"character":character_id,"pets":pets.duplicate()}
 	elif now >= int(data["quest"]["due"]):
 		var id := str(data["quest"].get("character","fairy"))
@@ -175,3 +178,13 @@ func set_audio(sfx: bool, music: bool) -> bool:
 	data["sfx"] = sfx
 	data["music"] = music
 	return commit(previous)
+
+func set_replay_consent(enabled: bool) -> bool:
+	var previous := data.duplicate(true)
+	data["record_replay"]=enabled
+	if not enabled:
+		data["last_replay"]={}
+	return commit(previous)
+
+func pending_events() -> Array:
+	return data["outbox"].values().duplicate(true)

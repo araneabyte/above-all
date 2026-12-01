@@ -31,7 +31,7 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | ENC-05 | Explosive flying enemy | Telegraph detonation; validate blast radius and chain rules. | IN_PROGRESS | §2.2 |
 | ENC-06 | Treasure chest target | Optional destructible reward; configurable loot. | IN_PROGRESS | §2.2 |
 | ENC-07 | Armored loot encounter | Durable special enemy with distinct reward and pacing. | IN_PROGRESS | §2.2 |
-| ENC-08 | Seasonal spawned targets | Companion-triggered themed enemies; original content, explicit trigger. | PLANNED | §2.2 |
+| ENC-08 | Seasonal spawned targets | Companion-triggered themed enemies; original content, explicit trigger. | IN_PROGRESS | §2.2 |
 
 ## PWR — P0
 
@@ -77,7 +77,7 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | CHAR-08 | Charged invulnerability | Active charged damage/protection ability. | IN_PROGRESS | §2.3, §7.3 |
 | CHAR-09 | Companion synergy ability | Temporary companion copies or loadout-dependent ability. | IN_PROGRESS | §2.3, §7.3 |
 | CHAR-10 | Elemental flexibility | Flexible elemental attack behavior. | IN_PROGRESS | §2.3, §7.3 |
-| CHAR-11 | Pickup-triggered rush | Collect themed items to charge rush. | PLANNED | §2.3, §7.3 |
+| CHAR-11 | Pickup-triggered rush | Collect themed items to charge rush. | IN_PROGRESS | §2.3, §7.3 |
 | CHAR-12 | Piercing/freezing ability | Line attacks and controlled status effects. | IN_PROGRESS | §2.3, §7.3 |
 | CHAR-13 | Returning projectile | Catch returning projectile for partial recharge. | IN_PROGRESS | §2.3, §7.3 |
 | CHAR-14 | Character acquisition | Starter, milestones, clean score plus earned coin premium unlock; no cash purchases. | IN_PROGRESS | §2.3, §7.3 |
@@ -98,8 +98,8 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | PET-10 | Egg acquisition and hatch | Original pools and disclosed odds; earned gameplay only. | IMPLEMENTED | §2.4, §7.3 |
 | PET-11 | Rarity and XP | Data-driven tiers, levels and damage curves. | IN_PROGRESS | §2.4, §7.3 |
 | PET-12 | Evolution | Duplicate-based staged evolution; original matching trait system; atomic consumption. | IN_PROGRESS | §2.4, §7.3 |
-| PET-13 | Duplicate passive composition | Explicit diminishing effect rules and deterministic calculation. | PLANNED | §2.4, §7.3 |
-| PET-14 | Catalog expansion | Reference index 71 historical lines, not a mandate to copy names or designs; cover skill families. | PLANNED | §2.4, §7.3 |
+| PET-13 | Duplicate passive composition | Explicit diminishing effect rules and deterministic calculation. | IN_PROGRESS | §2.4, §7.3 |
+| PET-14 | Catalog expansion | Reference index 71 historical lines, not a mandate to copy names or designs; cover skill families. | IN_PROGRESS | §2.4, §7.3 |
 
 ## META — P1
 
@@ -109,9 +109,9 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | META-02 | Run settlement ledger | Integer coins, unique event IDs, exactly-once rewards. | IN_PROGRESS | §4, §7.4 |
 | META-03 | Premium score gate | Clean qualifying personal best plus earned coins; atomic purchase. | IMPLEMENTED | §4, §7.4 |
 | META-04 | Quest dispatch | Timed character/companion assignments, unavailable while dispatched, claim once. | IN_PROGRESS | §4, §7.4 |
-| META-05 | Economy simulation | Test earn rates, gates, hatch odds, duplicates and inflation. | PLANNED | §4, §7.4 |
+| META-05 | Economy simulation | Test earn rates, gates, hatch odds, duplicates and inflation. | IN_PROGRESS | §4, §7.4 |
 | META-06 | Local saves | Versioned atomic saves, restart and migration recovery. | IN_PROGRESS | §4, §7.4 |
-| META-07 | Offline provisional rewards | Outbox, sync receipts and conflict handling; never replace server balance blindly. | PLANNED | §4, §7.4 |
+| META-07 | Offline provisional rewards | Outbox, sync receipts and conflict handling; never replace server balance blindly. | IN_PROGRESS | §4, §7.4 |
 
 ## ONLINE — P2
 
@@ -119,7 +119,7 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | --- | --- | --- | --- | --- |
 | ONLINE-01 | Account and recovery | 3–6 ASCII alphanumeric username; seven-digit PIN as string; secure sessions, recovery code, throttling. | PLANNED | §2.5, §4, §7.5–7.8 |
 | ONLINE-02 | Sync and backend authority | Idempotent events, server-side economy checks, multi-device reconciliation. | PLANNED | §2.5, §4, §7.5–7.8 |
-| ONLINE-03 | Score validation | Versioned rules and seeds; clean/assisted/provisional labels; no claim of offline tamper-proofing. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-03 | Score validation | Versioned rules and seeds; clean/assisted/provisional labels; no claim of offline tamper-proofing. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
 | ONLINE-04 | Leaderboards and friends | Eligible scores, comparisons and shareable results. | PLANNED | §2.5, §4, §7.5–7.8 |
 | ONLINE-05 | Cooperative boss raid | Shared boss health, contributions, expiry, rewards and single claims; no real-time dependency initially. | PLANNED | §2.5, §4, §7.5–7.8 |
 | ONLINE-06 | Raid progression and reset | Configurable scheduling, participation rules, tier rewards and reconnect tests. | PLANNED | §2.5, §4, §7.5–7.8 |
@@ -127,7 +127,7 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | ONLINE-08 | Rewarded revive | Optional verified ad completion after defeat; decline/no fill/failure paths, no forced ads or IAP. | PLANNED | §2.5, §4, §7.5–7.8 |
 | ONLINE-09 | Player intelligence and Assist | Bounded adaptive encounter selection; fixed Challenge rules unaffected. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
 | ONLINE-10 | Telemetry and simulation | Minimal events, deterministic replay and automated player bots. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
-| ONLINE-11 | Experiments, analytics and privacy | Consent, fairness floors, rollback, separate ad analytics from combat. | PLANNED | §2.5, §4, §7.5–7.8 |
+| ONLINE-11 | Experiments, analytics and privacy | Consent, fairness floors, rollback, separate ad analytics from combat. | IN_PROGRESS | §2.5, §4, §7.5–7.8 |
 
 ## UX — P0/P1
 
@@ -138,7 +138,7 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | UX-03 | Scrolling environments | Original parallax backgrounds, distinct hazards and readable depth. | IN_PROGRESS | §3, §7.9 |
 | UX-04 | Original character assets | AI-assisted original art, transparent atlases, pivots, flight/attack/hit/defeat animation. | IN_PROGRESS | §3, §7.9 |
 | UX-05 | Combat VFX and audio | Original bullets, pickups, damage, boss cues and effects; music/SFX controls. | IN_PROGRESS | §3, §7.9 |
-| UX-06 | Mobile performance | Object pooling where justified, frame profiling, touch device tests and offline smoke test. | PLANNED | §3, §7.9 |
+| UX-06 | Mobile performance | Object pooling where justified, frame profiling, touch device tests and offline smoke test. | IN_PROGRESS | §3, §7.9 |
 
 ## Release gates
 
@@ -156,3 +156,7 @@ The v0.1.0 consolidated smoke suites passed on the owner's Mac at commit f83ef64
 ## v0.2.0 expansion
 
 Source-level additions: twelve character entries, twelve companion families, charged echo/frost/returning blade, coin/XP/quest specialists, distinct elemental attacks, telegraphed boss zones, same-stage duplicate evolution and crew lock, rarity odds, local bounded Assist relief, procedural vector sprites and synthesized audio, collection/shop and audio toggles. Family-level XP is still simplified; only initial run difficulty adapts; full historical boss phases, individual companion levels and trait matching, final art/audio, complete UI and all online services remain open. All four consolidated smoke suites passed on the owner's Mac at commit 99af869 on 2026-12-01. See validation log for tested paths; row-level acceptance criteria and untested behavior remain open.
+
+## v0.3.0 checkpoint
+
+Prototype additions: 13 character entries, 20 companion families, eighth original boss (not historical roster reconciliation), seasonal target/star rush, diminishing matching passive roles, split fragments and new lane pattern, gem tiers and bomb zone telegraph, local opt-in last-run replay, seeded bot/economy smoke, durable provisional run-summary outbox, records/privacy UI, layered background and projectile glow. Backend contract is a draft only. No server, network sync or final anime art generated. Individual companion XP/traits, full UI, advanced boss coverage, real performance profiling and full parity remain open. Five suites pending execution.

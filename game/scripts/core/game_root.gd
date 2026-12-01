@@ -7,6 +7,7 @@ const Profile = preload("res://scripts/progression/profile.gd")
 const Intelligence = preload("res://scripts/intelligence/player_model.gd")
 const Art = preload("res://scripts/presentation/prototype_art.gd")
 const Audio = preload("res://scripts/presentation/prototype_audio.gd")
+const Replay = preload("res://scripts/intelligence/run_replay.gd")
 const WORLD_SIZE := Vector2(480.0, 854.0)
 const PLAYER_START := Vector2(240.0, 700.0)
 const MIN_POSITION := Vector2(24.0, 106.0)
@@ -14,6 +15,10 @@ const MAX_POSITION := Vector2(456.0, 822.0)
 const DEFAULT_SEED := 20261201
 const STAR_COUNT := 64
 
+var recorder := Replay.new()
+var pending_skill: bool = false
+var record_toggle: CheckButton
+var status_dialog: AcceptDialog
 var audio := Audio.new()
 var textures: Dictionary = {}
 var shop_dialog: AcceptDialog
@@ -73,6 +78,8 @@ func start_run(seed_value: int = DEFAULT_SEED) -> void:
 	var xp := int(profile.data["xp"].get(id,0))
 	combat.configure(id, profile.data["equipped"], profile.data["evolution"], mini(8,floori(float(xp)/200.0)), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])))
 	combat.reset(seed_value)
+	recorder.begin(seed_value,combat)
+	pending_skill=false
 	player_position = PLAYER_START
 	target_position = PLAYER_START
 	_clear_input()
@@ -88,6 +95,11 @@ func _physics_process(delta: float) -> void:
 	var old_coins := combat.coins
 	var old_score := combat.score
 	var old_boss := combat.boss_count
+	if bool(profile.data["record_replay"]):
+		recorder.append_frame(player_position,pending_skill)
+	if pending_skill:
+		combat.activate_skill()
+	pending_skill=false
 	combat.step(player_position)
 	if combat.coins>old_coins:
 		audio.cue("coin")
@@ -111,7 +123,7 @@ func steer_by(relative: Vector2) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
 		if run.phase == RunState.Phase.RUNNING:
-			combat.activate_skill()
+			pending_skill=true
 		return
 	if event.is_action_pressed("ui_cancel"):
 		_toggle_pause()
@@ -166,7 +178,7 @@ func _on_action() -> void:
 func _sync_hud() -> void:
 	match run.phase:
 		RunState.Phase.READY:
-			state_label.text = "Offline gameplay • v0.2.0"
+			state_label.text = "Offline gameplay • v0.3.0"
 			action_button.text = "Start"
 		RunState.Phase.RUNNING:
 			state_label.text = "Score %d   Coins %d   Wave %d" % [combat.score, combat.coins, combat.wave]
@@ -192,6 +204,8 @@ func _sync_hud() -> void:
 		var parts: PackedStringArray = ["ATK %d" % combat.attack_level]
 		if combat.assisted:
 			parts.append("ASSIST")
+		if combat.character_id=="festival":
+			parts.append("STARS %d/5" % combat.festival_stars)
 		for k in combat.effects:
 			if combat.active(k):
 				parts.append("%s %.1fs" % [str(k).to_upper(),float(combat.effects[k])/60])
@@ -203,6 +217,16 @@ func _sync_hud() -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color("#101a30"))
+	for i in range(12):
+		var y := float(i)*72.0
+		var t := float(i)/12.0
+		draw_rect(Rect2(0,y,480,72),Color("#101a30").lerp(Color("#233453"),t))
+	for i in range(4):
+		var y := fposmod(float(i)*250.0+float(run.ticks)*0.35,1100.0)-130.0
+		var x := float((i*193+40)%480)
+		var island := PackedVector2Array([Vector2(x-100,y),Vector2(x-48,y-35),Vector2(x+42,y-27),Vector2(x+95,y+4),Vector2(x+15,y+90),Vector2(x-18,y+110)])
+		draw_colored_polygon(island,Color(0.12,0.21,0.34,0.42))
+		draw_line(Vector2(x-48,y-35),Vector2(x+42,y-27),Color(0.48,0.72,0.78,0.18),3,true)
 	for i in range(7):
 		var y := fposmod(float(i)*145.0+float(run.ticks)*0.23,1000.0)-100.0
 		draw_circle(Vector2(float((i*173)%480),y),95.0,Color(0.14,0.23,0.37,0.13))
@@ -215,7 +239,9 @@ func _draw() -> void:
 	draw_circle(player_position, 27.0, Color(0.2, 0.6, 1.0, 0.13))
 	var spec := Catalog.character(combat.character_id)
 	var flap := sin(float(run.ticks)*0.15)*3.0
-	_draw_sprite(str(spec["id"]),Color(spec["color"]),player_position+Vector2(0,flap),Vector2(66,70))
+	if run.phase == RunState.Phase.DEFEATED:
+		flap += 9.0
+	_draw_sprite(str(spec["id"]),Color(spec["color"]).darkened(0.45) if run.phase == RunState.Phase.DEFEATED else Color(spec["color"]),player_position+Vector2(0,flap),Vector2(66,70))
 	for slot in range(combat.pet_ids.size()):
 		var id := str(combat.pet_ids[slot])
 		if not id.is_empty():
@@ -229,6 +255,7 @@ func _draw() -> void:
 func _draw_combat() -> void:
 	for shot in combat.shots:
 		var p: Vector2 = shot["pos"]
+		draw_line(p,p+Vector2(0,18),Color(0.25,0.8,1.0,0.2),9,true)
 		draw_line(p, p + Vector2(0, 13), Color("#86f3ff"), 4.0, true)
 	for enemy in combat.enemies:
 		var p: Vector2 = enemy["pos"]
@@ -285,7 +312,7 @@ func _draw_combat() -> void:
 		draw_string(ThemeDB.fallback_font,p+Vector2(-35,4),"BOSS",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
 
 func _settle_run() -> void:
-	settlement_ok = profile.settle(run_id,combat.score,combat.coins,combat.energy,combat.assisted,combat.character_id,combat.pet_ids,combat.wave,combat.ticks)
+	settlement_ok = profile.settle(run_id,combat.score,combat.coins,combat.energy,combat.assisted,combat.character_id,combat.pet_ids,combat.wave,combat.ticks,recorder.export_run(combat) if bool(profile.data["record_replay"]) else {})
 	_refresh_wallet()
 
 func _build_menu() -> void:
@@ -295,6 +322,10 @@ func _build_menu() -> void:
 	$HUD.add_child(menu)
 	wallet_label = Label.new()
 	menu.add_child(wallet_label)
+	var section := Label.new()
+	section.text = "FLIGHT CREW  /  SELECT YOUR LOADOUT"
+	section.add_theme_color_override("font_color",Color("#95b4cd"))
+	menu.add_child(section)
 	character_picker = OptionButton.new()
 	menu.add_child(character_picker)
 	for i in range(2):
@@ -326,6 +357,18 @@ func _build_menu() -> void:
 	music_toggle.text = "Music"
 	music_toggle.button_pressed = bool(profile.data["music"])
 	settings_row.add_child(music_toggle)
+	record_toggle=CheckButton.new()
+	record_toggle.text="Local replay"
+	record_toggle.button_pressed=bool(profile.data["record_replay"])
+	settings_row.add_child(record_toggle)
+	record_toggle.toggled.connect(_replay_consent)
+	var records_button := Button.new()
+	records_button.text="Records & privacy"
+	records_button.pressed.connect(_show_records)
+	menu.add_child(records_button)
+	status_dialog=AcceptDialog.new()
+	status_dialog.title="Local records"
+	$HUD.add_child(status_dialog)
 	sfx_toggle.toggled.connect(_audio_change)
 	music_toggle.toggled.connect(_audio_change)
 	shop_dialog = AcceptDialog.new()
@@ -347,11 +390,11 @@ func _build_menu() -> void:
 	skill_button.text = "Rush"
 	skill_button.position = Vector2(382,760)
 	skill_button.size = Vector2(80,52)
-	skill_button.pressed.connect(combat.activate_skill)
+	skill_button.pressed.connect(_request_skill)
 	$HUD.add_child(skill_button)
 	# Leave space for the menu and the retry button.
-	action_button.position = Vector2(130,490)
-	hint.position = Vector2(24,555)
+	action_button.position = Vector2(130,570)
+	hint.position = Vector2(24,635)
 	_rebuild_pickers()
 	_refresh_wallet()
 
@@ -468,3 +511,22 @@ func _buy_character(id: String) -> void:
 	_rebuild_pickers()
 	_refresh_wallet()
 	_open_collection()
+
+func _request_skill() -> void:
+	if run.phase == RunState.Phase.RUNNING:
+		pending_skill=true
+
+func _replay_consent(enabled: bool) -> void:
+	if not profile.set_replay_consent(enabled):
+		record_toggle.set_pressed_no_signal(bool(profile.data["record_replay"]))
+		menu_message.text="Could not save replay preference."
+
+func _show_records() -> void:
+	var detail := "Challenge best: %d\nAssist best: %d\nRuns: %d\nPending local summaries: %d" % [int(profile.data["best"]),int(profile.data["assist_best"]),int(profile.data["runs"]),profile.pending_events().size()]
+	detail += "\n\nLocal replay capture: "+("ON" if bool(profile.data["record_replay"]) else "OFF")
+	detail += "\nNo data is uploaded. Turning capture off deletes the last saved replay."
+	if not profile.data["last_replay"].is_empty():
+		var result := Replay.verify(profile.data["last_replay"])
+		detail += "\nLast replay consistency: "+("PASS" if bool(result["ok"]) else "FAIL")
+	status_dialog.dialog_text=detail
+	status_dialog.popup_centered(Vector2i(410,300))

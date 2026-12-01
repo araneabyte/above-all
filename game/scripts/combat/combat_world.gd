@@ -16,6 +16,8 @@ var assist_relief: float = 0.2
 var next_entity_id: int = 0
 var blade: Dictionary = {}
 var zones: Array[Dictionary] = []
+var festival_stars: int = 0
+var bosses_defeated: int = 0
 var attack_level: int = 1
 var effects: Dictionary = {}
 var energy: int = 0
@@ -45,6 +47,8 @@ var drops: Array[Dictionary] = []
 
 func reset(seed_value: int) -> void:
 	rng.seed = seed_value
+	festival_stars = 0
+	bosses_defeated = 0
 	next_entity_id = 0
 	blade.clear()
 	zones.clear()
@@ -118,7 +122,7 @@ func apply_boost(kind: String) -> void:
 		"attack":
 			attack_level = mini(70, attack_level + 1)
 		"multi","magnet","rush","slow","shield":
-			effects[kind] = roundi(float(240 if kind == "rush" else 360)*(1.35 if pet_ids.has("breeze") else 1.0))
+			effects[kind] = roundi(float(240 if kind == "rush" else 360)*(1.0+0.35*Catalog.passive(pet_ids,"duration")))
 			if kind == "rush":
 				_clear_field()
 		"blast":
@@ -127,9 +131,19 @@ func apply_boost(kind: String) -> void:
 				_damage_boss(15)
 		"energy":
 			energy += 1
-		"gem":
-			coins += 10
-			score += 10
+		"gem","gem20","gem40":
+			var value := 10 if kind=="gem" else (20 if kind=="gem20" else 40)
+			coins += value
+			score += value
+		"star":
+			if character_id=="festival":
+				festival_stars += 1
+				if festival_stars>=5:
+					festival_stars=0
+					apply_boost("rush")
+			else:
+				coins += 2
+				score += 2
 
 func _clear_field() -> void:
 	for e in enemies:
@@ -187,8 +201,8 @@ func step(player: Vector2) -> void:
 			fire(origin,d,role,str(pet["element"]))
 			if role == "multi" or active("echo"):
 				fire(origin,d,role,str(pet["element"]),Vector2(80,-780))
-		if role == "spawn" and ticks % 540 == 0 and boss.is_empty():
-			spawn_enemy(Vector2(rng.randf_range(50,430),-25),2,90,true,"chest")
+		if role == "spawn" and ticks % 540 == slot*90 and ticks>=450 and boss.is_empty():
+			spawn_enemy(Vector2(rng.randf_range(50,430),-25),3,90,true,"lantern")
 		if role == "clear" and ticks % 180 == 0 and not hostile.is_empty():
 			hostile.pop_back()
 	if boss.is_empty() and (ticks == 30 or (ticks > 30 and (ticks - 30) % ROW_INTERVAL == 0)):
@@ -201,7 +215,10 @@ func step(player: Vector2) -> void:
 	if ticks % 210 == 0:
 		spawn_drop(Vector2(rng.randf_range(45,435),110),1,Catalog.BOOSTS[rng.randi_range(0,Catalog.BOOSTS.size()-1)])
 	if ticks % 630 == 0:
-		spawn_drop(Vector2(rng.randf_range(45,435),110),1,"gem")
+		var gems := ["gem","gem","gem20","gem40"]
+		spawn_drop(Vector2(rng.randf_range(45,435),110),1,gems[rng.randi_range(0,gems.size()-1)])
+	if character_id=="festival" and ticks % 120 == 0:
+		spawn_drop(Vector2(rng.randf_range(45,435),110),1,"star")
 	_move_entities(player)
 	_update_boss(player)
 	_update_zones()
@@ -222,7 +239,7 @@ func _move_entities(player: Vector2) -> void:
 		var p: Vector2 = e["pos"]
 		p.y += float(e["speed"]) * DT * rate * (0.5 if int(e.get("frozen",0))>0 else 1.0)
 		e["frozen"] = maxi(0,int(e.get("frozen",0))-1)
-		if e["kind"] == "shadow":
+		if e["kind"] in ["shadow","lantern"]:
 			p.x = clampf(p.x + sin(float(ticks)*0.07) * 1.1,25,455)
 		e["pos"] = p
 		e["flash"] = maxi(0,int(e["flash"])-1)
@@ -273,8 +290,7 @@ func _move_entities(player: Vector2) -> void:
 		var p: Vector2 = drops[i]["pos"]
 		p.y += 115.0*DT
 		var radius := 210.0 if active("magnet") else (115.0 if character_id == "fairy" else 0.0)
-		if pet_ids.has("beacon"):
-			radius = maxf(radius,100.0)
+		radius = maxf(radius,100.0*Catalog.passive(pet_ids,"magnet"))
 		if radius > 0 and p.distance_to(player) < radius:
 			p = p.move_toward(player,360.0*DT)
 		drops[i]["pos"] = p
@@ -303,8 +319,8 @@ func _update_boss(player: Vector2) -> void:
 	if int(boss["phase"]) == 1 and int(boss["hp"])*2 <= int(boss["max_hp"]):
 		boss["phase"] = 2
 		if boss["pattern"] == "split":
-			spawn_enemy(p+Vector2(-55,35),12,90,false,"shadow")
-			spawn_enemy(p+Vector2(55,35),12,90,false,"shadow")
+			spawn_enemy(p+Vector2(-55,35),12,0,false,"fragment")
+			spawn_enemy(p+Vector2(55,35),12,0,false,"fragment")
 	var interval := 108 if int(boss["phase"]) == 1 else 80
 	if assisted:
 		interval += roundi(80.0*assist_relief)
@@ -338,6 +354,13 @@ func _update_boss(player: Vector2) -> void:
 				emit_hostile(p,Vector2.DOWN.rotated(float(j)*0.19)*140,false,9)
 			if int(boss["phase"]) == 2:
 				emit_hostile(Vector2(0,player.y),Vector2(230,-20))
+		"labyrinth":
+			var gap := rng.randi_range(0,5)
+			for lane in range(6):
+				if lane!=gap:
+					emit_hostile(Vector2(40+80*lane,160),Vector2(0,180),false,15.0)
+			if int(boss["phase"])==2:
+				warn_meteor(player.x)
 		"mechanical":
 			emit_hostile(p,direction*320)
 			if int(boss["phase"]) == 2:
@@ -349,7 +372,13 @@ func _damage_boss(damage: int) -> void:
 	if boss.is_empty():
 		return
 	boss["hp"] = int(boss["hp"])-damage
+	if int(boss["hp"])<=0 and boss["pattern"]=="split" and int(boss["phase"])==2:
+		for enemy in enemies:
+			if enemy["kind"]=="fragment":
+				boss["hp"]=1
+				return
 	if int(boss["hp"]) <= 0:
+		bosses_defeated+=1
 		var p: Vector2 = boss["pos"]
 		score += int(boss["max_hp"])*10
 		boss.clear()
@@ -366,10 +395,12 @@ func _kill_enemy(index: int) -> void:
 	var value := 5 if bool(e["reward"]) else 1
 	if e["kind"] == "chest":
 		value += 10
-	if pet_ids.has("glint"):
-		value += 1
+	value += roundi(Catalog.passive(pet_ids,"loot"))
+	if e["kind"]=="lantern":
+		spawn_drop(p,1,"star")
 	spawn_drop(p,value)
 	if e["kind"] == "bomb":
+		zones.append({"pos":p,"radius":54.0,"delay":40,"life":18})
 		for j in range(-1,2):
 			emit_hostile(p,Vector2.DOWN.rotated(float(j)*0.55)*160)
 	enemies.remove_at(index)
@@ -467,9 +498,10 @@ func _collect_drops(player: Vector2) -> void:
 				coins += value * (2 if character_id == "treasurer" else 1)
 				score += value
 				charge = mini(10,charge+1)
+				drops.remove_at(i)
 			else:
+				drops.remove_at(i)
 				apply_boost(kind)
-			drops.remove_at(i)
 
 func _update_zones() -> void:
 	for i in range(zones.size()-1,-1,-1):

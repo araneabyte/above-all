@@ -1,21 +1,22 @@
 # Above All
-v0.2.0 offline prototype — original procedural sprite art, audio, expanded character skills, progression and encounter hazards. Not production or complete historical parity.
+v0.3.0 offline systems prototype. Original procedural artwork/audio; not full historical parity or production.
 
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Gameplay parity tracker](docs/GAMEPLAY_PARITY_TRACKER.md)
 - [Validation log](docs/VALIDATION_LOG.md)
+- [Backend contract draft](docs/BACKEND_CONTRACT.md)
 
 ## Run on macOS
 ```sh
 /Applications/Godot.app/Contents/MacOS/Godot --path game
 ```
-Select character and two different available companion families (or empty slots). Drag to steer; firing is automatic. Collect boosts and defeat bosses. Space or Skill activates charged abilities on supported characters. Collection shows owned characters, score/coin unlocks and companion stage counts. Hatch odds: common 40%, rare 45%, epic 15%, uniform within each tier. Evolution consumes two matching same-stage copies; XP is still tracked per family. Dispatch locks selected crew until claim. Assist adapts initial run difficulty using recent local run summaries; Challenge is independent of history. SFX and music can be disabled separately.
+Choose character, companion families and mode. Drag to steer; auto-fire. Space/Skill activates supported charged abilities. Festival automatically rushes after five star pickups. Collection displays inventory and score/coin purchases. Hatch odds: 40% common, 45% rare, 15% epic, uniform within each tier. Quest locks dispatched crew. Records & privacy displays separate bests and pending local run summaries. Local replay capture is optional; off deletes the saved replay. No network or data upload.
 
 ## Consolidated test
 ```sh
 bash tools/test_all.sh
 ```
-All four suites passed on the owner's Mac at v0.2.0 commit 99af869 (Godot 4.7.2). Use GODOT to override executable path.
+Five suites; v0.2.0 passed four on owner Mac. v0.3.0 not executed yet. See [validation scope](docs/VALIDATION_V030.md).
 
-## Limits
-Procedural artwork and synthesized sounds are prototype assets, not final anime illustrations or a polished soundtrack. Boss patterns, content balance, full UI, replay validation and AI simulation remain partial. Backend auth, sync, ads, multiplayer and Android release remain open. Local saves are untrusted for online rewards.
+## Limitations
+13 character entries, 20 companion families and 8 original boss designs (eighth is an original addition, not an identified historical boss). Prototype mechanics and original procedural graphics are not final anime assets. Same-stage evolution still uses family XP. Local replay consistency and pending run summaries do not provide server authority. Online accounts, sync transport, multiplayer, verified ads, final artwork/audio, mobile UX and Android release remain open.

@@ -1,0 +1,58 @@
+extends RefCounted
+# Local evidence format; NEVER trust a client replay or score without server validation.
+const Combat = preload("res://scripts/combat/combat_world.gd")
+const RULESET := "offline-0.3.0"
+const MAX_TICKS: int = 18000
+const START := Vector2(240,700)
+var config: Dictionary = {}
+var frames: Array = []
+var overflow: bool = false
+
+func begin(seed_value: int, world: RefCounted) -> void:
+	config={"ruleset":RULESET,"seed":seed_value,"character":world.character_id,"pets":world.pet_ids.duplicate(),"stages":world.pet_stages.duplicate(),"damage":world.permanent_damage,"assist":world.assisted,"relief":world.assist_relief}
+	frames.clear()
+	overflow=false
+
+func append_frame(p: Vector2, skill: bool) -> void:
+	if frames.size()>=MAX_TICKS:
+		overflow=true
+		return
+	frames.append([p.x,p.y,skill])
+
+func summary(world: RefCounted) -> Dictionary:
+	return {"score":world.score,"coins":world.coins,"energy":world.energy,"wave":world.wave,"bosses":world.bosses_defeated,"ticks":world.ticks,"defeated":world.defeated}
+
+func export_run(world: RefCounted) -> Dictionary:
+	if overflow:
+		return {}
+	return {"config":config.duplicate(true),"frames":frames.duplicate(true),"result":summary(world)}
+
+static func verify(record: Dictionary) -> Dictionary:
+	var spec: Variant = record.get("config",{})
+	var inputs: Variant = record.get("frames",[])
+	var expected: Variant = record.get("result",{})
+	if not spec is Dictionary or not inputs is Array or not expected is Dictionary:
+		return {"ok":false,"reason":"format"}
+	if spec.get("ruleset","")!=RULESET or inputs.size()>MAX_TICKS:
+		return {"ok":false,"reason":"ruleset_or_length"}
+	var world := Combat.new()
+	world.configure(str(spec.get("character","fairy")),spec.get("pets",[]),spec.get("stages",{}),int(spec.get("damage",0)),bool(spec.get("assist",false)),float(spec.get("relief",0.0)))
+	world.reset(int(spec.get("seed",0)))
+	var prev := START
+	for frame in inputs:
+		if not frame is Array or frame.size()!=3 or world.defeated:
+			return {"ok":false,"reason":"frame"}
+		if not (frame[0] is float or frame[0] is int) or not (frame[1] is float or frame[1] is int) or not frame[2] is bool:
+			return {"ok":false,"reason":"frame_type"}
+		var p := Vector2(float(frame[0]),float(frame[1]))
+		if not p.is_finite() or p.x<24 or p.x>456 or p.y<106 or p.y>822 or p.distance_to(prev)>37.0:
+			return {"ok":false,"reason":"movement"}
+		if frame[2]:
+			world.activate_skill()
+		world.step(p)
+		prev=p
+	var actual := {"score":world.score,"coins":world.coins,"energy":world.energy,"wave":world.wave,"bosses":world.bosses_defeated,"ticks":world.ticks,"defeated":world.defeated}
+	for k in actual:
+		if not expected.has(k) or expected[k]!=actual[k]:
+			return {"ok":false,"reason":"result_mismatch","actual":actual}
+	return {"ok":true,"actual":actual}

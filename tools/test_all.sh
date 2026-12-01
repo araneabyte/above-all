@@ -2,7 +2,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
-for suite in foundation_smoke combat_smoke progression_smoke advanced_smoke; do
-  "$GODOT" --headless --path game --script "res://tests/$suite.gd"
+suites=(foundation_smoke combat_smoke progression_smoke advanced_smoke systems_smoke)
+markers=("PASS: foundation smoke tests" "PASS: combat smoke tests" "PASS: progression and boss smoke tests" "PASS: advanced mechanics and adaptive progression tests" "PASS: replay, economy and offline systems tests")
+for i in "${!suites[@]}"; do
+  if ! output=$("$GODOT" --headless --path game --script "res://tests/${suites[$i]}.gd" 2>&1); then
+    printf '%s\n' "$output"
+    exit 1
+  fi
+  printf '%s\n' "$output"
+  if ! grep -Fxq "${markers[$i]}" <<< "$output" || grep -Eq 'SCRIPT ERROR|Parse Error|FAIL:' <<< "$output"; then
+    echo "FAIL: suite ${suites[$i]} did not produce a clean pass"
+    exit 1
+  fi
 done
 echo "PASS: all consolidated smoke suites"

@@ -13,7 +13,8 @@ const CHARACTERS = [
 	{"id":"echo","name":"Echo","role":"Companion echo","price":220,"gate":1200,"color":"#cba8fc"},
 	{"id":"spectrum","name":"Spectrum","role":"Prismatic fire","price":240,"gate":1300,"color":"#8edfff"},
 	{"id":"glacier","name":"Glacier","role":"Piercing frost","price":240,"gate":1400,"color":"#a8d9ff"},
-	{"id":"rebound","name":"Rebound","role":"Returning blade","price":280,"gate":1700,"color":"#f4a7bc"}
+	{"id":"rebound","name":"Rebound","role":"Returning blade","price":280,"gate":1700,"color":"#f4a7bc"},
+	{"id":"festival","name":"Festival","role":"Five star drops trigger rush","price":200,"gate":1100,"color":"#ffc780"}
 ]
 const PETS = [
 	{"id":"spark","name":"Spark","role":"rapid","element":"fire","rarity":"Common"},
@@ -27,7 +28,15 @@ const PETS = [
 	{"id":"breeze","name":"Breeze","role":"duration","element":"nature","rarity":"Rare"},
 	{"id":"beacon","name":"Beacon","role":"magnet","element":"light","rarity":"Rare"},
 	{"id":"trail","name":"Trail","role":"quest","element":"water","rarity":"Rare"},
-	{"id":"ember","name":"Ember","role":"spawn","element":"fire","rarity":"Epic"}
+	{"id":"ember","name":"Ember","role":"spawn","element":"fire","rarity":"Epic"},
+	{"id":"zephyr","name":"Zephyr","role":"duration","element":"water","rarity":"Rare"},
+	{"id":"lumen","name":"Lumen","role":"magnet","element":"fire","rarity":"Rare"},
+	{"id":"mosaic","name":"Mosaic","role":"loot","element":"nature","rarity":"Epic"},
+	{"id":"rune","name":"Rune","role":"quest","element":"shadow","rarity":"Rare"},
+	{"id":"harvest","name":"Harvest","role":"spawn","element":"nature","rarity":"Epic"},
+	{"id":"comet","name":"Comet","role":"homing","element":"prismatic","rarity":"Epic"},
+	{"id":"quill","name":"Quill","role":"pierce","element":"light","rarity":"Rare"},
+	{"id":"onyx","name":"Onyx","role":"boss","element":"shadow","rarity":"Epic"}
 ]
 const BOSSES = [
 	{"name":"Storm Crown","pattern":"spread","weakness":"shadow"},
@@ -36,10 +45,11 @@ const BOSSES = [
 	{"name":"Hollow Regent","pattern":"summon","weakness":"light"},
 	{"name":"Frost Spire","pattern":"ice","weakness":"fire"},
 	{"name":"Winter Veil","pattern":"freeze","weakness":"fire"},
-	{"name":"Iron Orbit","pattern":"mechanical","weakness":"water"}
+	{"name":"Iron Orbit","pattern":"mechanical","weakness":"water"},
+	{"name":"Solar Labyrinth","pattern":"labyrinth","weakness":"water"}
 ]
 const BOOSTS = ["attack","multi","magnet","rush","slow","blast","shield"]
-const BOOST_LABELS = {"attack":"ATK","multi":"x3","magnet":"MAG","rush":"RUSH","slow":"SLOW","blast":"BLAST","shield":"SHIELD","gem":"GEM","energy":"ENERGY"}
+const BOOST_LABELS = {"attack":"ATK","multi":"x3","magnet":"MAG","rush":"RUSH","slow":"SLOW","blast":"BLAST","shield":"SHIELD","gem":"GEM","energy":"ENERGY","star":"STAR","gem20":"GEM+","gem40":"GEM++"}
 
 static func character(id: String) -> Dictionary:
 	for item in CHARACTERS:
@@ -62,3 +72,12 @@ static func hatch_id(rng: RandomNumberGenerator) -> String:
 		if item["rarity"] == rarity:
 			pool.append(str(item["id"]))
 	return pool[rng.randi_range(0,pool.size()-1)]
+
+# First passive contributes fully; the second matching role contributes half.
+static func passive(pets: Array, role: String) -> float:
+	var count := 0
+	for id in pets:
+		var item := pet(str(id))
+		if not item.is_empty() and item["role"] == role:
+			count += 1
+	return 0.0 if count==0 else (1.0 if count==1 else 1.5)
