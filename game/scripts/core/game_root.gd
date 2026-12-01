@@ -8,6 +8,7 @@ const Intelligence = preload("res://scripts/intelligence/player_model.gd")
 const Art = preload("res://scripts/presentation/prototype_art.gd")
 const Audio = preload("res://scripts/presentation/prototype_audio.gd")
 const Replay = preload("res://scripts/intelligence/run_replay.gd")
+const OnlinePanel = preload("res://scripts/online/online_panel.gd")
 const WORLD_SIZE := Vector2(480.0, 854.0)
 const PLAYER_START := Vector2(240.0, 700.0)
 const MIN_POSITION := Vector2(24.0, 106.0)
@@ -15,6 +16,8 @@ const MAX_POSITION := Vector2(456.0, 822.0)
 const DEFAULT_SEED := 20261201
 const STAR_COUNT := 64
 
+var online_panel: AcceptDialog
+var online_run: bool=false
 var recorder := Replay.new()
 var pending_skill: bool = false
 var record_toggle: CheckButton
@@ -71,6 +74,7 @@ func _generate_stars(seed_value: int) -> void:
 		stars.append(Vector2(rng.randf_range(0.0, WORLD_SIZE.x), rng.randf_range(0.0, WORLD_SIZE.y)))
 
 func start_run(seed_value: int = DEFAULT_SEED) -> void:
+	online_run=false
 	run.start(seed_value)
 	run_id = "%s-%s-%s" % [str(Time.get_unix_time_from_system()), str(Time.get_ticks_usec()), str(seed_value)]
 	settlement_ok = true
@@ -95,7 +99,7 @@ func _physics_process(delta: float) -> void:
 	var old_coins := combat.coins
 	var old_score := combat.score
 	var old_boss := combat.boss_count
-	if bool(profile.data["record_replay"]):
+	if online_run or bool(profile.data["record_replay"]):
 		recorder.append_frame(player_position,pending_skill)
 	if pending_skill:
 		combat.activate_skill()
@@ -110,7 +114,10 @@ func _physics_process(delta: float) -> void:
 	if combat.defeated:
 		audio.cue("defeat")
 		run.defeat()
-		_settle_run()
+		if online_run:
+			online_panel.finish_challenge(recorder.export_run(combat))
+		else:
+			_settle_run()
 		best_score = int(profile.data["best"])
 		_clear_input()
 	_sync_hud()
@@ -178,10 +185,10 @@ func _on_action() -> void:
 func _sync_hud() -> void:
 	match run.phase:
 		RunState.Phase.READY:
-			state_label.text = "Offline gameplay • v0.3.0"
+			state_label.text = "Practice mode • v0.5.0"
 			action_button.text = "Start"
 		RunState.Phase.RUNNING:
-			state_label.text = "Score %d   Coins %d   Wave %d" % [combat.score, combat.coins, combat.wave]
+			state_label.text = ("Online" if online_run else "Practice")+" | %d pts • %d coins • W%d" % [combat.score,combat.coins,combat.wave]
 		RunState.Phase.PAUSED:
 			state_label.text = "Paused"
 			action_button.text = "Resume"
@@ -192,7 +199,7 @@ func _sync_hud() -> void:
 	pause_button.text = "Resume" if run.phase == RunState.Phase.PAUSED else "Pause"
 	action_button.visible = run.phase != RunState.Phase.RUNNING
 	hint.visible = action_button.visible
-	hint.text = "Run ended • rewards saved" if settlement_ok else "Save failed • Retry to save again"
+	hint.text = ("Online run • submit replay in Online" if online_run else "Run ended • local rewards saved") if settlement_ok else "Save failed • Retry to save again"
 	if run.phase != RunState.Phase.DEFEATED:
 		hint.text = "Drag to steer • auto-fire"
 	if is_instance_valid(menu):
@@ -366,6 +373,14 @@ func _build_menu() -> void:
 	records_button.text="Records & privacy"
 	records_button.pressed.connect(_show_records)
 	menu.add_child(records_button)
+	var online_button:=Button.new()
+	online_button.text="Online account / social / Challenge"
+	online_button.pressed.connect(_open_online)
+	menu.add_child(online_button)
+	online_panel=OnlinePanel.new()
+	$HUD.add_child(online_panel)
+	online_panel.setup(profile)
+	online_panel.challenge_ready.connect(_start_online)
 	status_dialog=AcceptDialog.new()
 	status_dialog.title="Local records"
 	$HUD.add_child(status_dialog)
@@ -393,8 +408,8 @@ func _build_menu() -> void:
 	skill_button.pressed.connect(_request_skill)
 	$HUD.add_child(skill_button)
 	# Leave space for the menu and the retry button.
-	action_button.position = Vector2(130,570)
-	hint.position = Vector2(24,635)
+	action_button.position = Vector2(130,620)
+	hint.position = Vector2(24,685)
 	_rebuild_pickers()
 	_refresh_wallet()
 
@@ -524,9 +539,32 @@ func _replay_consent(enabled: bool) -> void:
 func _show_records() -> void:
 	var detail := "Challenge best: %d\nAssist best: %d\nRuns: %d\nPending local summaries: %d" % [int(profile.data["best"]),int(profile.data["assist_best"]),int(profile.data["runs"]),profile.pending_events().size()]
 	detail += "\n\nLocal replay capture: "+("ON" if bool(profile.data["record_replay"]) else "OFF")
-	detail += "\nNo data is uploaded. Turning capture off deletes the last saved replay."
+	detail += "\nPractice summaries upload only by explicit Online action. Turning capture off deletes the last saved practice replay. Online Challenge requires replay submission."
 	if not profile.data["last_replay"].is_empty():
 		var result := Replay.verify(profile.data["last_replay"])
 		detail += "\nLast replay consistency: "+("PASS" if bool(result["ok"]) else "FAIL")
 	status_dialog.dialog_text=detail
 	status_dialog.popup_centered(Vector2i(410,300))
+
+func _open_online() -> void:
+	online_panel.popup_centered(Vector2i(438,740))
+
+func _start_online(spec: Dictionary) -> void:
+	if run.phase==RunState.Phase.RUNNING or run.phase==RunState.Phase.PAUSED:
+		return
+	if spec.get("ruleset","")!=Replay.RULESET or str(spec.get("character",""))!="fairy" or spec.get("pets",[])!=["spark","wisp"] or int(spec.get("damage",-1))!=0 or bool(spec.get("assist",true)):
+		menu_message.text="Unsupported online ruleset."
+		return
+	var seed_value:=int(spec.get("seed",0))
+	run.start(seed_value)
+	online_run=true
+	settlement_ok=true
+	combat.configure("fairy",["spark","wisp"],{},0,false,0.0)
+	combat.reset(seed_value)
+	recorder.begin(seed_value,combat)
+	pending_skill=false
+	player_position=PLAYER_START
+	_clear_input()
+	_generate_stars(seed_value)
+	_sync_hud()
+	queue_redraw()

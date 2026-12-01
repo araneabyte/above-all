@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Catalog = preload("res://scripts/data/catalog.gd")
+const Receipts = preload("res://scripts/online/sync_receipts.gd")
 const Intelligence = preload("res://scripts/intelligence/player_model.gd")
 const SAVE_PATH := "user://above_all_profile_v1.json"
 var path: String = SAVE_PATH
@@ -188,3 +189,42 @@ func set_replay_consent(enabled: bool) -> bool:
 
 func pending_events() -> Array:
 	return data["outbox"].values().duplicate(true)
+
+# Bind practice events to the chosen account before sending; never silently
+# upload an event previously associated with a different account/project.
+func prepare_sync(scope: String) -> Array:
+	if scope.is_empty():
+		return []
+	var previous := data.duplicate(true)
+	var batch: Array=[]
+	for id in data["outbox"]:
+		var event: Dictionary=data["outbox"][id]
+		if str(event.get("status","pending"))!="pending":
+			continue
+		if not str(event.get("scope","")).is_empty() and event["scope"]!=scope:
+			continue
+		event["scope"]=scope
+		var payload:=event.duplicate(true)
+		payload.erase("scope")
+		batch.append(payload)
+		if batch.size()>=50:
+			break
+	if batch.is_empty():
+		return []
+	return batch if commit(previous) else []
+
+func store_sync_receipts(scope: String, submitted: Array, receipts: Array) -> bool:
+	if scope.is_empty():
+		return false
+	var ids: Array=[]
+	for event in submitted:
+		ids.append(str(event.get("id","")))
+	var filtered: Array=[]
+	for receipt in receipts:
+		if receipt is Dictionary:
+			var id:=str(receipt.get("id",""))
+			if ids.has(id) and data["outbox"].has(id) and data["outbox"][id].get("scope","")==scope:
+				filtered.append(receipt)
+	var previous:=data.duplicate(true)
+	data["outbox"]=Receipts.apply(data["outbox"],filtered)
+	return commit(previous)

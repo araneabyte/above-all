@@ -4,6 +4,7 @@ signal completed(action: String, status: int, body: Dictionary)
 var endpoint: String = ""
 var publishable_key: String = ""
 var token: String = ""
+var username: String = ""
 var request: HTTPRequest
 var pending: String = ""
 
@@ -18,6 +19,8 @@ func configure(project_url: String, key: String) -> bool:
 	# Hosted Supabase only; no plaintext HTTP or custom arbitrary destination.
 	var regex:=RegEx.new()
 	regex.compile("^https://[a-z0-9]+\\.supabase\\.co/?$")
+	if not pending.is_empty() or not token.is_empty():
+		return false
 	if regex.search(project_url)==null or key.is_empty() or key.begins_with("sb_secret_"):
 		return false
 	# Accept only modern publishable keys, never a legacy JWT which may be a service role.
@@ -64,9 +67,15 @@ func _on_completed(result: int,status: int,_headers: PackedStringArray,bytes: Pa
 		return
 	if status==200 and parsed.get("ok",false) and action in ["register","login","recover"]:
 		token=str(parsed.get("token",""))
+		username=str(parsed.get("username",""))
 		parsed.erase("token")
 	elif status==401 and not action in ["register","login","recover"]:
 		token=""
+		username=""
 	elif status==200 and action=="logout":
 		token=""
+		username=""
 	completed.emit(action,status,parsed)
+
+func session_scope() -> String:
+	return endpoint+"#"+username if not token.is_empty() and not username.is_empty() else ""

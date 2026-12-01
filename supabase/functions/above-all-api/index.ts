@@ -29,7 +29,7 @@ async function pinDigest(pin:string,salt:string,pepper:string):Promise<string>{
 async function readBounded(req:Request):Promise<unknown>{
  const reader=req.body?.getReader(); if(!reader)throw Error("body");
  let size=0;const chunks:Uint8Array[]=[];
- try{while(true){const {done,value}=await reader.read();if(done)break;if(value){size+=value.length;if(size>262144){await reader.cancel();throw Error("size");}chunks.push(value);}}}finally{reader.releaseLock();}
+ try{while(true){const {done,value}=await reader.read();if(done)break;if(value){size+=value.length;if(size>1000000){await reader.cancel();throw Error("size");}chunks.push(value);}}}finally{reader.releaseLock();}
  const bytes=new Uint8Array(size);let pos=0;for(const part of chunks){bytes.set(part,pos);pos+=part.length;}
  return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
 }
@@ -71,7 +71,7 @@ Deno.serve(async(req:Request)=>{
    if(result.ok!==true)return fail();
    return reply(200,{ok:true,username:result.username,token,expires_in:result.expires_in,...(action!=="login"?{recovery}: {})});
   }
-  const allowed=["logout","snapshot","sync","friend_request","friend_accept","friends","leaderboard","raids","raid_claim","events","revive"];
+  const allowed=["logout","snapshot","sync","friend_request","friend_accept","friends","leaderboard","raids","raid_claim","events","revive","issue_run","submit_run","run_status"];
   if(!allowed.includes(action))return bad();
   const authorization=req.headers.get("authorization")||"";
   if(!authorization.startsWith("Bearer ")||!tokenPattern.test(authorization.slice(7)))return fail();

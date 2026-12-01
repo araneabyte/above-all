@@ -67,3 +67,6 @@
 - New suite covers credential formatting (including leading zero PIN), rejected plaintext endpoint and secret key, unauthenticated transport guard, receipt copying, retained conflicts, acknowledged-event filtering and deterministic replay verification across six seeds.
 - Multi-seed bot sample: six runs, total score 5685, average score 947.5, peak entity count 51. Earlier single-seed sample unchanged (760 score, 20 coins, 6 waves, 0 bosses, 863 ticks, peak entities 42). Hatch sample unchanged: common 1967, rare 2296, epic 737 of 5000. These are smoke samples, not a device performance benchmark or proof of balance.
 - SQL smoke, database grants and RLS behavior, Edge runtime, hosted authentication, concurrency, network integration, secure session persistence, authoritative run issuance and settlement, real raids/ads, GUI, final assets and Android remain unvalidated. No hosted project modified. No game or backend source changed by this documentation update.
+
+## v0.5.0 source checkpoint
+- Added optional online panel, account-bound receipt persistence, fixed starter online Challenge, trusted replay queue/worker candidate and Android debug export preset. No live service or device build executed. Seven consolidated Godot suites authored, pending execution. Final assets, secure persistent sessions and raid contributions remain open. See INTEGRATION_V050.md.
