@@ -25,7 +25,7 @@ var busy: bool=false
 
 func setup(owner_profile: RefCounted) -> void:
 	profile=owner_profile
-	title="Above All / Online"
+	title="Online flights"
 	size=Vector2i(438,740)
 	client=Client.new()
 	add_child(client)
@@ -37,8 +37,8 @@ func setup(owner_profile: RefCounted) -> void:
 	content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation",8)
 	scroll.add_child(content)
-	_label(content,"ONLINE ACCOUNT / OPTIONAL")
-	_label(content,"Dedicated staging project only. Practice and online balances are separate. Session ends when the app closes. Starting an online run stores its finished replay locally for submission.")
+	_label(content,"Account")
+	_label(content,"Connect to your dedicated test server. Online and practice coins are separate. Sign in again after closing the game. Finished online runs are saved for submission.")
 	url=_field(content,"https://project.supabase.co")
 	key=_field(content,"sb_publishable_…")
 	key.secret=true
@@ -57,10 +57,10 @@ func setup(owner_profile: RefCounted) -> void:
 	status=_label(content,"Not connected")
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	online_buttons.append(_button(content,"Refresh server wallet",_call.bind("snapshot",{})))
-	online_buttons.append(_button(content,"Upload practice summaries (no online coins)",_sync))
-	online_buttons.append(_button(content,"Start online starter Challenge",_issue))
-	online_buttons.append(_button(content,"Submit finished Challenge replay",_submit))
-	online_buttons.append(_button(content,"Check last submitted Challenge",_attempt_status))
+	online_buttons.append(_button(content,"Upload practice records (no coin reward)",_sync))
+	online_buttons.append(_button(content,"Start Challenge",_issue))
+	online_buttons.append(_button(content,"Submit finished replay",_submit))
+	online_buttons.append(_button(content,"Check submitted run",_attempt_status))
 	online_buttons.append(_button(content,"Leaderboard",_call.bind("leaderboard",{})))
 	other=_field(content,"Friend username")
 	other.max_length=6
@@ -70,9 +70,9 @@ func setup(owner_profile: RefCounted) -> void:
 		online_buttons.append(_button(friends_row,{"friend_request":"Request","friend_accept":"Accept","friends":"Friends"}[action],_friend.bind(action)))
 	online_buttons.append(_button(content,"Active raids",_call.bind("raids",{})))
 	raid_id=_field(content,"Raid ID (join or claim)")
-	online_buttons.append(_button(content,"Join raid / verified damage run",_issue_raid))
+	online_buttons.append(_button(content,"Join raid",_issue_raid))
 	online_buttons.append(_button(content,"Discard saved online attempt",_discard_attempt))
-	online_buttons.append(_button(content,"Claim eligible raid reward",_claim))
+	online_buttons.append(_button(content,"Claim raid reward",_claim))
 	online_buttons.append(_button(content,"Events",_call.bind("events",{})))
 	online_buttons.append(_button(content,"Sign out",_call.bind("logout",{})))
 	output=RichTextLabel.new()

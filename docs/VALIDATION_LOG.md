@@ -87,3 +87,6 @@
 
 ## v0.7.0 source checkpoint
 - Presentation and asset import pipeline, bounded effects, experimental comparison bot and ninth suite added. Android debug preset bumped; no build performed. No competitive ruleset or backend changes. Source only; no new runtime evidence. See PRESENTATION_V070.md.
+
+## v0.7.0 design refinement
+- Owner requested less generic game design. Reworked home hierarchy, theme, celestial chart decoration, crew dialog and labels; preserved offline/online actions and combat rules. Expanded existing visual smoke suite. Not runtime-tested; no final art or device screenshot. No backend changes.

@@ -32,6 +32,9 @@ var effects:=Effects.new()
 var mobile_theme: Theme
 var home_scroll: ScrollContainer
 var crew_preview: TextureRect
+var crew_dialog: AcceptDialog
+var crew_details: Label
+var mode_label: Label
 var crew_name: Label
 var home_panel: PanelContainer
 var results_label: Label
@@ -202,6 +205,7 @@ func _on_action() -> void:
 				return
 		if not _save_loadout():
 			menu_message.text = "Invalid loadout or save failed."
+			_open_crew()
 			return
 		start_run(next_seed)
 		next_seed += 1
@@ -209,8 +213,8 @@ func _on_action() -> void:
 func _sync_hud() -> void:
 	match run.phase:
 		RunState.Phase.READY:
-			state_label.text = "SKYBOUND / PRACTICE"
-			action_button.text = "Begin flight"
+			state_label.text = "THE SKY IS YOURS"
+			action_button.text = "FLY"
 		RunState.Phase.RUNNING:
 			state_label.text = (("Raid" if online_mode=="raid" else "Online") if online_run else "Practice")+" | %d pts • %d coins • W%d" % [combat.score,combat.coins,combat.wave]
 		RunState.Phase.PAUSED:
@@ -218,7 +222,7 @@ func _sync_hud() -> void:
 			action_button.text = "Resume"
 		RunState.Phase.DEFEATED:
 			state_label.text = "Score %d   Coins %d   Best %d" % [combat.score, combat.coins, best_score]
-			action_button.text = "Fly again"
+			action_button.text = "FLY AGAIN"
 	pause_button.disabled = run.phase != RunState.Phase.RUNNING and run.phase != RunState.Phase.PAUSED
 	pause_button.text = "Resume" if run.phase == RunState.Phase.PAUSED else "Pause"
 	action_button.visible = run.phase != RunState.Phase.RUNNING
@@ -231,8 +235,14 @@ func _sync_hud() -> void:
 		home_panel.visible=menu.visible
 		results_label.visible=run.phase==RunState.Phase.DEFEATED
 		if results_label.visible:
-			results_label.text="FLIGHT REPORT   /   %d POINTS\n%d coins  •  Wave %d  •  %d bosses" % [combat.score,combat.coins,combat.wave,combat.bosses_defeated]
+			results_label.text="%d POINTS\n%d coins   ·   Wave %d   ·   %d bosses" % [combat.score,combat.coins,combat.wave,combat.bosses_defeated]
 		pause_button.visible=run.phase==RunState.Phase.RUNNING or run.phase==RunState.Phase.PAUSED
+		$HUD/Title.visible=menu.visible
+		if not menu.visible:
+			state_label.position=Vector2(20,23)
+		else:
+			state_label.position=Vector2(20,60)
+		hud_back.visible=not menu.visible
 		skill_button.visible = run.phase == RunState.Phase.RUNNING and combat.character_id in ["ascendant","echo","glacier","rebound"]
 		skill_button.disabled = combat.charge < 10
 		skill_button.text = "%d/10" % combat.charge if combat.charge < 10 else "Skill"
@@ -271,7 +281,8 @@ func _draw() -> void:
 		var speed := 0.6 + float(i % 3) * 0.5
 		p.y = fposmod(p.y + float(run.ticks) * speed, WORLD_SIZE.y)
 		draw_circle(p, 1.0 + float(i % 3) * 0.5, Color("#546c90"))
-	if run.phase==RunState.Phase.READY:
+	if run.phase==RunState.Phase.READY or run.phase==RunState.Phase.DEFEATED:
+		_draw_home_sky()
 		return
 	_draw_combat()
 	effects.paint(self)
@@ -357,18 +368,21 @@ func _settle_run() -> void:
 func _build_menu() -> void:
 	for node in [$HUD/Title,state_label,pause_button,action_button,hint]:
 		node.theme=mobile_theme
+	$HUD/Title.add_theme_color_override("font_color",VisualTheme.TEXT)
 	VisualTheme.primary(action_button)
 	hud_back=Panel.new()
 	hud_back.position=Vector2(12,9)
 	hud_back.size=Vector2(456,89)
-	hud_back.add_theme_stylebox_override("panel",VisualTheme.style(Color(0.045,0.075,0.14,0.92),Color("#415c78"),16))
+	hud_back.add_theme_stylebox_override("panel",VisualTheme.style(Color(0.045,0.075,0.14,0.92),Color("#415c78"),6))
 	hud_back.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	$HUD.add_child(hud_back)
 	$HUD.move_child(hud_back,0)
 	home_panel=PanelContainer.new()
 	home_panel.theme=mobile_theme
-	home_panel.position=Vector2(18,108)
-	home_panel.size=Vector2(444,510)
+	home_panel.position=Vector2(20,108)
+	home_panel.size=Vector2(440,510)
+	var empty_style:=StyleBoxEmpty.new()
+	home_panel.add_theme_stylebox_override("panel",empty_style)
 	$HUD.add_child(home_panel)
 	home_scroll=ScrollContainer.new()
 	home_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -379,65 +393,105 @@ func _build_menu() -> void:
 	wallet_label=Label.new()
 	wallet_label.add_theme_color_override("font_color",VisualTheme.GOLD)
 	wallet_label.add_theme_font_size_override("font_size",16)
+	wallet_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	wallet_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	menu.add_child(wallet_label)
 	results_label=Label.new()
 	results_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	results_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	results_label.add_theme_color_override("font_color",VisualTheme.GOLD)
+	results_label.add_theme_font_size_override("font_size",21)
 	menu.add_child(results_label)
-	var preview_row:=HBoxContainer.new()
+	var preview_row:=CenterContainer.new()
 	menu.add_child(preview_row)
 	crew_preview=TextureRect.new()
-	crew_preview.custom_minimum_size=Vector2(98,98)
+	crew_preview.custom_minimum_size=Vector2(200,200)
 	crew_preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	crew_preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	preview_row.add_child(crew_preview)
 	crew_name=Label.new()
-	crew_name.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	crew_name.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	preview_row.add_child(crew_name)
-	var section:=Label.new()
-	section.text="FLIGHT CREW"
-	section.add_theme_color_override("font_color",VisualTheme.GOLD)
-	menu.add_child(section)
+	crew_name.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	crew_name.add_theme_font_size_override("font_size",29)
+	menu.add_child(crew_name)
+	crew_details=Label.new()
+	crew_details.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	crew_details.add_theme_color_override("font_color",VisualTheme.MUTED)
+	menu.add_child(crew_details)
+	mode_label=Label.new()
+	mode_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	mode_label.add_theme_color_override("font_color",VisualTheme.JADE)
+	menu.add_child(mode_label)
+	var navigation:=HBoxContainer.new()
+	menu.add_child(navigation)
+	for item in [["Crew",_open_crew],["Collection",_open_collection],["Online",_open_online]]:
+		var button:=Button.new()
+		button.text=item[0]
+		button.custom_minimum_size.y=46
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		VisualTheme.quiet(button)
+		button.pressed.connect(item[1])
+		navigation.add_child(button)
+	var utilities:=HBoxContainer.new()
+	menu.add_child(utilities)
+	for item in [["Quests",_open_crew],["Records",_show_records],["Settings",_open_settings]]:
+		var button:=Button.new()
+		button.text=item[0]
+		button.custom_minimum_size.y=44
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		VisualTheme.quiet(button)
+		button.pressed.connect(item[1])
+		utilities.add_child(button)
+	crew_dialog=AcceptDialog.new()
+	crew_dialog.title="Flight crew"
+	crew_dialog.theme=mobile_theme
+	$HUD.add_child(crew_dialog)
+	var crew_scroll:=ScrollContainer.new()
+	crew_scroll.custom_minimum_size=Vector2(392,500)
+	crew_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	crew_dialog.add_child(crew_scroll)
+	var crew:=VBoxContainer.new()
+	crew.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	crew_scroll.add_child(crew)
+	for caption in ["Character"]:
+		var label:=Label.new()
+		label.text=caption
+		label.add_theme_color_override("font_color",VisualTheme.MUTED)
+		crew.add_child(label)
 	character_picker=OptionButton.new()
-	character_picker.custom_minimum_size.y=44
+	character_picker.custom_minimum_size.y=46
 	character_picker.item_selected.connect(_preview_changed)
-	menu.add_child(character_picker)
+	crew.add_child(character_picker)
 	for i in range(2):
+		var label:=Label.new()
+		label.text="Companion %d" % (i+1)
+		label.add_theme_color_override("font_color",VisualTheme.MUTED)
+		crew.add_child(label)
 		var picker:=OptionButton.new()
-		picker.custom_minimum_size.y=44
+		picker.custom_minimum_size.y=46
+		picker.item_selected.connect(_preview_changed)
 		pet_pickers.append(picker)
-		menu.add_child(picker)
+		crew.add_child(picker)
 	assist_picker=CheckButton.new()
-	assist_picker.text="Assist mode • separate best"
+	assist_picker.text="Assist (separate record)"
 	assist_picker.button_pressed=bool(profile.data["assist"])
-	menu.add_child(assist_picker)
-	var actions:=GridContainer.new()
-	actions.columns=2
-	menu.add_child(actions)
-	for entry in ["Hatch","Evolve 1","Collection","Quest"]:
-		var b:=Button.new()
-		b.text=entry
-		b.custom_minimum_size=Vector2(190,42)
-		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		b.pressed.connect(_menu_action.bind(entry))
-		actions.add_child(b)
+	assist_picker.toggled.connect(_mode_changed)
+	crew.add_child(assist_picker)
+	var actions:=HBoxContainer.new()
+	crew.add_child(actions)
+	for entry in ["Hatch","Evolve 1","Quest"]:
+		var button:=Button.new()
+		button.text={"Hatch":"Hatch egg","Evolve 1":"Evolve","Quest":"Quest"}[entry]
+		button.custom_minimum_size.y=46
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_menu_action.bind(entry))
+		actions.add_child(button)
 	menu_message=Label.new()
 	menu_message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	menu_message.text="Earn coins through flight. Hatch an egg for 30 coins."
-	menu.add_child(menu_message)
-	var links:=GridContainer.new()
-	links.columns=2
-	menu.add_child(links)
-	for item in [["Settings",_open_settings],["Records",_show_records],["Online",_open_online]]:
-		var b:=Button.new()
-		b.text=item[0]
-		b.custom_minimum_size=Vector2(190,42)
-		b.pressed.connect(item[1])
-		links.add_child(b)
+	menu_message.text="Hatch with an earned egg or 30 coins. Evolve the first companion slot."
+	crew.add_child(menu_message)
+	crew_dialog.confirmed.connect(_commit_crew)
 	settings_dialog=AcceptDialog.new()
-	settings_dialog.title="Settings / privacy"
+	settings_dialog.title="Settings"
 	settings_dialog.theme=mobile_theme
 	$HUD.add_child(settings_dialog)
 	var settings:=VBoxContainer.new()
@@ -464,11 +518,11 @@ func _build_menu() -> void:
 	online_panel.setup(profile)
 	online_panel.challenge_ready.connect(_start_online)
 	status_dialog=AcceptDialog.new()
-	status_dialog.title="Local records"
+	status_dialog.title="Flight records"
 	status_dialog.theme=mobile_theme
 	$HUD.add_child(status_dialog)
 	shop_dialog=AcceptDialog.new()
-	shop_dialog.title="Collection / shop"
+	shop_dialog.title="Collection"
 	shop_dialog.theme=mobile_theme
 	$HUD.add_child(shop_dialog)
 	var scroll:=ScrollContainer.new()
@@ -479,7 +533,7 @@ func _build_menu() -> void:
 	shop_items.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	scroll.add_child(shop_items)
 	boost_label=Label.new()
-	boost_label.position=Vector2(20,84)
+	boost_label.position=Vector2(20,72)
 	boost_label.size=Vector2(440,28)
 	boost_label.add_theme_font_size_override("font_size",12)
 	boost_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -495,9 +549,39 @@ func _build_menu() -> void:
 	hint.position=Vector2(24,713)
 	hint.size=Vector2(432,52)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_rebuild_pickers()
 	_refresh_wallet()
 	_preview_changed(0)
+
+func _open_crew() -> void:
+	crew_dialog.popup_centered(Vector2i(426,570))
+
+func _commit_crew() -> void:
+	if not _save_loadout():
+		menu_message.text="Choose an available character and two different companions."
+		_open_crew()
+	_preview_changed(0)
+
+func _mode_changed(_enabled: bool) -> void:
+	_preview_changed(0)
+
+func _draw_home_sky() -> void:
+	# Original astronomical flight chart behind the crew portrait.
+	draw_rect(Rect2(0,0,480,854),Color(0.025,0.055,0.061,0.56))
+	var center:=Vector2(240,277)
+	for radius in [115.0,136.0,159.0]:
+		draw_arc(center,radius,0,TAU,96,Color(0.64,0.77,0.65,0.20),1,true)
+	for i in range(24):
+		var angle:=TAU*float(i)/24.0
+		var direction:=Vector2(cos(angle),sin(angle))
+		draw_line(center+direction*151,center+direction*(164 if i%6==0 else 157),Color(0.89,0.75,0.46,0.40),1,true)
+	for i in range(4):
+		var angle:=PI*0.5*float(i)
+		var p:=center+Vector2(cos(angle),sin(angle))*136.0
+		draw_colored_polygon(PackedVector2Array([p+Vector2(0,-5),p+Vector2(4,0),p+Vector2(0,5),p+Vector2(-4,0)]),Color("#b99a68"))
+	draw_line(Vector2(24,99),Vector2(456,99),Color(0.79,0.68,0.45,0.42),1,true)
+	draw_line(Vector2(24,621),Vector2(456,621),Color(0.79,0.68,0.45,0.42),1,true)
 
 func _open_settings() -> void:
 	settings_dialog.popup_centered(Vector2i(396,260))
@@ -507,7 +591,14 @@ func _preview_changed(_index: int) -> void:
 		return
 	var item:=Catalog.character(_selected_id(character_picker))
 	crew_preview.texture=sprite_bank.texture(str(item["id"]),Color(item["color"]))
-	crew_name.text="%s\n%s" % [str(item["name"]).to_upper(),item["role"]]
+	crew_name.text=str(item["name"])
+	var companions: PackedStringArray=[]
+	for picker in pet_pickers:
+		var pet:=Catalog.pet(_selected_id(picker))
+		if not pet.is_empty():
+			companions.append(str(pet["name"]))
+	crew_details.text=str(item["role"])+("  ·  "+" & ".join(companions) if not companions.is_empty() else "")
+	mode_label.text="Assist flight" if assist_picker.button_pressed else "Challenge flight"
 
 func _selected_id(picker: OptionButton) -> String:
 	if picker.selected < 0:
@@ -553,7 +644,7 @@ func _save_loadout() -> bool:
 func _refresh_wallet() -> void:
 	if not is_instance_valid(wallet_label):
 		return
-	wallet_label.text = "COINS %d   EGGS %d   ENERGY %d   BEST %d" % [int(profile.data["coins"]),int(profile.data["eggs"]),int(profile.data["energy"]),int(profile.data["best"])]
+	wallet_label.text = "%d coins   ·   %d eggs   ·   %d energy   ·   Best %d" % [int(profile.data["coins"]),int(profile.data["eggs"]),int(profile.data["energy"]),int(profile.data["best"])]
 
 func _menu_action(action: String) -> void:
 	var ok := false
@@ -591,7 +682,7 @@ func _open_collection() -> void:
 		shop_items.remove_child(child)
 		child.queue_free()
 	var heading := Label.new()
-	heading.text = "CHARACTERS • clean score + earned coins"
+	heading.text = "Characters"
 	shop_items.add_child(heading)
 	for item in Catalog.CHARACTERS:
 		var b := Button.new()
@@ -606,7 +697,7 @@ func _open_collection() -> void:
 		b.pressed.connect(_buy_character.bind(id))
 		shop_items.add_child(b)
 	var pets_header := Label.new()
-	pets_header.text = "COMPANIONS • stage counts (I / II / III)"
+	pets_header.text = "Companions"
 	shop_items.add_child(pets_header)
 	for pet in Catalog.PETS:
 		var id := str(pet["id"])

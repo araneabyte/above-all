@@ -12,7 +12,7 @@ offset_left = 20.0
 offset_top = 18.0
 offset_right = 340.0
 offset_bottom = 55.0
-theme_override_font_sizes/font_size = 29
+theme_override_font_sizes/font_size = 35
 text = "ABOVE ALL"
 mouse_filter = 2
 
@@ -23,7 +23,7 @@ offset_right = 340.0
 offset_bottom = 83.0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 16
-text = "SKYBOUND / PRACTICE"
+text = "THE SKY IS YOURS"
 
 [node name="PauseButton" type="Button" parent="HUD"]
 offset_left = 366.0
