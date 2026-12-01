@@ -164,3 +164,5 @@ Prototype additions: 13 character entries, 20 companion families, eighth origina
 ## v0.4.0 checkpoint
 
 Candidate Supabase schema, private RLS tables, service-only auth/game RPCs, Edge API, opaque expiring sessions, recovery rotation, provisional sync, friendship requests, verified-only leaderboard read, raid list and transactional eligible claim, event list and fail-closed revive; client transport and pure receipt helpers, six-seed bot test. None deployed; auth screen/secure storage, server-issued attempts and authoritative replay/contribution worker, actual ads, full client sync/receipt persistence, referral behavior, and production integration remain open. No live test or provider selected for ads. No final artwork or Android validation.
+
+All six v0.4.0 Godot smoke suites passed on the owner's Mac at 77a059a. See validation log for exact scope; candidate backend code has not been executed, deployed or security-certified. Tracker statuses remain conservative.

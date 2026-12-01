@@ -59,3 +59,11 @@
 ## v0.4.0 source checkpoint
 - Added candidate Supabase database/Edge source, local Godot API adapter and receipt rules, database smoke fixture and sixth Godot suite (six seeded bot runs).
 - No hosted database identified for Above All; no migration or Edge deployment attempted. No database, Edge, or v0.4.0 Godot execution evidence. Explicitly practice-only unsigned client events; no authoritative credits from local runs. See BACKEND_STAGING.md for blockers.
+
+## 2026-12-01 — v0.4.0 consolidated execution result
+- Tested source: 77a059adcbc7b2eeaf8069259fcae1d887f45c9a (owner terminal reports fast-forward to 77a059a).
+- Environment: Godot 4.7.2 on owner's Mac; command: `bash tools/test_all.sh`.
+- Result: 6/6 Godot suites passed, according to owner-provided terminal transcript. Assistant did not independently execute them.
+- New suite covers credential formatting (including leading zero PIN), rejected plaintext endpoint and secret key, unauthenticated transport guard, receipt copying, retained conflicts, acknowledged-event filtering and deterministic replay verification across six seeds.
+- Multi-seed bot sample: six runs, total score 5685, average score 947.5, peak entity count 51. Earlier single-seed sample unchanged (760 score, 20 coins, 6 waves, 0 bosses, 863 ticks, peak entities 42). Hatch sample unchanged: common 1967, rare 2296, epic 737 of 5000. These are smoke samples, not a device performance benchmark or proof of balance.
+- SQL smoke, database grants and RLS behavior, Edge runtime, hosted authentication, concurrency, network integration, secure session persistence, authoritative run issuance and settlement, real raids/ads, GUI, final assets and Android remain unvalidated. No hosted project modified. No game or backend source changed by this documentation update.
