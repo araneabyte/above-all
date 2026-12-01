@@ -16,7 +16,7 @@ Pick a character and two different owned companions, choose Challenge or Assist,
 ```sh
 bash tools/test_all.sh
 ```
-Optional GODOT environment variable overrides the executable. Tests do not require online services. Only the original foundation suite has previously passed on the owner's Mac; consolidated tests are pending.
+Optional GODOT environment variable overrides the executable. Tests do not require online services. All three consolidated smoke suites passed on the owner's Mac at commit f83ef64 (Godot 4.7.2). See the validation log for scope; manual gameplay and Android validation remain open.
 
 ## Limitations
 No production backend, account/recovery, secure competitive validation, online sync, live ads, co-op raids, final assets/audio or Android package yet. Local save is not tamper-proof. Assist is a fixed easier mode. No promised exact EverWing constants. See tracker for partial mechanics.

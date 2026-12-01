@@ -19,3 +19,12 @@
 - New tests cover boost expiry, hazard clearing, boss spawn/defeat rotation, second chance, idempotent local settlement, score-gated unlock, loadout, hatch, quest and save reload. Runner executes three suites once.
 - No consolidated execution yet. Local save and UI behavior, difficulty, reachability, Android, full historical mechanics and production systems are unverified.
 - Simplifications: seven boss patterns rather than exact historical attacks; per-family evolution; quest timer without character lock; static Assist; provisional prices and balance. Online integrations and final assets/audio remain open.
+
+## 2026-12-01 — v0.1.0 consolidated execution result
+- Tested source: f83ef643917116bb8890208458306a7f7b317496 (owner terminal reports fast-forward to f83ef64).
+- Environment: owner-reported Godot 4.7.2 on macOS, Apple M1 Max.
+- Command: `bash tools/test_all.sh`.
+- Reported output: PASS: foundation smoke tests; PASS: combat smoke tests; PASS: progression and boss smoke tests; PASS: all consolidated smoke suites.
+- Result: 3/3 smoke suites passed, based on the owner-provided terminal transcript, not an independently executed run by the assistant.
+- Covered: run-state transitions, steering clamp and seeded backgrounds; initial auto-fire, enemy defeat, bonus pickup and no duplicate collection, enemy/meteor collision, meteor warning timing, deterministic row generation and retry reset; attack pickup, multishot activation, rush clearing and expiry, seven boss spawn/defeat cycles, second chance, local settlement deduplication, premium purchase, duplicate-slot rejection, earned egg hatch, quest timing/claim and save reload.
+- This supersedes the earlier pending execution note for this exact source. It does not establish full parity, complete boss attack behavior, all boost combinations, manual GUI interaction, touch behavior, Android support, final art/audio, performance, or production/backend readiness. No game code modified by this validation record.
