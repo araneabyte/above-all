@@ -190,3 +190,7 @@ Larger boss draw box and collision core, bounded arena movement and aligned HUD/
 ## v0.7.3 reference-based scale
 
 See [EverWing visual spec](EVERWING_VISUAL_SPEC.md) for historical public reference sources, provisional screen ratios and measurement gaps. Boss and crew enlarged; original art only. Consolidated tests pending.
+
+## v0.7.4 flight polish
+
+Rush/Speed Rush, accelerated waves and scenery, wide magnet, double-shot, blast, separate hit grace, original icons/trails, stable object and animation IDs; tests pending. Speed Rush is free pickup, not a paid consumable. Final artwork remains pending.

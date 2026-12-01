@@ -48,8 +48,8 @@ const BOSSES = [
 	{"name":"Iron Orbit","pattern":"mechanical","weakness":"water"},
 	{"name":"Solar Labyrinth","pattern":"labyrinth","weakness":"water"}
 ]
-const BOOSTS = ["attack","multi","magnet","rush","slow","blast","shield"]
-const BOOST_LABELS = {"attack":"ATK","multi":"x3","magnet":"MAG","rush":"RUSH","slow":"SLOW","blast":"BLAST","shield":"SHIELD","gem":"GEM","energy":"ENERGY","star":"STAR","gem20":"GEM+","gem40":"GEM++"}
+const BOOSTS = ["attack","multi","magnet","rush","slow","blast","shield","speed_rush"]
+const BOOST_LABELS = {"attack":"ATK","multi":"x2","magnet":"MAG","rush":"RUSH","speed_rush":"SPEED RUSH","grace":"RECOVERY","slow":"SLOW","blast":"BLAST","shield":"SHIELD","gem":"GEM","energy":"ENERGY","star":"STAR","gem20":"GEM+","gem40":"GEM++"}
 
 static func character(id: String) -> Dictionary:
 	for item in CHARACTERS:

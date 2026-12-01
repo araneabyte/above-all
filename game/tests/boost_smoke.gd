@@ -1,0 +1,52 @@
+extends SceneTree
+const Combat = preload("res://scripts/combat/combat_world.gd")
+const Replay = preload("res://scripts/intelligence/run_replay.gd")
+var failures: int=0
+func _initialize() -> void:
+	call_deferred("_test")
+func check(ok: bool,label: String) -> void:
+	if not ok:
+		failures+=1
+		push_error("FAIL: "+label)
+func _test() -> void:
+	var c:=Combat.new()
+	var player:=Vector2(240,700)
+	c.configure("fairy",[],{},0,false)
+	c.reset(10)
+	c.apply_boost("rush")
+	check(c.rushing() and c.invulnerable(),"rush active")
+	c._take_hit()
+	check(not c.defeated,"invincible rush")
+	for i in range(100):
+		c.step(player)
+	check(c.wave>=2,"rush advances waves")
+	check(not c.defeated,"rush survives")
+	c.reset(10)
+	c.apply_boost("speed_rush")
+	check(int(c.effects["speed_rush"])>Combat.RUSH_TICKS,"extended rush")
+	c.reset(10)
+	c.apply_boost("multi")
+	c.step(player)
+	check(c.shots.size()==2,"double shot")
+	c.reset(10)
+	c.apply_boost("magnet")
+	c.spawn_drop(Vector2(24,120),1)
+	var before: float=c.drops[0]["pos"].distance_to(player)
+	c._move_drops(player)
+	check(float(c.drops[0]["pos"].distance_to(player))<before-5,"wide magnet attraction")
+	c.reset(10)
+	c.spawn_meteor(200)
+	c.apply_boost("blast")
+	check(c.active("blast") and c.meteors.is_empty() and c.invulnerable(),"blast clears meteor and protects")
+	c.reset(10)
+	c.apply_boost("shield")
+	c._take_hit()
+	check(c.active("grace") and not c.rushing(),"shield recovery distinct from rush")
+	c.reset(10)
+	c.spawn_drop(player,1,"rush")
+	c.step(player)
+	check(c.pickup_serial==1 and c.last_pickup=="rush" and c.rushing(),"pickup event")
+	check(Replay.RULESET=="flight-0.7.4","updated replay version")
+	if failures==0:
+		print("PASS: rush, blast and power-up mechanics tests")
+	quit(0 if failures==0 else 1)

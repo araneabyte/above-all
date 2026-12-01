@@ -1,0 +1,72 @@
+extends RefCounted
+# Original vector effects; animation is presentation-only and does not consume combat RNG.
+const COLORS := {"attack":"#a3e7a0","multi":"#ee9aba","magnet":"#a6b9ff","rush":"#ffd477","speed_rush":"#ff9b50","slow":"#a7ecff","blast":"#f7b4ff","shield":"#85efd1","coin":"#f6c85f","gem":"#c4a4ff","gem20":"#ff9991","gem40":"#7de8e1","energy":"#8bbef8","star":"#ffe28b","grace":"#c7f9ff"}
+static func tint(id: String) -> Color:
+	return Color(COLORS.get(id,"#d9ecff"))
+
+static func pickup(canvas: Node2D,p: Vector2,id: String,ticks: int) -> void:
+	var color:=tint(id)
+	var f:=float(ticks)*0.10
+	if id=="coin":
+		var width:=5.0+absf(sin(f))*5.0
+		canvas.draw_circle(p,10,Color(color,0.18))
+		var poly:=PackedVector2Array()
+		for i in range(20):
+			var a:=TAU*float(i)/20.0
+			poly.append(p+Vector2(cos(a)*width,sin(a)*9))
+		canvas.draw_colored_polygon(poly,color)
+		canvas.draw_line(p+Vector2(0,-5),p+Vector2(0,5),Color("#fff0ae"),2,true)
+		return
+	canvas.draw_circle(p,20,Color(color,0.12))
+	canvas.draw_arc(p,17,0,TAU,32,Color(color,0.8),2,true)
+	var diamond:=PackedVector2Array([p+Vector2(0,-12),p+Vector2(11,0),p+Vector2(0,12),p+Vector2(-11,0)])
+	if id in ["gem","gem20","gem40","energy","star"]:
+		canvas.draw_colored_polygon(diamond,color)
+		canvas.draw_line(p+Vector2(0,-12),p+Vector2(0,12),Color.WHITE,1,true)
+	elif id in ["rush","speed_rush"]:
+		for i in range(2):
+			var y:=float(i)*9-4
+			canvas.draw_polyline(PackedVector2Array([p+Vector2(-9,y+4),p+Vector2(0,y-4),p+Vector2(9,y+4)]),color,3,true)
+	elif id=="attack":
+		canvas.draw_line(p+Vector2(0,-9),p+Vector2(0,9),color,4,true)
+		canvas.draw_line(p+Vector2(-9,0),p+Vector2(9,0),color,4,true)
+	elif id=="multi":
+		for x in [-5,5]:
+			canvas.draw_line(p+Vector2(x,-9),p+Vector2(x,9),color,4,true)
+	elif id=="magnet":
+		canvas.draw_arc(p,8,0,PI,24,color,4,true)
+		for x in [-8,8]:
+			canvas.draw_line(p+Vector2(x,0),p+Vector2(x,-8),color,4,true)
+	elif id=="slow":
+		canvas.draw_arc(p,10,0,TAU,24,color,2,true)
+		canvas.draw_polyline(PackedVector2Array([p+Vector2(0,-7),p,p+Vector2(5,3)]),color,2,true)
+	elif id=="blast":
+		canvas.draw_line(p+Vector2(0,-12),p+Vector2(0,12),color,7,true)
+		canvas.draw_line(p+Vector2(0,-12),p+Vector2(0,12),Color.WHITE,2,true)
+	else:
+		canvas.draw_colored_polygon(PackedVector2Array([p+Vector2(-9,-8),p+Vector2(9,-8),p+Vector2(7,4),p+Vector2(0,11),p+Vector2(-7,4)]),color)
+
+static func aura(canvas: Node2D,p: Vector2,kind: String,ticks: int) -> void:
+	var color:=tint(kind)
+	var phase:=float(ticks%60)/60.0
+	if kind in ["rush","speed_rush"]:
+		for i in range(7):
+			var shift:=float(i)*13.0
+			var x:=sin(float(i)*2.4+float(ticks)*0.07)*38
+			var start:=p+Vector2(x,24+shift)
+			canvas.draw_line(start,start+Vector2(0,65+shift),Color(color,0.35-float(i)*0.035),maxf(2,11-float(i)),true)
+		canvas.draw_circle(p,54,Color(color,0.13))
+		canvas.draw_arc(p,51+phase*8,0,TAU,48,Color(color,0.8),3,true)
+	elif kind=="blast":
+		canvas.draw_line(p+Vector2(0,-20),Vector2(p.x,-30),Color(color,0.18),85,true)
+		canvas.draw_line(p+Vector2(0,-20),Vector2(p.x,-30),Color(color,0.64),42,true)
+		canvas.draw_line(p+Vector2(0,-20),Vector2(p.x,-30),Color("#fff3fc"),13,true)
+	elif kind=="magnet":
+		canvas.draw_arc(p,62+phase*30,0,TAU,48,Color(color,(1.0-phase)*0.45),2,true)
+	elif kind in ["shield","grace"]:
+		canvas.draw_circle(p,55,Color(color,0.09))
+		canvas.draw_arc(p,55,0,TAU,48,Color(color,0.85),3,true)
+	elif kind=="slow":
+		for i in range(4):
+			var a:=TAU*float(i)/4.0+float(ticks)*0.025
+			canvas.draw_circle(p+Vector2(cos(a),sin(a))*58,4,Color(color,0.75))

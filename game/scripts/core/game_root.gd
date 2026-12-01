@@ -11,6 +11,7 @@ const Replay = preload("res://scripts/intelligence/run_replay.gd")
 const OnlinePanel = preload("res://scripts/online/online_panel.gd")
 const VisualTheme = preload("res://scripts/presentation/mobile_theme.gd")
 const SpriteBank = preload("res://scripts/presentation/sprite_bank.gd")
+const FlightFX = preload("res://scripts/presentation/flight_fx.gd")
 const Effects = preload("res://scripts/presentation/combat_fx.gd")
 const WORLD_SIZE := Vector2(480.0, 854.0)
 const PLAYER_START := Vector2(240.0, 700.0)
@@ -28,6 +29,9 @@ var record_toggle: CheckButton
 var status_dialog: AcceptDialog
 var audio := Audio.new()
 var sprite_bank:=SpriteBank.new()
+var flight_scroll: float=0.0
+var boost_banner: String=""
+var boost_banner_ticks: int=0
 var effects:=Effects.new()
 var mobile_theme: Theme
 var home_scroll: ScrollContainer
@@ -101,6 +105,9 @@ func start_run(seed_value: int = DEFAULT_SEED) -> void:
 	combat.configure(id, profile.data["equipped"], profile.data["evolution"], mini(8,floori(float(xp)/200.0)), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])))
 	combat.reset(seed_value)
 	effects.reset()
+	flight_scroll=0.0
+	boost_banner=""
+	boost_banner_ticks=0
 	recorder.begin(seed_value,combat)
 	pending_skill=false
 	player_position = PLAYER_START
@@ -114,7 +121,10 @@ func _physics_process(delta: float) -> void:
 	if run.phase != RunState.Phase.RUNNING:
 		return
 	run.advance()
-	player_position = player_position.move_toward(target_position, (2200.0 if combat.active("rush") else 1600.0) * delta)
+	player_position = player_position.move_toward(target_position, (2200.0 if combat.rushing() else 1600.0) * delta)
+	var old_pickup:=combat.pickup_serial
+	var was_rushing:=combat.rushing()
+	var was_blast:=combat.active("blast")
 	var old_coins := combat.coins
 	var old_score := combat.score
 	var old_boss := combat.boss_count
@@ -129,7 +139,20 @@ func _physics_process(delta: float) -> void:
 		combat.activate_skill()
 	pending_skill=false
 	combat.step(player_position)
+	flight_scroll+=3.2 if combat.rushing() else (0.45 if combat.active("slow") else 1.0)
+	boost_banner_ticks=maxi(0,boost_banner_ticks-1)
 	effects.advance()
+	if combat.pickup_serial>old_pickup and combat.last_pickup!="coin":
+		boost_banner=str(Catalog.BOOST_LABELS.get(combat.last_pickup,combat.last_pickup)).to_upper()
+		boost_banner_ticks=66
+		effects.emit(combat.last_pickup_pos,FlightFX.tint(combat.last_pickup),78)
+	if not was_rushing and combat.rushing():
+		boost_banner="SPEED RUSH" if combat.active("speed_rush") else "RUSH"
+		boost_banner_ticks=78
+		effects.emit(player_position,FlightFX.tint("rush"),110)
+	elif not was_blast and combat.active("blast"):
+		boost_banner="ARCANE BLAST"
+		boost_banner_ticks=78
 	if combat.bosses_defeated>old_wins:
 		effects.emit(previous_boss_pos,Color("#ffdc89"),210)
 	elif old_entry>0 and combat.boss_entry==0:
@@ -148,6 +171,12 @@ func _physics_process(delta: float) -> void:
 		audio.cue("arrival")
 	elif old_phase==1 and int(combat.boss.get("phase",0))==2:
 		audio.cue("phase")
+	elif not was_rushing and combat.rushing():
+		audio.cue("rush")
+	elif not was_blast and combat.active("blast"):
+		audio.cue("blast")
+	elif combat.pickup_serial>old_pickup and combat.last_pickup!="coin":
+		audio.cue("boost")
 	elif combat.coins>old_coins:
 		audio.cue("coin")
 	elif combat.score>old_score:
@@ -285,36 +314,47 @@ func _draw() -> void:
 		var t := float(i)/12.0
 		draw_rect(Rect2(0,y,480,72),Color("#101a30").lerp(Color("#233453"),t))
 	for i in range(4):
-		var y := fposmod(float(i)*250.0+float(run.ticks)*0.35,1100.0)-130.0
+		var y := fposmod(float(i)*250.0+flight_scroll*0.35,1100.0)-130.0
 		var x := float((i*193+40)%480)
 		var island := PackedVector2Array([Vector2(x-100,y),Vector2(x-48,y-35),Vector2(x+42,y-27),Vector2(x+95,y+4),Vector2(x+15,y+90),Vector2(x-18,y+110)])
 		draw_colored_polygon(island,Color(0.12,0.21,0.34,0.42))
 		draw_line(Vector2(x-48,y-35),Vector2(x+42,y-27),Color(0.48,0.72,0.78,0.18),3,true)
 	for i in range(7):
-		var y := fposmod(float(i)*145.0+float(run.ticks)*0.23,1000.0)-100.0
+		var y := fposmod(float(i)*145.0+flight_scroll*0.23,1000.0)-100.0
 		draw_circle(Vector2(float((i*173)%480),y),95.0,Color(0.14,0.23,0.37,0.13))
 	for i in range(stars.size()):
 		var p := stars[i]
 		var speed := 0.6 + float(i % 3) * 0.5
-		p.y = fposmod(p.y + float(run.ticks) * speed, WORLD_SIZE.y)
+		p.y = fposmod(p.y + flight_scroll * speed, WORLD_SIZE.y)
 		draw_circle(p, 1.0 + float(i % 3) * 0.5, Color("#546c90"))
 	if run.phase==RunState.Phase.READY or run.phase==RunState.Phase.DEFEATED:
 		_draw_home_sky()
 		return
+	if combat.rushing():
+		for i in range(18):
+			var x:=float((i*97+17)%480)
+			var y:=fposmod(float(i*131)+flight_scroll*9.0,960.0)-60.0
+			draw_line(Vector2(x,y),Vector2(x,y+64.0+float(i%3)*22.0),Color(1.0,0.82,0.47,0.16),2,true)
 	_draw_combat()
+	for effect_id in ["magnet","slow","shield","grace","blast"]:
+		if combat.active(effect_id):
+			FlightFX.aura(self,player_position,effect_id,run.ticks)
+	if combat.rushing():
+		FlightFX.aura(self,player_position,"speed_rush" if combat.active("speed_rush") else "rush",run.ticks)
 	effects.paint(self)
 	draw_circle(player_position, 42.0, Color(0.2, 0.6, 1.0, 0.13))
 	var spec := Catalog.character(combat.character_id)
 	var flap := sin(float(run.ticks)*0.15)*3.0
 	if run.phase == RunState.Phase.DEFEATED:
 		flap += 9.0
-	_draw_sprite(str(spec["id"]),Color(spec["color"]).darkened(0.45) if run.phase == RunState.Phase.DEFEATED else Color(spec["color"]),player_position+Vector2(0,flap),Combat.GUARDIAN_SIZE,int(run.ticks/7))
+	var flight_state: String="rush" if combat.rushing() else ("blast" if combat.active("blast") else ("attack" if combat.ticks%8<3 else "flight"))
+	_draw_object("guardian_"+str(spec["id"]),flight_state,str(spec["id"]),Color(spec["color"]),player_position+Vector2(0,flap),Combat.GUARDIAN_SIZE,int(run.ticks/(4 if combat.rushing() else 7)))
 	for slot in range(combat.pet_ids.size()):
 		var id := str(combat.pet_ids[slot])
 		if not id.is_empty():
-			_draw_sprite("pet",Color("#eac981") if slot==0 else Color("#94ddff"),Combat.companion_position(player_position,slot)+Vector2(0,4+flap),Combat.COMPANION_SIZE,int(run.ticks/8)+slot)
-	if combat.active("rush") or combat.active("shield"):
-		draw_arc(player_position,45,0,TAU,48,Color("#c7f9ff"),3,true)
+			_draw_object("companion_"+id,flight_state,"pet",Color("#eac981") if slot==0 else Color("#94ddff"),Combat.companion_position(player_position,slot)+Vector2(0,4+flap),Combat.COMPANION_SIZE,int(run.ticks/8)+slot)
+	if boost_banner_ticks>0 and combat.boss_alert==0 and combat.boss_entry==0 and combat.boss_recovery==0:
+		_center_text(boost_banner,470,24,Color(1.0,0.89,0.65,minf(1.0,float(boost_banner_ticks)/18.0)))
 	if not combat.blade.is_empty():
 		var pos: Vector2 = combat.blade["pos"]
 		draw_arc(pos,15,0,TAU,20,Color("#ffc5ae"),4,true)
@@ -322,15 +362,20 @@ func _draw() -> void:
 func _draw_combat() -> void:
 	for shot in combat.shots:
 		var p: Vector2 = shot["pos"]
-		draw_line(p,p+Vector2(0,18),Color(0.25,0.8,1.0,0.2),9,true)
-		draw_line(p, p + Vector2(0, 13), Color("#86f3ff"), 4.0, true)
+		var element:=str(shot.get("element",""))
+		var shot_tex:=sprite_bank.optional_texture("projectile_"+("normal" if element.is_empty() else element),"flight",int(run.ticks/4))
+		if shot_tex!=null:
+			draw_texture_rect(shot_tex,Rect2(p-Vector2(9,15),Vector2(18,30)),false)
+		else:
+			draw_line(p,p+Vector2(0,18),Color(0.25,0.8,1.0,0.2),9,true)
+			draw_line(p,p+Vector2(0,13),Color("#86f3ff"),4.0,true)
 	for enemy in combat.enemies:
 		var p: Vector2 = enemy["pos"]
 		var radius: float = enemy["radius"]
 		var color := Color("#e88c75") if bool(enemy["reward"]) else Color("#bb8ce8")
 		if int(enemy["flash"]) > 0:
 			color = Color.WHITE
-		_draw_sprite("enemy",color,p,Vector2(radius*2.3,radius*2.3),int(run.ticks/10))
+		_draw_object("enemy_"+str(enemy.get("kind","normal")),"hit" if int(enemy["flash"])>0 else "flight","enemy",color,p,Vector2(radius*2.3,radius*2.3),int(run.ticks/10))
 		if enemy.get("kind","normal") != "normal":
 			var colors := {"ice":"#8fe3ff","toxic":"#94df77","shadow":"#9066d7","fire":"#f47d4e","bomb":"#ff5656","chest":"#ddaa44","armored":"#a6b2c2"}
 			draw_arc(p,radius+3,0,TAU,24,Color(colors.get(enemy["kind"],"#ffffff")),3,true)
@@ -348,18 +393,23 @@ func _draw_combat() -> void:
 		var p: Vector2 = meteor["pos"]
 		var radius: float = meteor["radius"]
 		draw_line(p - Vector2(0, 66), p, Color(1.0, 0.36, 0.16, 0.45), 15.0, true)
-		draw_circle(p, radius + 5.0, Color("#e76d3c"))
-		draw_circle(p, radius, Color("#733b43"))
-		draw_circle(p + Vector2(-7, 5), 7, Color("#4b2b38"))
-	for drop in combat.drops:
-		var p: Vector2 = drop["pos"]
-		var kind := str(drop.get("kind","coin"))
-		if kind == "coin":
-			draw_circle(p,8,Color("#f6c85f"))
-			draw_arc(p,5,0,TAU,16,Color("#fff1a8"),2,true)
+		var meteor_tex:=sprite_bank.optional_texture("meteor","flight",int(run.ticks/5))
+		if meteor_tex!=null:
+			var size:=Vector2.ONE*(radius+5.0)*2.0
+			draw_texture_rect(meteor_tex,Rect2(p-size*0.5,size),false)
 		else:
-			draw_circle(p,16,Color("#216e85"))
-			draw_string(ThemeDB.fallback_font,p+Vector2(-15,4),str(Catalog.BOOST_LABELS.get(kind,kind)) ,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
+			draw_circle(p,radius+5.0,Color("#e76d3c"))
+			draw_circle(p,radius,Color("#733b43"))
+			draw_circle(p+Vector2(-7,5),7,Color("#4b2b38"))
+	for drop in combat.drops:
+		var p: Vector2=drop["pos"]
+		var kind:=str(drop.get("kind","coin"))
+		var texture_value:=sprite_bank.optional_texture("pickup_"+kind,"idle",int(run.ticks/6))
+		if texture_value!=null:
+			var size:=Vector2(22,22) if kind=="coin" else Vector2(44,44)
+			draw_texture_rect(texture_value,Rect2(p-size*0.5,size),false)
+		else:
+			FlightFX.pickup(self,p,kind,run.ticks)
 	for zone in combat.zones:
 		var pos: Vector2 = zone["pos"]
 		var r: float = zone["radius"]
@@ -367,7 +417,12 @@ func _draw_combat() -> void:
 		draw_arc(pos,r,0,TAU,36,Color("#ff8b91"),2,true)
 	for bullet in combat.hostile:
 		var p: Vector2 = bullet["pos"]
-		draw_circle(p,float(bullet["radius"]),Color("#ff786f"))
+		var size:=Vector2.ONE*float(bullet["radius"])*2.5
+		var hostile_tex:=sprite_bank.optional_texture("projectile_hostile","flight",int(run.ticks/4))
+		if hostile_tex!=null:
+			draw_texture_rect(hostile_tex,Rect2(p-size*0.5,size),false)
+		else:
+			draw_circle(p,float(bullet["radius"]),Color("#ff786f"))
 	if not combat.boss.is_empty():
 		var b: Dictionary = combat.boss
 		var p: Vector2 = b["pos"]
@@ -381,7 +436,7 @@ func _draw_combat() -> void:
 		var radius:=float(b["radius"])+18.0+sin(float(run.ticks)*0.08)*3.0
 		draw_circle(p,Combat.BOSS_SIZE*0.54,Color(tint,0.10))
 		draw_arc(p,radius,0,TAU,48,Color(tint,0.75),2,true)
-		_draw_sprite("boss",tint,p,Vector2(Combat.BOSS_SIZE,Combat.BOSS_SIZE),int(run.ticks/12))
+		_draw_object("boss_"+str(b["pattern"]),"enter" if entering else ("hit" if int(b.get("flash",0))>0 else ("attack" if bool(b["warning"]) else ("phase2" if int(b["phase"])==2 else "idle"))),"boss",tint,p,Vector2(Combat.BOSS_SIZE,Combat.BOSS_SIZE),int(run.ticks/12))
 		if entering:
 			_boss_banner(str(b["name"]),"APPROACHING",580.0,tint)
 		else:
@@ -641,7 +696,7 @@ func _preview_changed(_index: int) -> void:
 	if not is_instance_valid(crew_preview):
 		return
 	var item:=Catalog.character(_selected_id(character_picker))
-	crew_preview.texture=sprite_bank.texture(str(item["id"]),Color(item["color"]))
+	crew_preview.texture=sprite_bank.object_texture("guardian_"+str(item["id"]),"idle",Color(item["color"]),0,str(item["id"]))
 	crew_name.text=str(item["name"])
 	var companions: PackedStringArray=[]
 	for picker in pet_pickers:
@@ -715,6 +770,13 @@ func _menu_action(action: String) -> void:
 	_rebuild_pickers()
 	_refresh_wallet()
 
+func _draw_object(id: String,state: String,fallback: String,tint: Color,p: Vector2,dimensions: Vector2,frame: int=0) -> void:
+	var texture_value:=sprite_bank.object_texture(id,state,tint,frame,fallback)
+	if texture_value!=null:
+		draw_texture_rect(texture_value,Rect2(p-dimensions*0.5,dimensions),false)
+	else:
+		draw_circle(p,dimensions.x*0.25,tint)
+
 func _draw_sprite(kind: String, tint: Color, p: Vector2, dimensions: Vector2, frame: int=0) -> void:
 	var texture_value:=sprite_bank.texture(kind,tint,frame)
 	if texture_value!=null:
@@ -740,7 +802,7 @@ func _open_collection() -> void:
 		var id := str(item["id"])
 		var owned: bool = profile.data["owned"].has(id)
 		b.text = "%s • %s\n%s" % [item["name"],item["role"],"Owned" if owned else ("%d score + %d coins" % [int(item["gate"]),int(item["price"])])]
-		b.icon=sprite_bank.texture(id,Color(item["color"]))
+		b.icon=sprite_bank.object_texture("guardian_"+id,"idle",Color(item["color"]),0,id)
 		b.add_theme_constant_override("icon_max_width",54)
 		b.custom_minimum_size.y=68
 		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
@@ -759,7 +821,7 @@ func _open_collection() -> void:
 		portrait.custom_minimum_size=Vector2(48,48)
 		portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		portrait.texture=sprite_bank.texture("pet",Color("#b2c8fa") if pet["rarity"]=="Rare" else (Color("#e7b2f4") if pet["rarity"]=="Epic" else Color("#d7dfd0")))
+		portrait.texture=sprite_bank.object_texture("companion_"+id,"idle",Color("#b2c8fa") if pet["rarity"]=="Rare" else (Color("#e7b2f4") if pet["rarity"]=="Epic" else Color("#d7dfd0")),0,"pet")
 		card.add_child(portrait)
 		var label:=Label.new()
 		label.text="%s • %s\n%s / stages %d · %d · %d" % [pet["name"],pet["rarity"],pet["role"],int(counts[0]),int(counts[1]),int(counts[2])]
@@ -813,6 +875,9 @@ func _start_online(spec: Dictionary) -> void:
 	combat.configure("fairy",["spark","wisp"],{},0,false,0.0)
 	combat.reset(seed_value)
 	effects.reset()
+	flight_scroll=0.0
+	boost_banner=""
+	boost_banner_ticks=0
 	recorder.begin(seed_value,combat)
 	pending_skill=false
 	player_position=PLAYER_START

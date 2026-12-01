@@ -18,6 +18,9 @@ func _test() -> void:
 	var first:=bank.texture("fairy",Color.WHITE,0)
 	check(first!=null and first==bank.texture("fairy",Color.WHITE,4),"sprite frame and cache reuse")
 	check(bank.texture("fairy",Color.WHITE,1)!=null,"second animation frame")
+	check(bank.object_texture("guardian_fairy","rush",Color.WHITE,2,"fairy")!=null,"missing clip falls back")
+	check(bank.optional_texture("../invalid","idle",0)==null,"invalid object ID rejected")
+	check(bank.object_texture("boss_spread","enter",Color.WHITE,1,"boss")!=null,"boss clip fallback")
 	var fx:=Effects.new()
 	for i in range(40):
 		fx.emit(Vector2.ZERO,Color.WHITE)

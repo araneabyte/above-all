@@ -99,3 +99,6 @@
 
 ## v0.7.3 visual proportion checkpoint
 - Owner asked to use EverWing reference proportions rather than arbitrary scaling. Added docs/EVERWING_VISUAL_SPEC.md with public sources, approximate targets and limits. Boss draw box 384, visible fallback silhouette ~74% of playfield, core radius 132; Guardian 112×118, sidekicks 58×58, shared clamped companion firing/visual positions, distinct original boss fallback vector. Ruleset boss-0.7.3; old replays incompatible, candidate SQL updated but not deployed. No runtime or device validation.
+
+## v0.7.4 flight and asset checkpoint
+- Added Rush/Speed Rush mechanics, double-shot, magnet, beam blast, separate post-hit grace, pickup event and deterministic ruleset flight-0.7.4. Added original visual effects and state-based sprite attachments with fallbacks and 1–16 frame importer. Eleven Godot suites pending; no device/runtime/backend deployment. Previous replay versions incompatible. See SPRITE_ATTACHMENT_GUIDE.md.

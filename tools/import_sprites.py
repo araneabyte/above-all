@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Import four owner-approved RGBA PNG frames into the optional sprite bank.
+"""Import one to sixteen owner-approved RGBA PNG frames into the optional sprite bank.
 No generation, resizing, network or external packages. Never overwrite without --replace.
-Usage: python3 tools/import_sprites.py fairy /path/to/frames --replace
+Usage: python3 tools/import_sprites.py guardian_fairy /path/to/frames --state rush
 """
 import argparse
 import pathlib
@@ -26,16 +26,23 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("kind")
     parser.add_argument("folder", type=pathlib.Path)
+    parser.add_argument("--state", default=None, help="Optional animation state, e.g. flight, idle, rush")
     parser.add_argument("--replace", action="store_true")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_]+", args.kind):
         parser.error("invalid sprite ID")
-    source = [args.folder / f"{i:02d}.png" for i in range(4)]
+    if args.state is not None and not re.fullmatch(r"[a-z0-9_]+", args.state):
+        parser.error("invalid animation state")
+    source = sorted(args.folder.glob("*.png"))
+    if not 1 <= len(source) <= 16 or [p.name for p in source] != [f"{i:02d}.png" for i in range(len(source))]:
+        parser.error("expected 1–16 consecutive PNG frames named 00.png, 01.png, ...")
     sizes = [validate(p) for p in source]
     if len(set(sizes)) != 1:
         parser.error("frames must have equal dimensions")
     dest = ROOT / "game" / "assets" / "sprites" / args.kind
-    if dest.exists() and any(dest.iterdir()) and not args.replace:
+    if args.state is not None:
+        dest = dest / args.state
+    if dest.exists() and any(dest.glob("*.png")) and not args.replace:
         parser.error("destination exists; use --replace deliberately")
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
@@ -43,8 +50,12 @@ def main():
         for f in source:
             shutil.copyfile(f, stage / f.name)
         dest.mkdir(exist_ok=True)
+        if args.replace:
+            for old in dest.glob("*.png"):
+                if re.fullmatch(r"[0-9]{2}\.png", old.name):
+                    old.unlink()
         for f in source:
             (stage / f.name).replace(dest / f.name)
-    print(f"Imported 4 frames: {dest.relative_to(ROOT)} ({sizes[0][0]} px)")
+    print(f"Imported {len(source)} frames: {dest.relative_to(ROOT)} ({sizes[0][0]} px)")
 if __name__ == "__main__":
     main()

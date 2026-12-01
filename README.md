@@ -26,3 +26,5 @@ See [v0.5.0 integration handoff](docs/INTEGRATION_V050.md) for online UI, truste
 See [v0.6.0 release scope](docs/RELEASE_V060.md). The candidate SQL was reconstructed; no live DB execution, final artwork or APK export yet.
 
 See [presentation and asset workflow](docs/PRESENTATION_V070.md) for optional approved sprite frames, UI and Android build instructions.
+
+Sprite attachment and animation handoff: [SPRITE_ATTACHMENT_GUIDE.md](docs/SPRITE_ATTACHMENT_GUIDE.md). v0.7.4 has eleven consolidated test suites pending; ruleset flight-0.7.4.

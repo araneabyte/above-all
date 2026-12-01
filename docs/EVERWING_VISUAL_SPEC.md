@@ -27,3 +27,7 @@ Draw boxes include transparent padding. The new original boss path spans roughly
 ## Next visual reference pass
 
 Capture full gameplay examples at a fixed aspect ratio, then measure bounding boxes and screen-relative positions, formation spacing, projectile width/speed, elapsed times between rows/bosses, entrance animation, HP placement, drops, camera motion and recovery. Mark each metric observed, inferred or original target; do not claim timing parity until measured from timestamped footage. Do not use cropped pictures for timing. Compare on actual device with equivalent viewport. This milestone changes proportions and boss art fallback only; further pacing and original finished artwork remain pending.
+
+## Power-ups and flight feel (v0.7.4)
+
+Public mechanic reference: https://www.playeverwing.com/ (official item guide); https://everwing.fandom.com/wiki/Items (community details). Rush is invulnerable forward flight, Speed Rush is historically a separate purchase-triggered rush; Above All deliberately uses a free pickup instead of a purchase. Clover bullet cap 70, mushroom double shot, magnet pulls pickups, time slow, beam blast. All Above All timings and probabilities are provisional original tuning: 4s rush, 6s speed rush, 10s multi, 6s magnet/slow/shield, 1.5s blast. Faster wave cadence, 2.4× enemy motion and 3.2× visual scroll during rush; pause/transition rules still deterministic. No claim of exact original timing. Distinct pickup symbols, effect trails, aura, beam and audio remain procedural.

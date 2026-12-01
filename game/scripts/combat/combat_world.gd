@@ -22,6 +22,10 @@ const BOSS_DRIFT: float = 32.0
 const GUARDIAN_SIZE: Vector2 = Vector2(112,118)
 const COMPANION_SIZE: Vector2 = Vector2(58,58)
 const COMPANION_OFFSET: float = 76.0
+const RUSH_TICKS: int = 240
+const SPEED_RUSH_TICKS: int = 360
+const BLAST_TICKS: int = 90
+const RUSH_ROW_INTERVAL: int = 48
 
 var assist_relief: float = 0.2
 var next_entity_id: int = 0
@@ -32,6 +36,9 @@ var bosses_defeated: int = 0
 var boss_damage: int = 0
 var attack_level: int = 1
 var effects: Dictionary = {}
+var pickup_serial: int = 0
+var last_pickup: String = ""
+var last_pickup_pos: Vector2 = Vector2.ZERO
 var energy: int = 0
 var boss: Dictionary = {}
 var boss_count: int = 0
@@ -72,6 +79,9 @@ func reset(seed_value: int) -> void:
 	zones.clear()
 	attack_level = 1
 	effects.clear()
+	pickup_serial=0
+	last_pickup=""
+	last_pickup_pos=Vector2.ZERO
 	energy = 0
 	boss.clear()
 	boss_count = 0
@@ -140,15 +150,25 @@ func configure(id: String, pets: Array, stages: Dictionary, damage: int, assist:
 func active(kind: String) -> bool:
 	return int(effects.get(kind,0)) > 0
 
+func rushing() -> bool:
+	return active("rush") or active("speed_rush")
+
+func invulnerable() -> bool:
+	return rushing() or active("blast") or active("grace")
+
 func apply_boost(kind: String) -> void:
 	match kind:
 		"attack":
 			attack_level = mini(70, attack_level + 1)
-		"multi","magnet","rush","slow","shield":
-			effects[kind] = roundi(float(240 if kind == "rush" else 360)*(1.0+0.35*Catalog.passive(pet_ids,"duration")))
-			if kind == "rush":
-				_clear_field()
+		"multi","magnet","slow","shield":
+			var duration:=600 if kind=="multi" else 360
+			effects[kind]=maxi(int(effects.get(kind,0)),roundi(float(duration)*(1.0+0.35*Catalog.passive(pet_ids,"duration"))))
+		"rush","speed_rush":
+			var duration:=RUSH_TICKS if kind=="rush" else SPEED_RUSH_TICKS
+			effects[kind]=maxi(int(effects.get(kind,0)),roundi(float(duration)*(1.0+0.35*Catalog.passive(pet_ids,"duration"))))
+			_clear_field()
 		"blast":
+			effects["blast"]=BLAST_TICKS
 			_clear_field()
 			if not boss.is_empty():
 				_damage_boss(15)
@@ -217,16 +237,23 @@ func step(player: Vector2) -> void:
 	if boss_alert>0 or boss_entry>0 or boss_recovery>0:
 		_step_boss_transition(player)
 		return
-	if boss.is_empty() and wave>=next_boss_wave and ticks>30 and (ticks-30)%ROW_INTERVAL==0:
+	var row_due:=ticks==30 or (ticks>30 and ((ticks-30)%ROW_INTERVAL==0 or (rushing() and (ticks-30)%RUSH_ROW_INTERVAL==0)))
+	if boss.is_empty() and wave>=next_boss_wave and row_due:
 		_begin_boss_alert()
 		_step_boss_transition(player)
 		return
-	if ticks % (4 if active("rush") else FIRE_INTERVAL) == 1:
+	if ticks % (4 if rushing() else FIRE_INTERVAL) == 1:
 		var damage := attack_level + permanent_damage + (1 if character_id == "mech" else 0)
-		fire(player + Vector2(0,-21),damage,"pierce" if character_id == "glacier" else "","prismatic" if character_id == "spectrum" else ("water" if character_id == "glacier" else ""))
-		if active("multi") or character_id == "steampunk":
-			fire(player + Vector2(-17,-10),damage,"","",Vector2(-55,-780))
-			fire(player + Vector2(17,-10),damage,"","",Vector2(55,-780))
+		var role: String="pierce" if character_id=="glacier" else ""
+		var element: String="prismatic" if character_id=="spectrum" else ("water" if character_id=="glacier" else "")
+		if active("multi"):
+			fire(player+Vector2(-19,-21),damage,role,element)
+			fire(player+Vector2(19,-21),damage,role,element)
+		else:
+			fire(player+Vector2(0,-21),damage,role,element)
+		if character_id=="steampunk":
+			fire(player+Vector2(-28,-10),damage,"","",Vector2(-55,-780))
+			fire(player+Vector2(28,-10),damage,"","",Vector2(55,-780))
 	for slot in range(pet_ids.size()):
 		var id := str(pet_ids[slot])
 		var pet := Catalog.pet(id)
@@ -244,7 +271,7 @@ func step(player: Vector2) -> void:
 			spawn_enemy(Vector2(rng.randf_range(50,430),-25),3,90,true,"lantern")
 		if role == "clear" and ticks % 180 == 0 and not hostile.is_empty():
 			hostile.pop_back()
-	if boss.is_empty() and (ticks == 30 or (ticks > 30 and (ticks - 30) % ROW_INTERVAL == 0)):
+	if boss.is_empty() and row_due:
 		spawn_row()
 	if ticks % METEOR_INTERVAL == 0 and boss.is_empty():
 		warn_meteor(rng.randf_range(35.0, WIDTH - 35.0))
@@ -260,16 +287,21 @@ func step(player: Vector2) -> void:
 	_update_zones()
 	_update_blade(player)
 	_resolve_shots()
-	if active("rush"):
-		if ticks % 20 == 0:
+	if rushing():
+		if ticks%12==0:
 			_clear_field()
-	else:
+	elif active("blast"):
+		if ticks%12==0:
+			_clear_field()
+			if not boss.is_empty():
+				_damage_boss(5)
+	elif not active("grace"):
 		_resolve_hazards(player)
 	if not defeated:
 		_collect_drops(player)
 
 func _move_entities(player: Vector2) -> void:
-	var rate := 0.45 if active("slow") else 1.0
+	var rate := 2.4 if rushing() else (0.45 if active("slow") else 1.0)
 	for i in range(enemies.size()-1,-1,-1):
 		var e: Dictionary = enemies[i]
 		var p: Vector2 = e["pos"]
@@ -328,10 +360,10 @@ func _move_drops(player: Vector2) -> void:
 	for i in range(drops.size()-1,-1,-1):
 		var p: Vector2 = drops[i]["pos"]
 		p.y += 115.0*DT
-		var radius := 210.0 if active("magnet") else (115.0 if character_id == "fairy" else 0.0)
+		var radius := 1600.0 if active("magnet") or rushing() else (115.0 if character_id == "fairy" else 0.0)
 		radius = maxf(radius,100.0*Catalog.passive(pet_ids,"magnet"))
 		if radius > 0 and p.distance_to(player) < radius:
-			p = p.move_toward(player,360.0*DT)
+			p = p.move_toward(player,(1100.0 if rushing() else (620.0 if active("magnet") else 360.0))*DT)
 		drops[i]["pos"] = p
 		if p.y > HEIGHT+15:
 			drops.remove_at(i)
@@ -558,13 +590,15 @@ func _resolve_shots() -> void:
 			shots.remove_at(i)
 
 func _take_hit() -> void:
+	if invulnerable():
+		return
 	if active("shield"):
 		effects["shield"] = 0
-		effects["rush"] = 75
+		effects["grace"] = 75
 		_clear_field()
 	elif spare_life:
 		spare_life = false
-		effects["rush"] = 90
+		effects["grace"] = 90
 		_clear_field()
 	else:
 		defeated = true
@@ -591,6 +625,9 @@ func _collect_drops(player: Vector2) -> void:
 		var p: Vector2 = drops[i]["pos"]
 		if p.distance_squared_to(player) <= pow(PLAYER_RADIUS+10.0,2):
 			var kind := str(drops[i].get("kind","coin"))
+			pickup_serial+=1
+			last_pickup=kind
+			last_pickup_pos=p
 			if kind == "coin":
 				var value: int = drops[i]["value"]
 				coins += value * (2 if character_id == "treasurer" else 1)
