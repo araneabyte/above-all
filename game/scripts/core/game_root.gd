@@ -9,6 +9,9 @@ const Art = preload("res://scripts/presentation/prototype_art.gd")
 const Audio = preload("res://scripts/presentation/prototype_audio.gd")
 const Replay = preload("res://scripts/intelligence/run_replay.gd")
 const OnlinePanel = preload("res://scripts/online/online_panel.gd")
+const VisualTheme = preload("res://scripts/presentation/mobile_theme.gd")
+const SpriteBank = preload("res://scripts/presentation/sprite_bank.gd")
+const Effects = preload("res://scripts/presentation/combat_fx.gd")
 const WORLD_SIZE := Vector2(480.0, 854.0)
 const PLAYER_START := Vector2(240.0, 700.0)
 const MIN_POSITION := Vector2(24.0, 106.0)
@@ -24,7 +27,17 @@ var pending_skill: bool = false
 var record_toggle: CheckButton
 var status_dialog: AcceptDialog
 var audio := Audio.new()
-var textures: Dictionary = {}
+var sprite_bank:=SpriteBank.new()
+var effects:=Effects.new()
+var mobile_theme: Theme
+var home_scroll: ScrollContainer
+var crew_preview: TextureRect
+var crew_name: Label
+var home_panel: PanelContainer
+var results_label: Label
+var settings_dialog: AcceptDialog
+var hud_back: Panel
+var last_hud_tick: int=-1
 var shop_dialog: AcceptDialog
 var shop_items: VBoxContainer
 var sfx_toggle: CheckButton
@@ -63,6 +76,7 @@ func _ready() -> void:
 	audio.music_enabled = bool(profile.data["music"])
 	add_child(audio)
 	best_score = int(profile.data["best"])
+	mobile_theme=VisualTheme.create()
 	_build_menu()
 	_generate_stars(DEFAULT_SEED)
 	_sync_hud()
@@ -83,6 +97,7 @@ func start_run(seed_value: int = DEFAULT_SEED) -> void:
 	var xp := int(profile.data["xp"].get(id,0))
 	combat.configure(id, profile.data["equipped"], profile.data["evolution"], mini(8,floori(float(xp)/200.0)), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])))
 	combat.reset(seed_value)
+	effects.reset()
 	recorder.begin(seed_value,combat)
 	pending_skill=false
 	player_position = PLAYER_START
@@ -106,6 +121,13 @@ func _physics_process(delta: float) -> void:
 		combat.activate_skill()
 	pending_skill=false
 	combat.step(player_position)
+	effects.advance()
+	if combat.coins>old_coins:
+		effects.emit(player_position,Color("#f8d375"),42)
+	elif combat.boss_count>old_boss:
+		effects.emit(Vector2(240,175),Color("#f09d9c"),120)
+	elif combat.score>old_score:
+		effects.emit(player_position,Color("#86c9f7"),24)
 	if combat.coins>old_coins:
 		audio.cue("coin")
 	elif combat.boss_count>old_boss:
@@ -121,7 +143,8 @@ func _physics_process(delta: float) -> void:
 			_settle_run()
 		best_score = int(profile.data["best"])
 		_clear_input()
-	_sync_hud()
+	if run.phase==RunState.Phase.DEFEATED or combat.ticks%3==0:
+		_sync_hud()
 	queue_redraw()
 
 func steer_by(relative: Vector2) -> void:
@@ -186,8 +209,8 @@ func _on_action() -> void:
 func _sync_hud() -> void:
 	match run.phase:
 		RunState.Phase.READY:
-			state_label.text = "Practice mode • v0.6.0"
-			action_button.text = "Start"
+			state_label.text = "SKYBOUND / PRACTICE"
+			action_button.text = "Begin flight"
 		RunState.Phase.RUNNING:
 			state_label.text = (("Raid" if online_mode=="raid" else "Online") if online_run else "Practice")+" | %d pts • %d coins • W%d" % [combat.score,combat.coins,combat.wave]
 		RunState.Phase.PAUSED:
@@ -195,7 +218,7 @@ func _sync_hud() -> void:
 			action_button.text = "Resume"
 		RunState.Phase.DEFEATED:
 			state_label.text = "Score %d   Coins %d   Best %d" % [combat.score, combat.coins, best_score]
-			action_button.text = "Retry"
+			action_button.text = "Fly again"
 	pause_button.disabled = run.phase != RunState.Phase.RUNNING and run.phase != RunState.Phase.PAUSED
 	pause_button.text = "Resume" if run.phase == RunState.Phase.PAUSED else "Pause"
 	action_button.visible = run.phase != RunState.Phase.RUNNING
@@ -205,6 +228,11 @@ func _sync_hud() -> void:
 		hint.text = "Drag to steer • auto-fire"
 	if is_instance_valid(menu):
 		menu.visible = run.phase == RunState.Phase.READY or run.phase == RunState.Phase.DEFEATED
+		home_panel.visible=menu.visible
+		results_label.visible=run.phase==RunState.Phase.DEFEATED
+		if results_label.visible:
+			results_label.text="FLIGHT REPORT   /   %d POINTS\n%d coins  •  Wave %d  •  %d bosses" % [combat.score,combat.coins,combat.wave,combat.bosses_defeated]
+		pause_button.visible=run.phase==RunState.Phase.RUNNING or run.phase==RunState.Phase.PAUSED
 		skill_button.visible = run.phase == RunState.Phase.RUNNING and combat.character_id in ["ascendant","echo","glacier","rebound"]
 		skill_button.disabled = combat.charge < 10
 		skill_button.text = "%d/10" % combat.charge if combat.charge < 10 else "Skill"
@@ -243,17 +271,20 @@ func _draw() -> void:
 		var speed := 0.6 + float(i % 3) * 0.5
 		p.y = fposmod(p.y + float(run.ticks) * speed, WORLD_SIZE.y)
 		draw_circle(p, 1.0 + float(i % 3) * 0.5, Color("#546c90"))
+	if run.phase==RunState.Phase.READY:
+		return
 	_draw_combat()
+	effects.paint(self)
 	draw_circle(player_position, 27.0, Color(0.2, 0.6, 1.0, 0.13))
 	var spec := Catalog.character(combat.character_id)
 	var flap := sin(float(run.ticks)*0.15)*3.0
 	if run.phase == RunState.Phase.DEFEATED:
 		flap += 9.0
-	_draw_sprite(str(spec["id"]),Color(spec["color"]).darkened(0.45) if run.phase == RunState.Phase.DEFEATED else Color(spec["color"]),player_position+Vector2(0,flap),Vector2(66,70))
+	_draw_sprite(str(spec["id"]),Color(spec["color"]).darkened(0.45) if run.phase == RunState.Phase.DEFEATED else Color(spec["color"]),player_position+Vector2(0,flap),Vector2(66,70),int(run.ticks/7))
 	for slot in range(combat.pet_ids.size()):
 		var id := str(combat.pet_ids[slot])
 		if not id.is_empty():
-			_draw_sprite("pet",Color("#eac981") if slot==0 else Color("#94ddff"),player_position+Vector2(-40 if slot==0 else 40,8+flap),Vector2(35,35))
+			_draw_sprite("pet",Color("#eac981") if slot==0 else Color("#94ddff"),player_position+Vector2(-40 if slot==0 else 40,8+flap),Vector2(35,35),int(run.ticks/8)+slot)
 	if combat.active("rush") or combat.active("shield"):
 		draw_arc(player_position,29,0,TAU,32,Color("#c7f9ff"),3,true)
 	if not combat.blade.is_empty():
@@ -271,7 +302,7 @@ func _draw_combat() -> void:
 		var color := Color("#e88c75") if bool(enemy["reward"]) else Color("#bb8ce8")
 		if int(enemy["flash"]) > 0:
 			color = Color.WHITE
-		_draw_sprite("enemy",color,p,Vector2(radius*2.3,radius*2.3))
+		_draw_sprite("enemy",color,p,Vector2(radius*2.3,radius*2.3),int(run.ticks/10))
 		if enemy.get("kind","normal") != "normal":
 			var colors := {"ice":"#8fe3ff","toxic":"#94df77","shadow":"#9066d7","fire":"#f47d4e","bomb":"#ff5656","chest":"#ddaa44","armored":"#a6b2c2"}
 			draw_arc(p,radius+3,0,TAU,24,Color(colors.get(enemy["kind"],"#ffffff")),3,true)
@@ -312,7 +343,7 @@ func _draw_combat() -> void:
 	if not combat.boss.is_empty():
 		var b: Dictionary = combat.boss
 		var p: Vector2 = b["pos"]
-		_draw_sprite("boss",Color("#f16d88") if bool(b["warning"]) else Color("#9367db"),p,Vector2(112,112))
+		_draw_sprite("boss",Color("#f16d88") if bool(b["warning"]) else Color("#9367db"),p,Vector2(112,112),int(run.ticks/12))
 		draw_arc(p,48,0,TAU,32,Color("#ffe0b5"),3,true)
 		var ratio := float(b["hp"])/float(b["max_hp"])
 		draw_rect(Rect2(70,127,340,8),Color("#394660"))
@@ -324,95 +355,159 @@ func _settle_run() -> void:
 	_refresh_wallet()
 
 func _build_menu() -> void:
-	menu = VBoxContainer.new()
-	menu.position = Vector2(24,105)
-	menu.size = Vector2(432,260)
-	$HUD.add_child(menu)
-	wallet_label = Label.new()
+	for node in [$HUD/Title,state_label,pause_button,action_button,hint]:
+		node.theme=mobile_theme
+	VisualTheme.primary(action_button)
+	hud_back=Panel.new()
+	hud_back.position=Vector2(12,9)
+	hud_back.size=Vector2(456,89)
+	hud_back.add_theme_stylebox_override("panel",VisualTheme.style(Color(0.045,0.075,0.14,0.92),Color("#415c78"),16))
+	hud_back.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	$HUD.add_child(hud_back)
+	$HUD.move_child(hud_back,0)
+	home_panel=PanelContainer.new()
+	home_panel.theme=mobile_theme
+	home_panel.position=Vector2(18,108)
+	home_panel.size=Vector2(444,510)
+	$HUD.add_child(home_panel)
+	home_scroll=ScrollContainer.new()
+	home_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	home_panel.add_child(home_scroll)
+	menu=VBoxContainer.new()
+	menu.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	home_scroll.add_child(menu)
+	wallet_label=Label.new()
+	wallet_label.add_theme_color_override("font_color",VisualTheme.GOLD)
+	wallet_label.add_theme_font_size_override("font_size",16)
+	wallet_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	menu.add_child(wallet_label)
-	var section := Label.new()
-	section.text = "FLIGHT CREW  /  SELECT YOUR LOADOUT"
-	section.add_theme_color_override("font_color",Color("#95b4cd"))
+	results_label=Label.new()
+	results_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	results_label.add_theme_color_override("font_color",VisualTheme.GOLD)
+	menu.add_child(results_label)
+	var preview_row:=HBoxContainer.new()
+	menu.add_child(preview_row)
+	crew_preview=TextureRect.new()
+	crew_preview.custom_minimum_size=Vector2(98,98)
+	crew_preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	crew_preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview_row.add_child(crew_preview)
+	crew_name=Label.new()
+	crew_name.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	crew_name.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	preview_row.add_child(crew_name)
+	var section:=Label.new()
+	section.text="FLIGHT CREW"
+	section.add_theme_color_override("font_color",VisualTheme.GOLD)
 	menu.add_child(section)
-	character_picker = OptionButton.new()
+	character_picker=OptionButton.new()
+	character_picker.custom_minimum_size.y=44
+	character_picker.item_selected.connect(_preview_changed)
 	menu.add_child(character_picker)
 	for i in range(2):
-		var picker := OptionButton.new()
+		var picker:=OptionButton.new()
+		picker.custom_minimum_size.y=44
 		pet_pickers.append(picker)
 		menu.add_child(picker)
-	assist_picker = CheckButton.new()
-	assist_picker.text = "Assist mode (separate best)"
-	assist_picker.button_pressed = bool(profile.data["assist"])
+	assist_picker=CheckButton.new()
+	assist_picker.text="Assist mode • separate best"
+	assist_picker.button_pressed=bool(profile.data["assist"])
 	menu.add_child(assist_picker)
-	var actions := HBoxContainer.new()
+	var actions:=GridContainer.new()
+	actions.columns=2
 	menu.add_child(actions)
 	for entry in ["Hatch","Evolve 1","Collection","Quest"]:
-		var b := Button.new()
-		b.text = entry
+		var b:=Button.new()
+		b.text=entry
+		b.custom_minimum_size=Vector2(190,42)
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_menu_action.bind(entry))
 		actions.add_child(b)
-	menu_message = Label.new()
-	menu_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	menu_message.text = "Egg: 30 coins or earned egg. Common 40% / Rare 45% / Epic 15%."
+	menu_message=Label.new()
+	menu_message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	menu_message.text="Earn coins through flight. Hatch an egg for 30 coins."
 	menu.add_child(menu_message)
-	var settings_row := HBoxContainer.new()
-	menu.add_child(settings_row)
-	sfx_toggle = CheckButton.new()
-	sfx_toggle.text = "SFX"
-	sfx_toggle.button_pressed = bool(profile.data["sfx"])
-	settings_row.add_child(sfx_toggle)
-	music_toggle = CheckButton.new()
-	music_toggle.text = "Music"
-	music_toggle.button_pressed = bool(profile.data["music"])
-	settings_row.add_child(music_toggle)
+	var links:=GridContainer.new()
+	links.columns=2
+	menu.add_child(links)
+	for item in [["Settings",_open_settings],["Records",_show_records],["Online",_open_online]]:
+		var b:=Button.new()
+		b.text=item[0]
+		b.custom_minimum_size=Vector2(190,42)
+		b.pressed.connect(item[1])
+		links.add_child(b)
+	settings_dialog=AcceptDialog.new()
+	settings_dialog.title="Settings / privacy"
+	settings_dialog.theme=mobile_theme
+	$HUD.add_child(settings_dialog)
+	var settings:=VBoxContainer.new()
+	settings.custom_minimum_size=Vector2(360,180)
+	settings_dialog.add_child(settings)
+	sfx_toggle=CheckButton.new()
+	sfx_toggle.text="Sound effects"
+	sfx_toggle.button_pressed=bool(profile.data["sfx"])
+	settings.add_child(sfx_toggle)
+	music_toggle=CheckButton.new()
+	music_toggle.text="Music"
+	music_toggle.button_pressed=bool(profile.data["music"])
+	settings.add_child(music_toggle)
 	record_toggle=CheckButton.new()
-	record_toggle.text="Local replay"
+	record_toggle.text="Save last practice replay"
 	record_toggle.button_pressed=bool(profile.data["record_replay"])
-	settings_row.add_child(record_toggle)
+	settings.add_child(record_toggle)
 	record_toggle.toggled.connect(_replay_consent)
-	var records_button := Button.new()
-	records_button.text="Records & privacy"
-	records_button.pressed.connect(_show_records)
-	menu.add_child(records_button)
-	var online_button:=Button.new()
-	online_button.text="Online account / social / Challenge"
-	online_button.pressed.connect(_open_online)
-	menu.add_child(online_button)
+	sfx_toggle.toggled.connect(_audio_change)
+	music_toggle.toggled.connect(_audio_change)
 	online_panel=OnlinePanel.new()
+	online_panel.theme=mobile_theme
 	$HUD.add_child(online_panel)
 	online_panel.setup(profile)
 	online_panel.challenge_ready.connect(_start_online)
 	status_dialog=AcceptDialog.new()
 	status_dialog.title="Local records"
+	status_dialog.theme=mobile_theme
 	$HUD.add_child(status_dialog)
-	sfx_toggle.toggled.connect(_audio_change)
-	music_toggle.toggled.connect(_audio_change)
-	shop_dialog = AcceptDialog.new()
-	shop_dialog.title = "Collection & shop"
-	shop_dialog.size = Vector2i(440,650)
+	shop_dialog=AcceptDialog.new()
+	shop_dialog.title="Collection / shop"
+	shop_dialog.theme=mobile_theme
 	$HUD.add_child(shop_dialog)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(408,540)
+	var scroll:=ScrollContainer.new()
+	scroll.custom_minimum_size=Vector2(408,540)
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	shop_dialog.add_child(scroll)
-	shop_items = VBoxContainer.new()
-	shop_items.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shop_items=VBoxContainer.new()
+	shop_items.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	scroll.add_child(shop_items)
-	boost_label = Label.new()
-	boost_label.position = Vector2(20,88)
-	boost_label.add_theme_font_size_override("font_size",14)
-	boost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boost_label=Label.new()
+	boost_label.position=Vector2(20,84)
+	boost_label.size=Vector2(440,28)
+	boost_label.add_theme_font_size_override("font_size",12)
+	boost_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	$HUD.add_child(boost_label)
-	skill_button = Button.new()
-	skill_button.text = "Rush"
-	skill_button.position = Vector2(382,760)
-	skill_button.size = Vector2(80,52)
+	skill_button=Button.new()
+	skill_button.theme=mobile_theme
+	skill_button.position=Vector2(376,754)
+	skill_button.size=Vector2(86,58)
 	skill_button.pressed.connect(_request_skill)
 	$HUD.add_child(skill_button)
-	# Leave space for the menu and the retry button.
-	action_button.position = Vector2(130,620)
-	hint.position = Vector2(24,685)
+	action_button.position=Vector2(24,638)
+	action_button.size=Vector2(432,65)
+	hint.position=Vector2(24,713)
+	hint.size=Vector2(432,52)
+	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_rebuild_pickers()
 	_refresh_wallet()
+	_preview_changed(0)
+
+func _open_settings() -> void:
+	settings_dialog.popup_centered(Vector2i(396,260))
+
+func _preview_changed(_index: int) -> void:
+	if not is_instance_valid(crew_preview):
+		return
+	var item:=Catalog.character(_selected_id(character_picker))
+	crew_preview.texture=sprite_bank.texture(str(item["id"]),Color(item["color"]))
+	crew_name.text="%s\n%s" % [str(item["name"]).to_upper(),item["role"]]
 
 func _selected_id(picker: OptionButton) -> String:
 	if picker.selected < 0:
@@ -449,6 +544,7 @@ func _rebuild_pickers() -> void:
 			picker.set_item_metadata(index,id)
 			if previous == id:
 				picker.select(index)
+	_preview_changed(0)
 
 func _save_loadout() -> bool:
 	var pets: Array = [_selected_id(pet_pickers[0]),_selected_id(pet_pickers[1])]
@@ -457,7 +553,7 @@ func _save_loadout() -> bool:
 func _refresh_wallet() -> void:
 	if not is_instance_valid(wallet_label):
 		return
-	wallet_label.text = "Coins %d  Eggs %d  Energy %d  Best %d" % [int(profile.data["coins"]),int(profile.data["eggs"]),int(profile.data["energy"]),int(profile.data["best"])]
+	wallet_label.text = "COINS %d   EGGS %d   ENERGY %d   BEST %d" % [int(profile.data["coins"]),int(profile.data["eggs"]),int(profile.data["energy"]),int(profile.data["best"])]
 
 func _menu_action(action: String) -> void:
 	var ok := false
@@ -477,13 +573,10 @@ func _menu_action(action: String) -> void:
 	_rebuild_pickers()
 	_refresh_wallet()
 
-func _draw_sprite(kind: String, tint: Color, p: Vector2, dimensions: Vector2) -> void:
-	var key := kind+tint.to_html()
-	if not textures.has(key):
-		textures[key] = Art.texture(kind,tint)
-	var texture: Texture2D = textures[key]
-	if texture != null:
-		draw_texture_rect(texture,Rect2(p-dimensions*0.5,dimensions),false)
+func _draw_sprite(kind: String, tint: Color, p: Vector2, dimensions: Vector2, frame: int=0) -> void:
+	var texture_value:=sprite_bank.texture(kind,tint,frame)
+	if texture_value!=null:
+		draw_texture_rect(texture_value,Rect2(p-dimensions*0.5,dimensions),false)
 	else:
 		draw_circle(p,dimensions.x*0.25,tint)
 
@@ -504,7 +597,11 @@ func _open_collection() -> void:
 		var b := Button.new()
 		var id := str(item["id"])
 		var owned: bool = profile.data["owned"].has(id)
-		b.text = "%s | %s" % [item["name"],"Owned" if owned else ("%d score + %d coins" % [int(item["gate"]),int(item["price"])])]
+		b.text = "%s • %s\n%s" % [item["name"],item["role"],"Owned" if owned else ("%d score + %d coins" % [int(item["gate"]),int(item["price"])])]
+		b.icon=sprite_bank.texture(id,Color(item["color"]))
+		b.add_theme_constant_override("icon_max_width",54)
+		b.custom_minimum_size.y=68
+		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = owned or int(profile.data["best"])<int(item["gate"]) or int(profile.data["coins"])<int(item["price"])
 		b.pressed.connect(_buy_character.bind(id))
 		shop_items.add_child(b)
@@ -514,9 +611,19 @@ func _open_collection() -> void:
 	for pet in Catalog.PETS:
 		var id := str(pet["id"])
 		var counts: Array = profile.data["stacks"].get(id,[0,0,0])
-		var label := Label.new()
-		label.text = "%s • %s • %d / %d / %d" % [pet["name"],pet["rarity"],int(counts[0]),int(counts[1]),int(counts[2])]
-		shop_items.add_child(label)
+		var card:=HBoxContainer.new()
+		shop_items.add_child(card)
+		var portrait:=TextureRect.new()
+		portrait.custom_minimum_size=Vector2(48,48)
+		portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		portrait.texture=sprite_bank.texture("pet",Color("#b2c8fa") if pet["rarity"]=="Rare" else (Color("#e7b2f4") if pet["rarity"]=="Epic" else Color("#d7dfd0")))
+		card.add_child(portrait)
+		var label:=Label.new()
+		label.text="%s • %s\n%s / stages %d · %d · %d" % [pet["name"],pet["rarity"],pet["role"],int(counts[0]),int(counts[1]),int(counts[2])]
+		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		card.add_child(label)
 	shop_dialog.popup_centered(Vector2i(440,650))
 
 func _buy_character(id: String) -> void:
@@ -563,6 +670,7 @@ func _start_online(spec: Dictionary) -> void:
 	settlement_ok=true
 	combat.configure("fairy",["spark","wisp"],{},0,false,0.0)
 	combat.reset(seed_value)
+	effects.reset()
 	recorder.begin(seed_value,combat)
 	pending_skill=false
 	player_position=PLAYER_START

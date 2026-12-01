@@ -84,3 +84,6 @@
 - New passing suites cover account-bound practice sync and receipt persistence, trusted starter replay validation and tampering rejection, standalone online panel and gameplay scene initialization, practice startup without network, actual boss damage excluding overkill, trusted computed boss damage, account-scoped durable attempt reload, wrong-attempt refusal, receipt persistence, replay removal and discard.
 - Prior six suites passed again. Single-seed score 760, coins 20, wave 6, bosses 0, ticks 863, peak entities 42; hatch counts 1967/2296/737 of 5000; six-seed total score 5685, peak entities 51.
 - No gameplay/backend source changes in this documentation checkpoint. PostgreSQL fixtures, Edge API, worker process, actual server auth and raid transactions, network concurrency, security review, GUI/touch/audio, final artwork and Android export/device tests remain pending. No hosted project modified.
+
+## v0.7.0 source checkpoint
+- Presentation and asset import pipeline, bounded effects, experimental comparison bot and ninth suite added. Android debug preset bumped; no build performed. No competitive ruleset or backend changes. Source only; no new runtime evidence. See PRESENTATION_V070.md.

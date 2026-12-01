@@ -12,16 +12,18 @@ offset_left = 20.0
 offset_top = 18.0
 offset_right = 340.0
 offset_bottom = 55.0
-theme_override_font_sizes/font_size = 25
+theme_override_font_sizes/font_size = 29
 text = "ABOVE ALL"
+mouse_filter = 2
 
 [node name="StateLabel" type="Label" parent="HUD"]
 offset_left = 20.0
 offset_top = 55.0
 offset_right = 340.0
 offset_bottom = 83.0
+mouse_filter = 2
 theme_override_font_sizes/font_size = 16
-text = "Foundation"
+text = "SKYBOUND / PRACTICE"
 
 [node name="PauseButton" type="Button" parent="HUD"]
 offset_left = 366.0

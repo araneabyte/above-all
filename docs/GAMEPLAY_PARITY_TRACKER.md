@@ -174,3 +174,7 @@ Online panel and account-bound practice receipts, starter Challenge issuance and
 ## v0.6.0 checkpoint
 
 Candidate async shared raid HP contribution through trusted replay boss damage, account-scoped durable finished replay and submission status, local discard, candidate SQL generation defect repair, Android version bump. All eight Godot suites passed at 73ddc12 per owner terminal evidence on 2026-12-01. SQL fixtures and live service tests remain unexecuted. Row acceptance criteria remain conservative. Not real-time multiplayer, no distinct raid arena, no live deployment or secure persistent login. No final art or ad provider.
+
+## v0.7.0 checkpoint
+
+Mobile home and collection refresh, separate settings, preview/results, clearer HUD, four-phase procedural animation/fallback asset bank, bounded visual effects, optional RGBA asset import, experimental bot benchmark and debug export preparation. No competitive balance/ruleset changes, final art/audio, physical device profiling or live backend. Nine Godot suites pending execution.
