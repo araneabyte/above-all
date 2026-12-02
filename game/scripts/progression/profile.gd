@@ -31,7 +31,7 @@ const MILESTONES := [
 ]
 
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"motion":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"prior_collection_best":0,"prior_collection_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false,"aime_experiments":false,"aime_install_id":""}
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"entry_seen":false,"local_name":"Player","local_avatar":"","motion":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"prior_collection_best":0,"prior_collection_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false,"aime_experiments":false,"aime_install_id":""}
 
 func _read_snapshot(location: String) -> Dictionary:
 	if not FileAccess.file_exists(location):
@@ -59,6 +59,9 @@ func load_profile() -> void:
 			data[key]=parsed[key]
 		elif data[key] is int and parsed.get(key) is float:
 			data[key]=maxi(0,int(parsed[key]))
+	# Existing journals predate the welcome screen; do not interrupt returning players.
+	if not parsed.is_empty() and not parsed.has("entry_seen"):
+		data["entry_seen"]=true
 	_ensure_stacks()
 	_ensure_instances()
 	_ensure_score_version()
@@ -88,6 +91,8 @@ func save_profile() -> bool:
 		if not bool(data["record_replay"]):
 			prior["record_replay"]=false
 			prior["last_replay"]={}
+		if str(data["local_avatar"]).is_empty():
+			prior["local_avatar"]=""
 		var backup_temp:=path+".bak.tmp"
 		if not _write_snapshot(backup_temp,JSON.stringify(prior)) or not _replace(backup_temp,path+".bak"):
 			return false
@@ -329,10 +334,29 @@ func practice_damage(id: String) -> int:
 	return mini(49,mini(8,floori(float(data["xp"].get(id,0))/200.0))+int(data["upgrades"].get(id,0)))
 
 func set_preference(key: String,value: bool) -> bool:
-	if not key in ["motion","seen_training"]:
+	if not key in ["motion","seen_training","entry_seen"]:
 		return false
 	var previous:=data.duplicate(true)
 	data[key]=value
+	return commit(previous)
+
+func set_local_name(value: String) -> bool:
+	var cleaned:=value.strip_edges()
+	if cleaned.is_empty() or cleaned.length()>24 or cleaned.contains("\n") or cleaned.contains("\r"):
+		return false
+	var previous:=data.duplicate(true)
+	data["local_name"]=cleaned
+	return commit(previous)
+
+func set_local_avatar(value: String) -> bool:
+	if value.length()>180000:
+		return false
+	if not value.is_empty():
+		var decoded:=Image.new()
+		if decoded.load_png_from_buffer(Marshalls.base64_to_raw(value))!=OK or decoded.get_size()!=Vector2i(128,128):
+			return false
+	var previous:=data.duplicate(true)
+	data["local_avatar"]=value
 	return commit(previous)
 
 func set_audio(sfx: bool, music: bool) -> bool:

@@ -4,6 +4,7 @@ const Catalog = preload("res://scripts/data/catalog.gd")
 const Replay = preload("res://scripts/intelligence/run_replay.gd")
 signal challenge_ready(spec: Dictionary)
 signal policy_envelope(envelope: Dictionary)
+signal account_authenticated
 var client: Client
 var profile: RefCounted
 var url: LineEdit
@@ -30,10 +31,11 @@ var pending_attempt: String=""
 var active_attempt: String=""
 var active_scope: String=""
 var busy: bool=false
+var dev_online: bool=false
 
 func setup(owner_profile: RefCounted) -> void:
 	profile=owner_profile
-	title="Online flights"
+	title="Account & online play"
 	size=Vector2i(438,740)
 	client=Client.new()
 	add_child(client)
@@ -50,6 +52,9 @@ func setup(owner_profile: RefCounted) -> void:
 	url=_field(content,"https://project.supabase.co")
 	key=_field(content,"sb_publishable_…")
 	key.secret=true
+	dev_online=OS.get_cmdline_user_args().has("--dev-online")
+	url.text=str(ProjectSettings.get_setting("above_all/online/project_url",""))
+	key.text=str(ProjectSettings.get_setting("above_all/online/publishable_key",""))
 	user=_field(content,"Username (3–6 characters)")
 	user.max_length=6
 	pin=_field(content,"Seven-digit PIN / new PIN")
@@ -138,8 +143,10 @@ func _refresh() -> void:
 	var signed_in: bool=not client.token.is_empty()
 	for button in auth_buttons:
 		button.disabled=busy or signed_in
+		button.visible=not signed_in
 	for button in online_buttons:
 		button.disabled=busy or not signed_in
+		button.visible=signed_in
 	raid_items.visible=signed_in and not busy
 	url.editable=not signed_in and not busy
 	key.editable=url.editable
@@ -147,12 +154,19 @@ func _refresh() -> void:
 	pin.editable=url.editable
 	recovery.editable=url.editable
 	remember_session.disabled=not url.editable
+	remember_session.visible=Client.Vault.available() and not signed_in
+	url.visible=dev_online and not signed_in
+	key.visible=url.visible
+	user.visible=not signed_in
+	pin.visible=not signed_in
+	recovery.visible=not signed_in
+	other.visible=signed_in
 	if is_instance_valid(policy_button):
-		policy_button.visible=policy_refresh_enabled
+		policy_button.visible=policy_refresh_enabled and signed_in
 
 func _auth(action: String) -> void:
 	if not client.configure(url.text.strip_edges(),key.text.strip_edges()):
-		status.text="Use a dedicated HTTPS Supabase URL and publishable key."
+		status.text="Online service is not configured. You can still play offline." if not dev_online else "Use a dedicated HTTPS Supabase URL and publishable key."
 		return
 	var payload: Dictionary={"username":user.text.strip_edges(),"pin":pin.text}
 	if action=="recover":
@@ -302,6 +316,7 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 			_restore_attempt()
 			if client.remember and not bool(body.get("remembered",false)):
 				status.text="Could not remember this session on this device."
+			account_authenticated.emit()
 			output.text="Signed in as "+str(client.username)
 			if body.has("recovery"):
 				output.text+="\nSave this new recovery code privately (shown now):\n"+str(body["recovery"])

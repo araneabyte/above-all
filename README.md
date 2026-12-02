@@ -31,3 +31,11 @@ Run `python3 tools/validate_release.py --android` for the consolidated source co
 - [Sprite attachment guide](docs/SPRITE_ATTACHMENT_GUIDE.md)
 - [Stabilization backlog](docs/STABILIZATION_BACKLOG_V080.md)
 - [Backend staging](docs/BACKEND_STAGING.md)
+
+## App interface completion (first source batch)
+
+First launch offers Continue as Guest or the existing account panel. Returning journals are preserved. Home now has separate Characters and Store shortcuts; earned-coin character purchases require confirmation. The local player profile supports a display name and a center-cropped 128 px PNG avatar imported from a PNG/JPEG. It does not sync identity to the server. Android photo picker behavior requires device testing.
+
+Normal players never see endpoint/key input fields. To configure online access, set project settings `above_all/online/project_url` and `above_all/online/publishable_key` at build time (public publishable key only). For staging diagnostics, run Godot with `-- --dev-online` to expose the existing manual fields. Without configuration, guest play remains available. Existing username/PIN/recovery contract is unchanged.
+
+Source candidate only: run the existing progression smoke suite and full validation on the owner Mac. Interactive onboarding, full home redesign, backend profile sync, real account deletion/deactivation/reactivation, notification delivery, guest/account reconciliation and Android photo-picker QA remain open. No hosted backend or economy/combat rules changed.

@@ -63,6 +63,15 @@ var leave_flight: Button
 var leave_dialog: ConfirmationDialog
 var hud_notice: String=""
 var settings_dialog: AcceptDialog
+var welcome_dialog: AcceptDialog
+var player_dialog: AcceptDialog
+var player_button: Button
+var player_name: LineEdit
+var avatar_preview: TextureRect
+var avatar_picker: FileDialog
+var profile_status: Label
+var purchase_dialog: ConfirmationDialog
+var purchase_id: String=""
 var quest_dialog: AcceptDialog
 var trial_dialog: AcceptDialog
 var trial_items: VBoxContainer
@@ -155,6 +164,9 @@ func _ready() -> void:
 	if profile.recovered_backup or not profile.last_error.is_empty():
 		hud_notice="Loaded the previous flight journal." if profile.recovered_backup else profile.last_error
 	_sync_hud()
+	online_panel.resume_if_remembered()
+	if not bool(profile.data["entry_seen"]) and online_panel.client.token.is_empty() and DisplayServer.get_name()!="headless":
+		welcome_dialog.popup_centered(Vector2i(410,260))
 
 func _generate_stars(seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -792,6 +804,11 @@ func _build_menu() -> void:
 	menu=VBoxContainer.new()
 	menu.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	home_scroll.add_child(menu)
+	player_button=Button.new()
+	player_button.custom_minimum_size.y=42
+	player_button.add_theme_constant_override("icon_max_width",32)
+	player_button.pressed.connect(_open_player_profile)
+	menu.add_child(player_button)
 	wallet_label=Label.new()
 	wallet_label.add_theme_color_override("font_color",VisualTheme.GOLD)
 	wallet_label.add_theme_font_size_override("font_size",16)
@@ -836,7 +853,7 @@ func _build_menu() -> void:
 	menu.add_child(mode_label)
 	var navigation:=HBoxContainer.new()
 	menu.add_child(navigation)
-	for item in [["Crew",_open_crew],["Collection",_open_collection],["Online",_open_online]]:
+	for item in [["Crew",_open_crew],["Characters",_open_characters],["Store",_open_store]]:
 		var button:=Button.new()
 		button.text=item[0]
 		button.custom_minimum_size.y=46
@@ -846,7 +863,7 @@ func _build_menu() -> void:
 		navigation.add_child(button)
 	var utilities:=HBoxContainer.new()
 	menu.add_child(utilities)
-	for item in [["Quests",_open_quests],["Records",_show_records],["Settings",_open_settings]]:
+	for item in [["Quests",_open_quests],["Records",_show_records],["Online",_open_online],["Settings",_open_settings]]:
 		var button:=Button.new()
 		button.text=item[0]
 		button.custom_minimum_size.y=44
@@ -955,6 +972,7 @@ func _build_menu() -> void:
 	online_panel.theme=mobile_theme
 	$HUD.add_child(online_panel)
 	online_panel.setup(profile)
+	online_panel.account_authenticated.connect(_finish_entry)
 	online_panel.challenge_ready.connect(_start_online)
 	online_panel.policy_envelope.connect(_receive_policy)
 	if policy_store.configured():
@@ -982,6 +1000,11 @@ func _build_menu() -> void:
 	shop_items=VBoxContainer.new()
 	shop_items.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	collection_scroll.add_child(shop_items)
+	purchase_dialog=ConfirmationDialog.new()
+	purchase_dialog.title="Confirm purchase"
+	purchase_dialog.theme=mobile_theme
+	purchase_dialog.confirmed.connect(_purchase_confirmed)
+	shop_dialog.add_child(purchase_dialog)
 	quest_dialog=AcceptDialog.new()
 	quest_dialog.title="Quests"
 	quest_dialog.theme=mobile_theme
@@ -1020,6 +1043,7 @@ func _build_menu() -> void:
 	training_dialog.title="How to fly"
 	training_dialog.theme=mobile_theme
 	$HUD.add_child(training_dialog)
+	_build_entry_and_profile()
 	leave_dialog=ConfirmationDialog.new()
 	leave_dialog.title="Leave this flight?"
 	leave_dialog.theme=mobile_theme
@@ -1059,6 +1083,126 @@ func _build_menu() -> void:
 	_rebuild_pickers()
 	_refresh_wallet()
 	_preview_changed(0)
+
+func _build_entry_and_profile() -> void:
+	welcome_dialog=AcceptDialog.new()
+	welcome_dialog.title="Welcome to Above All"
+	welcome_dialog.theme=mobile_theme
+	welcome_dialog.dialog_text="Play offline as a guest, or sign in for online ranks and raids. Guest progress stays on this device."
+	welcome_dialog.ok_button_text="Continue as Guest"
+	welcome_dialog.add_button("Sign in / Create account",true,"account")
+	welcome_dialog.confirmed.connect(_finish_entry)
+	welcome_dialog.custom_action.connect(_welcome_action)
+	$HUD.add_child(welcome_dialog)
+	player_dialog=AcceptDialog.new()
+	player_dialog.title="Player profile"
+	player_dialog.theme=mobile_theme
+	player_dialog.ok_button_text="Save name"
+	$HUD.add_child(player_dialog)
+	var content:=VBoxContainer.new()
+	content.custom_minimum_size=Vector2(360,280)
+	player_dialog.add_child(content)
+	avatar_preview=TextureRect.new()
+	avatar_preview.custom_minimum_size=Vector2(100,100)
+	avatar_preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	avatar_preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	content.add_child(avatar_preview)
+	player_name=LineEdit.new()
+	player_name.placeholder_text="Display name"
+	player_name.max_length=24
+	content.add_child(player_name)
+	var photo:=Button.new()
+	photo.text="Choose profile picture"
+	photo.pressed.connect(_choose_avatar)
+	content.add_child(photo)
+	var remove:=Button.new()
+	remove.text="Remove profile picture"
+	remove.pressed.connect(_remove_avatar)
+	content.add_child(remove)
+	var account:=Button.new()
+	account.text="Manage online account"
+	account.pressed.connect(_profile_account)
+	content.add_child(account)
+	profile_status=Label.new()
+	profile_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(profile_status)
+	player_dialog.confirmed.connect(_save_player_name)
+	avatar_picker=FileDialog.new()
+	avatar_picker.title="Choose PNG or JPEG"
+	avatar_picker.access=FileDialog.ACCESS_FILESYSTEM
+	avatar_picker.file_mode=FileDialog.FILE_MODE_OPEN_FILE
+	avatar_picker.filters=PackedStringArray(["*.png ; PNG images","*.jpg,*.jpeg ; JPEG images"])
+	avatar_picker.use_native_dialog=true
+	avatar_picker.file_selected.connect(_load_avatar)
+	player_dialog.add_child(avatar_picker)
+	_refresh_identity()
+
+func _welcome_action(action: StringName) -> void:
+	if action=="account":
+		welcome_dialog.hide()
+		_open_online()
+
+func _finish_entry() -> void:
+	if not bool(profile.data["entry_seen"]) and not profile.set_preference("entry_seen",true):
+		hud_notice="Could not save welcome preference. Local journal preserved."
+	_sync_hud()
+
+func _open_player_profile() -> void:
+	player_name.text=str(profile.data["local_name"])
+	profile_status.text="Local profile. Not synced to your online account."
+	player_dialog.popup_centered(Vector2i(410,430))
+
+func _profile_account() -> void:
+	player_dialog.hide()
+	_open_online()
+
+func _save_player_name() -> void:
+	if profile.set_local_name(player_name.text):
+		_refresh_identity()
+	else:
+		_notice("Name could not be saved. Use 1–24 characters.")
+
+func _refresh_identity() -> void:
+	player_button.text=str(profile.data["local_name"])+"  ·  Profile"
+	var texture: Texture2D=null
+	var stored:=str(profile.data["local_avatar"])
+	if not stored.is_empty() and stored.length()<=180000:
+		var image:=Image.new()
+		if image.load_png_from_buffer(Marshalls.base64_to_raw(stored))==OK and image.get_size()==Vector2i(128,128):
+			texture=ImageTexture.create_from_image(image)
+	player_button.icon=texture
+	avatar_preview.texture=texture
+
+func _choose_avatar() -> void:
+	avatar_picker.popup_centered(Vector2i(410,600))
+
+func _load_avatar(path: String) -> void:
+	var source:=FileAccess.open(path,FileAccess.READ)
+	if source==null or source.get_length()>8*1024*1024:
+		profile_status.text="Choose a readable PNG or JPEG smaller than 8 MB."
+		return
+	var bytes:=source.get_buffer(source.get_length())
+	source.close()
+	var image:=Image.new()
+	var err:=image.load_png_from_buffer(bytes) if path.get_extension().to_lower()=="png" else image.load_jpg_from_buffer(bytes)
+	if err!=OK or image.is_empty() or image.get_width()>4096 or image.get_height()>4096:
+		profile_status.text="Unsupported image or dimensions larger than 4096 pixels."
+		return
+	var side:=mini(image.get_width(),image.get_height())
+	var square:=image.get_region(Rect2i(floori((image.get_width()-side)*0.5),floori((image.get_height()-side)*0.5),side,side))
+	square.resize(128,128,Image.INTERPOLATE_LANCZOS)
+	if profile.set_local_avatar(Marshalls.raw_to_base64(square.save_png_to_buffer())):
+		_refresh_identity()
+		profile_status.text="Profile picture saved on this device."
+	else:
+		profile_status.text="Picture could not be saved."
+
+func _remove_avatar() -> void:
+	if profile.set_local_avatar(""):
+		_refresh_identity()
+		profile_status.text="Profile picture removed."
+	else:
+		profile_status.text="Picture could not be removed."
 
 func _ask_leave() -> void:
 	leave_dialog.dialog_text="An unfinished online attempt can be abandoned from Online." if online_run else "Return to the hangar without this flight’s earnings?"
@@ -1348,21 +1492,44 @@ func _audio_change(_enabled: bool) -> void:
 	else:
 		menu_message.text = "Audio settings could not be saved."
 
+func _open_characters() -> void:
+	collection_tabs.select(0)
+	_switch_collection(0)
+
+func _open_store() -> void:
+	_switch_collection(3)
+
 func _switch_collection(index: int) -> void:
 	collection_mode=index
 	collection_scroll.scroll_vertical=0
 	_open_collection()
 
 func _open_collection() -> void:
+	shop_dialog.title="Store" if collection_mode==3 else "Characters & companions"
+	collection_tabs.visible=collection_mode!=3
 	for child in shop_items.get_children():
 		shop_items.remove_child(child)
 		child.queue_free()
 	match collection_mode:
-		0:
+		0,3:
+			if collection_mode==3:
+				var balance:=Label.new()
+				balance.text="Earned coins: %d" % int(profile.data["coins"])
+				shop_items.add_child(balance)
+				var incubator:=Button.new()
+				incubator.text="Companion incubator"
+				incubator.pressed.connect(func() -> void:
+					collection_tabs.select(2)
+					_switch_collection(2)
+				)
+				shop_items.add_child(incubator)
 			for item in Catalog.CHARACTERS:
 				var b:=Button.new()
 				var id:=str(item["id"])
 				var owned: bool=profile.data["owned"].has(id)
+				if collection_mode==3 and owned:
+					b.free()
+					continue
 				var detail:="Firepower Lv %d" % (1+profile.practice_damage(id)) if owned else "%d best score + %d coins" % [Catalog.score_gate(item),int(item["price"])]
 				b.text="%s  ·  %s\n%s" % [item["name"],item["role"],detail]
 				b.icon=sprite_bank.object_texture("guardian_"+id,"idle",Color(item["color"]),0,id)
@@ -1370,7 +1537,7 @@ func _open_collection() -> void:
 				b.custom_minimum_size.y=62
 				b.alignment=HORIZONTAL_ALIGNMENT_LEFT
 				b.disabled=not owned and (not profile.guardian_gate_met(item) or int(profile.data["coins"])<int(item["price"]))
-				b.pressed.connect(_pick_character.bind(id) if owned else _buy_character.bind(id))
+				b.pressed.connect(_pick_character.bind(id) if owned else _confirm_character_purchase.bind(id))
 				shop_items.add_child(b)
 		1:
 			for pet in Catalog.PETS:
@@ -1456,11 +1623,24 @@ func _show_reveal(id: String,state: String,stage: int) -> void:
 	reveal_dialog.popup_centered(Vector2i(388,350))
 	audio.cue(state)
 
+func _confirm_character_purchase(id: String) -> void:
+	var item:=Catalog.character(id)
+	purchase_id=id
+	purchase_dialog.dialog_text="Unlock %s for %d earned coins?" % [item["name"],int(item["price"])]
+	purchase_dialog.popup_centered(Vector2i(360,170))
+
+func _purchase_confirmed() -> void:
+	var id:=purchase_id
+	purchase_id=""
+	if not id.is_empty():
+		_buy_character(id)
+
 func _buy_character(id: String) -> void:
 	if profile.unlock_premium(id):
 		menu_message.text = "Character unlocked."
 	else:
 		menu_message.text = "Purchase unavailable."
+		_notice("Purchase unavailable. Check your score requirement and coin balance.")
 	_rebuild_pickers()
 	_refresh_wallet()
 	_open_collection()
