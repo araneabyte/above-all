@@ -1,5 +1,6 @@
 extends Node
 # Opt-in transport. No URL or credential is bundled.
+const AUTH_ACTIONS := ["register","login","recover","reactivate"]
 const Vault = preload("res://scripts/online/session_vault.gd")
 var remember: bool=false
 var restored_session: bool=false
@@ -8,12 +9,14 @@ var endpoint: String = ""
 var publishable_key: String = ""
 var token: String = ""
 var username: String = ""
+var expires_at: int=0
 var request: HTTPRequest
 var pending: String = ""
 
 func _ready() -> void:
 	request=HTTPRequest.new()
 	request.timeout=15.0
+	request.max_redirects=0
 	request.body_size_limit=262144
 	add_child(request)
 	request.request_completed.connect(_on_completed)
@@ -39,6 +42,7 @@ func restore_session() -> bool:
 		return false
 	token=saved_token
 	username=saved_user
+	expires_at=int(saved["expires"])
 	remember=true
 	restored_session=true
 	return true
@@ -46,6 +50,7 @@ func restore_session() -> bool:
 func clear_local_session() -> bool:
 	token=""
 	username=""
+	expires_at=0
 	remember=false
 	restored_session=false
 	return Vault.clear()
@@ -77,12 +82,15 @@ func call_api(action: String,payload: Dictionary = {}) -> Error:
 		return ERR_UNCONFIGURED
 	if not pending.is_empty():
 		return ERR_BUSY
-	if action in ["register","login","recover"] and not valid_credentials(str(payload.get("username","")),str(payload.get("pin",""))):
+	if (action in AUTH_ACTIONS or action=="delete_account") and not valid_credentials(str(payload.get("username","")),str(payload.get("pin",""))):
 		return ERR_INVALID_PARAMETER
-	if not action in ["register","login","recover"] and token.is_empty():
-		return ERR_UNAUTHORIZED
+	if not action in AUTH_ACTIONS:
+		if expires_at>0 and expires_at<=int(Time.get_unix_time_from_system()):
+			clear_local_session()
+		if token.is_empty():
+			return ERR_UNAUTHORIZED
 	var headers:=PackedStringArray(["Content-Type: application/json","apikey: "+publishable_key])
-	if not token.is_empty() and not action in ["register","login","recover"]:
+	if not token.is_empty() and not action in AUTH_ACTIONS:
 		headers.append("Authorization: Bearer "+token)
 	pending=action
 	var err:=request.request(endpoint,headers,HTTPClient.METHOD_POST,JSON.stringify({"action":action,"payload":payload}))
@@ -100,18 +108,18 @@ func _on_completed(result: int,status: int,_headers: PackedStringArray,bytes: Pa
 	if not parsed is Dictionary:
 		completed.emit(action,status,{"ok":false,"code":"invalid_response"})
 		return
-	if status==200 and parsed.get("ok",false) and action in ["register","login","recover"]:
+	if status==200 and parsed.get("ok",false) and action in AUTH_ACTIONS and not bool(parsed.get("inactive",false)):
 		token=str(parsed.get("token",""))
 		username=str(parsed.get("username",""))
 		parsed.erase("token")
 		restored_session=false
+		expires_at=int(Time.get_unix_time_from_system())+int(parsed.get("expires_in",0))
 		if remember:
-			var expires:=int(Time.get_unix_time_from_system())+int(parsed.get("expires_in",0))
 			parsed["remembered"]=Vault.save({"project":endpoint.trim_suffix("/functions/v1/above-all-api"),
-				"key":publishable_key,"username":username,"token":token,"expires":expires})
-	elif status==401 and not action in ["register","login","recover"]:
+				"key":publishable_key,"username":username,"token":token,"expires":expires_at})
+	elif status==401 and not action in AUTH_ACTIONS and action!="delete_account":
 		clear_local_session()
-	elif status==200 and action=="logout":
+	elif status==200 and action in ["logout","deactivate","delete_account"]:
 		clear_local_session()
 	completed.emit(action,status,parsed)
 

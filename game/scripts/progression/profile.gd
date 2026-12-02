@@ -31,7 +31,7 @@ const MILESTONES := [
 ]
 
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"entry_seen":false,"local_name":"Player","local_avatar":"","motion":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"prior_collection_best":0,"prior_collection_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false,"aime_experiments":false,"aime_install_id":""}
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"master_volume":100,"music_volume":100,"sfx_volume":100,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"entry_seen":false,"local_name":"Player","local_avatar":"","local_emblem":"fairy","motion":true,"visual_effects":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"prior_collection_best":0,"prior_collection_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false,"aime_experiments":false,"aime_install_id":""}
 
 func _read_snapshot(location: String) -> Dictionary:
 	if not FileAccess.file_exists(location):
@@ -333,8 +333,18 @@ func upgrade_damage(id: String) -> bool:
 func practice_damage(id: String) -> int:
 	return mini(49,mini(8,floori(float(data["xp"].get(id,0))/200.0))+int(data["upgrades"].get(id,0)))
 
+func remove_online_account_data(scope: String) -> bool:
+	if scope.is_empty():
+		return false
+	var previous:=data.duplicate(true)
+	data["online_attempts"].erase(scope)
+	for id in data["outbox"].keys():
+		if data["outbox"][id].get("scope","")==scope:
+			data["outbox"].erase(id)
+	return commit(previous)
+
 func set_preference(key: String,value: bool) -> bool:
-	if not key in ["motion","seen_training","entry_seen"]:
+	if not key in ["motion","visual_effects","seen_training","entry_seen"]:
 		return false
 	var previous:=data.duplicate(true)
 	data[key]=value
@@ -346,6 +356,20 @@ func set_local_name(value: String) -> bool:
 		return false
 	var previous:=data.duplicate(true)
 	data["local_name"]=cleaned
+	return commit(previous)
+
+func set_local_emblem(id: String) -> bool:
+	if not id in ["fairy","mech","crossbreed","steampunk"]:
+		return false
+	var previous:=data.duplicate(true)
+	data["local_emblem"]=id
+	return commit(previous)
+
+func set_volumes(master: int, music: int, sfx: int) -> bool:
+	var previous:=data.duplicate(true)
+	data["master_volume"]=clampi(master,0,100)
+	data["music_volume"]=clampi(music,0,100)
+	data["sfx_volume"]=clampi(sfx,0,100)
 	return commit(previous)
 
 func set_local_avatar(value: String) -> bool:
@@ -666,6 +690,9 @@ func set_aime_experiments(enabled: bool) -> bool:
 func _valid_snapshot(snapshot: Dictionary) -> bool:
 	if not _whole_number(snapshot.get("version"),1,1) or not snapshot.get("owned") is Array or not snapshot.get("pets") is Dictionary:
 		return false
+	for key in ["master_volume","music_volume","sfx_volume"]:
+		if snapshot.has(key) and not _whole_number(snapshot[key],0,100):
+			return false
 	for key in ["coins","energy","eggs","best","assist_best","runs","crew_serial"]:
 		if snapshot.has(key) and not _whole_number(snapshot[key],0,9007199254740991):
 			return false

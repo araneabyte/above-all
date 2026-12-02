@@ -27,5 +27,26 @@ begin
  if x->>'ok'<>'true' then raise exception 'recovery'; end if;
  x:=public.aa_game(t,'snapshot','{}');
  if x->>'code'<>'unauthorized' then raise exception 'old session valid'; end if;
+ x:=public.aa_auth_finish('login','qat01',h,2,salt,h,null,null,t);
+ if x->>'ok' is distinct from 'true' then raise exception 'second session'; end if;
+ x:=public.aa_game(t,'deactivate','{}');
+ if x->>'ok' is distinct from 'true' then raise exception 'deactivation'; end if;
+ if public.aa_game(t,'snapshot','{}')->>'code' is distinct from 'unauthorized'
+  or public.aa_game(repeat('f',64),'snapshot','{}')->>'code' is distinct from 'unauthorized'
+  then raise exception 'deactivation left a session active'; end if;
+ if public.aa_auth_finish('login','qat01',h,3,salt,h,null,null,t)->>'code' is distinct from 'account_inactive'
+  then raise exception 'inactive login allowed'; end if;
+ if public.aa_auth_finish('reactivate','qat01',h,3,salt,h,null,null,t)->>'ok' is distinct from 'true'
+  then raise exception 'reactivation'; end if;
+ if public.aa_auth_finish('delete_account','qat01',repeat('f',64),4,salt,h,null,null,t)->>'ok' is distinct from 'false'
+  then raise exception 'incorrect PIN could delete'; end if;
+ if public.aa_auth_finish('delete_account','qat01',h,4,salt,h,null,null,repeat('f',64))->>'ok' is distinct from 'false'
+  then raise exception 'revoked token could delete'; end if;
+ if public.aa_auth_finish('delete_account','qat01',h,4,salt,h,null,null,t)->>'ok' is distinct from 'true'
+  then raise exception 'deletion'; end if;
+ if exists(select 1 from aa_private.accounts where username='qat01')
+  or exists(select 1 from aa_private.sessions where token_hash=t)
+  or exists(select 1 from aa_private.sync_events where event_id='run1')
+  then raise exception 'account data survived deletion'; end if;
 end $$;
 rollback;

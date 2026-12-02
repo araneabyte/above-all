@@ -5,6 +5,7 @@ const Replay = preload("res://scripts/intelligence/run_replay.gd")
 signal challenge_ready(spec: Dictionary)
 signal policy_envelope(envelope: Dictionary)
 signal account_authenticated
+signal session_changed
 var client: Client
 var profile: RefCounted
 var url: LineEdit
@@ -12,9 +13,17 @@ var key: LineEdit
 var user: LineEdit
 var pin: LineEdit
 var recovery: LineEdit
+var auth_submit: Button
+var auth_mode := "login"
+var inactive_username := ""
+var lifecycle_dialog: ConfirmationDialog
+var delete_pin: LineEdit
+var delete_word: LineEdit
+var lifecycle_action := ""
 var remember_session: CheckButton
 var restore_checked: bool=false
 var local_signout: bool=false
+var closing_scope := ""
 var other: LineEdit
 var raid_items: VBoxContainer
 var policy_button: Button
@@ -48,7 +57,7 @@ func setup(owner_profile: RefCounted) -> void:
 	content.add_theme_constant_override("separation",8)
 	scroll.add_child(content)
 	_label(content,"Account")
-	_label(content,"Sign in for shared raids and ranked flights. Your local flight journal has its own wallet.")
+	_label(content,"Sign in for raids and ranked flights. Your device keeps its own journal, coins and crew.")
 	url=_field(content,"https://project.supabase.co")
 	key=_field(content,"sb_publishable_…")
 	key.secret=true
@@ -69,8 +78,15 @@ func setup(owner_profile: RefCounted) -> void:
 	content.add_child(remember_session)
 	var row:=HBoxContainer.new()
 	content.add_child(row)
-	for action in ["register","login","recover"]:
-		auth_buttons.append(_button(row,action.capitalize(),_auth.bind(action)))
+	auth_buttons.append(_button(row,"Sign in",_auth_mode.bind("login")))
+	auth_buttons.append(_button(row,"Create account",_auth_mode.bind("register")))
+	auth_buttons.append(_button(row,"Recover",_auth_mode.bind("recover")))
+	auth_submit=_button(content,"Sign in",_submit_auth)
+	auth_submit.custom_minimum_size.y=49
+	pin.text_submitted.connect(func(_text: String) -> void:
+		if auth_mode!="recover":
+			_submit_auth()
+	)
 	status=_label(content,"Not connected")
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	online_buttons.append(_button(content,"Refresh server wallet",_call.bind("snapshot",{})))
@@ -94,6 +110,9 @@ func setup(owner_profile: RefCounted) -> void:
 	online_buttons.append(_button(content,"Abandon unsubmitted attempt",_discard_attempt))
 	online_buttons.append(_button(content,"Events",_call.bind("events",{})))
 	online_buttons.append(_button(content,"Sign out",_sign_out))
+	online_buttons.append(_button(content,"Deactivate account",_confirm_lifecycle.bind("deactivate")))
+	online_buttons.append(_button(content,"Permanently delete account",_confirm_lifecycle.bind("delete_account")))
+	_build_lifecycle()
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	output=RichTextLabel.new()
 	output.bbcode_enabled=false
@@ -129,8 +148,9 @@ func resume_if_remembered() -> void:
 	restore_checked=true
 	if client.restore_session():
 		_restore_attempt()
-		status.text="Signed in as "+client.username
+		status.text="Restored sign-in for "+client.username
 		_refresh()
+		_call("snapshot",{})
 
 func _restore_attempt() -> void:
 	active_scope=client.session_scope()
@@ -159,18 +179,44 @@ func _refresh() -> void:
 	key.visible=url.visible
 	user.visible=not signed_in
 	pin.visible=not signed_in
-	recovery.visible=not signed_in
+	recovery.visible=not signed_in and auth_mode=="recover"
+	auth_submit.visible=not signed_in
+	auth_submit.disabled=busy or signed_in
+	auth_submit.text={"login":"Sign in","register":"Create account","recover":"Reset PIN","reactivate":"Reactivate account"}[auth_mode]
+	pin.placeholder_text="New seven-digit PIN" if auth_mode=="recover" else "Seven-digit PIN"
 	other.visible=signed_in
 	if is_instance_valid(policy_button):
 		policy_button.visible=policy_refresh_enabled and signed_in
+
+func _auth_mode(mode: String) -> void:
+	auth_mode=mode
+	pin.clear()
+	recovery.clear()
+	status.text="Enter your recovery code and choose a new PIN." if mode=="recover" else ""
+	output.text=""
+	_refresh()
+
+func _submit_auth() -> void:
+	_auth(auth_mode)
 
 func _auth(action: String) -> void:
 	if not client.configure(url.text.strip_edges(),key.text.strip_edges()):
 		status.text="Online service is not configured. You can still play offline." if not dev_online else "Use a dedicated HTTPS Supabase URL and publishable key."
 		return
 	var payload: Dictionary={"username":user.text.strip_edges(),"pin":pin.text}
+	if not Client.valid_credentials(payload["username"],payload["pin"]):
+		status.text="Enter a username of 3–6 letters or numbers and a seven-digit PIN."
+		return
+	if action=="reactivate" and str(payload["username"]).to_lower()!=inactive_username:
+		status.text="Use Sign in if you want to switch accounts."
+		return
 	if action=="recover":
-		payload["recovery"]=recovery.text.strip_edges()
+		payload["recovery"]=recovery.text.strip_edges().to_lower()
+		var pattern:=RegEx.new()
+		pattern.compile("^[a-f0-9]{64}$")
+		if pattern.search(payload["recovery"])==null:
+			status.text="Enter the 64-character recovery code you saved."
+			return
 	client.remember=remember_session.visible and remember_session.button_pressed
 	pin.clear()
 	recovery.clear()
@@ -181,7 +227,14 @@ func _call(action: String,payload: Dictionary) -> void:
 		return
 	var err: int=client.call_api(action,payload)
 	if err!=OK:
-		status.text="Request not sent: "+error_string(err)
+		match err:
+			ERR_UNCONFIGURED: status.text="Online play is unavailable. Your device journal is ready."
+			ERR_UNAUTHORIZED:
+				status.text="Sign in again to continue."
+				_forget_session_view()
+				_refresh()
+				session_changed.emit()
+			_: status.text="Could not connect. Try again."
 		return
 	busy=true
 	status.text="Connecting…"
@@ -218,12 +271,55 @@ func _discard_attempt() -> void:
 
 func _sign_out() -> void:
 	_call("logout",{})
-	local_signout=true
+	local_signout=busy
 	var cleared:=client.clear_local_session()
 	remember_session.set_pressed_no_signal(false)
 	_forget_session_view()
-	output.text="Signed out on this device." if cleared else "Signed out. The encrypted session could not be removed."
+	output.text="Signed out on this device." if cleared else "The saved session could not be removed from this device."
 	_refresh()
+	session_changed.emit()
+
+func _build_lifecycle() -> void:
+	lifecycle_dialog=ConfirmationDialog.new()
+	lifecycle_dialog.confirmed.connect(_send_lifecycle)
+	add_child(lifecycle_dialog)
+	var inputs:=VBoxContainer.new()
+	lifecycle_dialog.add_child(inputs)
+	delete_pin=_field(inputs,"Current PIN")
+	delete_pin.secret=true
+	delete_pin.max_length=7
+	delete_word=_field(inputs,"Type DELETE")
+	delete_word.max_length=6
+	delete_pin.text_changed.connect(_validate_delete)
+	delete_word.text_changed.connect(_validate_delete)
+	lifecycle_dialog.canceled.connect(delete_pin.clear)
+
+func _validate_delete(_value: String) -> void:
+	lifecycle_dialog.get_ok_button().disabled=lifecycle_action=="delete_account" and (delete_word.text!="DELETE" or not Client.valid_credentials(client.username,delete_pin.text))
+
+func _confirm_lifecycle(action: String) -> void:
+	lifecycle_action=action
+	var deleting:=action=="delete_account"
+	lifecycle_dialog.title="Permanently delete account?" if deleting else "Deactivate account?"
+	lifecycle_dialog.dialog_text="This removes your online wallet, records and account. Your local journal stays on this device." if deleting else "You will be signed out on all devices. Your username is hidden until you reactivate."
+	lifecycle_dialog.ok_button_text="Delete account" if deleting else "Deactivate"
+	delete_pin.visible=deleting
+	delete_pin.clear()
+	delete_word.visible=deleting
+	delete_word.clear()
+	_validate_delete("")
+	lifecycle_dialog.popup_centered(Vector2i(396,292) if deleting else Vector2i(380,210))
+
+func _send_lifecycle() -> void:
+	if lifecycle_action=="deactivate":
+		_call("deactivate",{})
+		return
+	var payload: Dictionary={"username":client.username,"pin":delete_pin.text,"confirmation":delete_word.text}
+	delete_pin.clear()
+	delete_word.clear()
+	if payload["confirmation"]=="DELETE" and Client.valid_credentials(payload["username"],payload["pin"]):
+		closing_scope=client.session_scope()
+		_call("delete_account",payload)
 
 func _forget_session_view() -> void:
 	pending_record={}
@@ -294,12 +390,23 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 		if client.token.is_empty():
 			output.text=""
 			_forget_session_view()
+			session_changed.emit()
 		if action=="logout" and local_signout:
 			local_signout=false
 			status.text="Server could not confirm sign-out."
 			return
 		var error_code:=str(body.get("code","unavailable"))
-		if error_code=="network":
+		if error_code=="account_inactive":
+			inactive_username=user.text.strip_edges().to_lower()
+			_auth_mode("reactivate")
+			status.text="This account is deactivated. Enter your PIN to reactivate it."
+		elif code==429 or error_code=="try_later":
+			status.text="Too many attempts. Wait a few minutes and try again."
+		elif code==401 and (action in Client.AUTH_ACTIONS or action=="delete_account"):
+			status.text="Check your username, PIN or recovery code."
+		elif code==401:
+			status.text="Your session ended. Sign in again."
+		elif error_code=="network":
 			status.text="Connection unavailable. Your local flight journal is ready to use."
 		elif error_code=="active_attempt":
 			var existing:=str(body.get("attempt_id",""))
@@ -308,11 +415,20 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 				active_scope=client.session_scope()
 			status.text="An attempt is already open. Submit it on the original device or abandon it."
 		else:
-			status.text="Request failed (%d) · %s" % [code,error_code]
+			status.text="The service could not finish that request. Try again."
+			if dev_online:
+				output.text="%d · %s" % [code,error_code]
 		return
 	status.text=""
 	match action:
-		"register","login","recover":
+		"register","login","recover","reactivate":
+			if bool(body.get("inactive",false)):
+				inactive_username=str(body.get("username",""))
+				_auth_mode("reactivate")
+				status.text="PIN reset. Enter your new PIN to reactivate the account."
+				output.text="Save your new recovery code privately.
+"+str(body.get("recovery",""))
+				return
 			_restore_attempt()
 			if client.remember and not bool(body.get("remembered",false)):
 				status.text="Could not remember this session on this device."
@@ -323,6 +439,20 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 		"logout":
 			local_signout=false
 			_forget_session_view()
+		"deactivate","delete_account":
+			auth_mode="login"
+			inactive_username=""
+			remember_session.set_pressed_no_signal(false)
+			_forget_session_view()
+			if action=="delete_account":
+				var cleared: bool=profile.remove_online_account_data(closing_scope)
+				status.text="Online account deleted." if cleared else "Online account deleted. Local online receipts could not be cleared."
+				closing_scope=""
+			else:
+				status.text="Account deactivated. Sign in to reactivate."
+			output.text="Your local journal is ready to play."
+			_refresh()
+			session_changed.emit()
 		"abandon_run":
 			if profile.discard_online_attempt(active_scope):
 				pending_record={}
@@ -351,7 +481,7 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 			var receipts: Array=body.get("receipts",[])
 			status.text="Practice receipts saved." if profile.store_sync_receipts(sent_scope,sent,receipts) else "Receipt save failed; retry is safe."
 			sent=[]
-			output.text=JSON.stringify(receipts,"  ")
+			output.text="%d practice summaries reviewed. Your online balance is unchanged." % receipts.size()
 		"issue_run","issue_raid":
 			challenge=body.get("spec",{})
 			active_attempt=str(body.get("attempt_id",""))

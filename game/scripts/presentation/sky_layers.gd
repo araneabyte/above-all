@@ -1,11 +1,13 @@
 extends RefCounted
 
 const THEMES := [
-	["aerie","#152240","#425778","#668aa6","#a9bbc9","island"],
-	["ember","#27182b","#713a49","#af6255","#ffc081","ridge"],
-	["glacier","#142d43","#396578","#63a4b4","#c1e7ec","shard"],
-	["umbra","#17182f","#44365f","#735887","#ecc9e3","island"]
+	["forest","#101e26","#27473a","#427153","#b7db9f","canopy"],
+	["canyon","#2b222b","#573d39","#a5694c","#e5b885","ridge"],
+	["frost","#142d43","#396578","#63a4b4","#c1e7ec","shard"],
+	["volcanic","#27182b","#713a49","#af6255","#ffc081","ridge"],
+	["abyss","#17182f","#44365f","#735887","#ecc9e3","island"]
 ]
+const FIELD := Vector2(480,854)
 
 static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, scroll: float, stage: int, next_stage_weight: float) -> void:
 	var theme_data: Array=THEMES[posmod(stage,THEMES.size())]
@@ -15,33 +17,48 @@ static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, s
 	var light:=Color(theme_data[2]).lerp(Color(upcoming[2]),next_stage_weight)
 	var foreground:=Color(theme_data[3]).lerp(Color(upcoming[3]),next_stage_weight)
 	var glow:=Color(theme_data[4]).lerp(Color(upcoming[4]),next_stage_weight)
-	if not bank.paint(canvas,"sky_"+id,"idle",floori(scroll),Vector2(240,427),Vector2(480,854)):
-		for i in range(12):
-			canvas.draw_rect(Rect2(0,i*72,480,73),dark.lerp(light,float(i)/11.0))
+	var corners:=PackedVector2Array([Vector2.ZERO,Vector2(FIELD.x,0),FIELD,Vector2(0,FIELD.y)])
+	canvas.draw_polygon(corners,PackedColorArray([dark,dark,light,light]))
+	var whole:=floori(scroll)
+	var far_y:=fposmod(scroll*0.12,FIELD.y)
+	var old_sky:="sky_"+id
+	var next_sky:="sky_"+str(upcoming[0])
+	if bank.optional_texture(old_sky,"idle",0)!=null:
+		for y in [far_y-FIELD.y,far_y]:
+			bank.paint(canvas,old_sky,"idle",whole,FIELD*0.5+Vector2(0,y),FIELD)
+	if next_stage_weight>0.0 and bank.optional_texture(next_sky,"idle",0)!=null:
+		for y in [far_y-FIELD.y,far_y]:
+			bank.paint(canvas,next_sky,"idle",whole,FIELD*0.5+Vector2(0,y),FIELD,Color(1,1,1,next_stage_weight))
+	var middle:=id+"_"+str(theme_data[5])
 	for i in range(4):
-		var y:=fposmod(i*267.0+scroll*0.27,1068.0)-124.0
-		var x:=float(posmod(i*193+40,480))
-		var origin:=Vector2(x,y)
-		if not bank.paint(canvas,id+"_"+str(theme_data[5]),"idle",floori(scroll)+i,origin,Vector2(224,155),Color(1,1,1,0.5)):
+		var origin:=Vector2(39 if i%2==0 else 441,fposmod(i*267.0+scroll*0.27,1068.0)-124.0)
+		if not bank.paint(canvas,middle,"idle",whole+i,origin,Vector2(224,155),Color(1,1,1,0.5)):
 			_landmark(canvas,origin,foreground,glow,str(theme_data[5]),i%2==0)
+	var has_motes: bool=bank.optional_texture("sky_mote","idle",0)!=null
 	for i in range(stars.size()):
 		var p:=stars[i]
 		p.y=fposmod(p.y+scroll*(0.35+float(i%3)*0.42),854)
 		var size:=1.0+float(i%3)*0.4
-		if not bank.paint(canvas,"sky_mote","idle",floori(scroll)+i,p,Vector2.ONE*size*2,Color(glow,0.6)):
+		if has_motes:
+			bank.paint(canvas,"sky_mote","idle",whole+i,p,Vector2.ONE*size*2,Color(glow,0.6))
+		else:
 			canvas.draw_circle(p,size,Color(glow,0.45))
 	for i in range(5):
-		var p:=Vector2(float(posmod(i*173+76,480)),fposmod(i*216.0+scroll*0.72,1080)-114)
-		if not bank.paint(canvas,"sky_cloud","idle",floori(scroll)+i,p,Vector2(260,62),Color(glow,0.2)):
+		var p:=Vector2(24 if i%2==0 else 456,fposmod(i*216.0+scroll*0.72,1080)-114)
+		if not bank.paint(canvas,"sky_cloud","idle",whole+i,p,Vector2(260,62),Color(glow,0.2)):
 			canvas.draw_set_transform(p,0,Vector2(1,0.22))
 			canvas.draw_circle(Vector2.ZERO,120,Color(glow,0.06))
-			canvas.draw_circle(Vector2(-40,-25),82,Color(glow,0.06))
 			canvas.draw_set_transform(Vector2.ZERO)
 
 static func _landmark(canvas: Node2D,p: Vector2,color: Color,glow: Color,kind: String,left: bool) -> void:
 	var vertices:=PackedVector2Array()
 	var accent:=PackedVector2Array()
 	match kind:
+		"canopy":
+			canvas.draw_circle(p+Vector2(0,12),86,Color(color,0.22))
+			canvas.draw_circle(p+Vector2(23 if left else -23,-61),55,Color(color,0.27))
+			canvas.draw_circle(p+Vector2(-20 if left else 20,62),65,Color(glow,0.08))
+			return
 		"ridge":
 			vertices=PackedVector2Array([Vector2(-114,31),Vector2(-66,-21),Vector2(-46,-13),Vector2(-14,-63),Vector2(21,-27),Vector2(71,-44),Vector2(113,28),Vector2(65,84),Vector2(-77,75)])
 			accent=PackedVector2Array([Vector2(-66,-21),Vector2(-46,-13),Vector2(-14,-63),Vector2(21,-27),Vector2(71,-44)])

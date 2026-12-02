@@ -39,6 +39,10 @@ func _draw() -> void:
 	var kind:=fallback
 	var scale_factor:=1.0
 	if art_state=="hatch" and t<0.42:
+		var fruit: Texture2D=bank.approved_drop("fruit_common")
+		if fruit!=null:
+			draw_texture_rect(fruit,Rect2(center-fit*0.38,fit*0.76),false)
+			return
 		kind="egg"
 	if one_shot:
 		scale_factor=0.74+sin(t*PI*0.5)*0.26+sin(t*TAU*2.0)*(1.0-t)*0.15

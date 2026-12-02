@@ -5,6 +5,15 @@ const ROOT := "res://assets/sprites/"
 const MAX_CLIP_FRAMES := 64
 const MAX_TEXTURES := 192
 const FRAME_COUNT := 4
+const DROP_ART := {
+	"pickup_coin":"coin", "pickup_gem":"gem_green", "pickup_gem20":"gem_blue", "pickup_gem40":"gem_purple",
+	"pickup_attack":"clover", "pickup_multi":"mushroom", "pickup_magnet":"magnet",
+	"pickup_rush":"meteor", "pickup_speed_rush":"meteor", "pickup_slow":"freeze", "pickup_blast":"kaboom",
+	"pickup_shield":"shield", "pickup_star":"star", "pickup_energy":"diamond",
+	"enemy_chest":"treasure_chest"
+}
+var approved_drops: ConfigFile
+
 
 var cache: Dictionary={}
 var clips: Dictionary={}
@@ -126,6 +135,8 @@ func optional_texture(id: String,state: String,frame: int) -> Texture2D:
 
 func object_texture(id: String,state: String,tint: Color,frame: int,fallback: String) -> Texture2D:
 	var value:=optional_texture(id,state,frame)
+	if value==null:
+		value=approved_drop(str(DROP_ART.get(id,id)),frame*8,state)
 	return value if value!=null else texture(fallback,tint,frame)
 
 func texture(kind: String,tint: Color,frame: int=0) -> Texture2D:
@@ -145,7 +156,37 @@ func paint_exact(canvas: CanvasItem,id: String,state: String,elapsed: int,p: Vec
 	return int(_clip(folder)["count"])>0 and _paint_clip(canvas,id,folder,elapsed,p,size,modulate,0.0)
 
 func paint(canvas: CanvasItem,id: String,state: String,elapsed: int,p: Vector2,size: Vector2,modulate: Color=Color.WHITE,rotation: float=0.0) -> bool:
-	return _paint_clip(canvas,id,_find(id,state),elapsed,p,size,modulate,rotation)
+	if _paint_clip(canvas,id,_find(id,state),elapsed,p,size,modulate,rotation):
+		return true
+	var texture:=approved_drop(str(DROP_ART.get(id,id)),elapsed,state)
+	if texture==null:
+		return false
+	canvas.draw_set_transform(p,rotation)
+	canvas.draw_texture_rect(texture,Rect2(-size*0.5,size),false,modulate)
+	canvas.draw_set_transform(Vector2.ZERO)
+	return true
+
+func approved_drop(id: String,elapsed: int=0,state: String="idle") -> Texture2D:
+	if approved_drops==null:
+		approved_drops=ConfigFile.new()
+		approved_drops.load(ROOT+"approved_drops.cfg")
+	if not approved_drops.has_section_key("frames",id):
+		return null
+	var frames: Array=approved_drops.get_value("frames",id+":"+state,approved_drops.get_value("frames",id))
+	var index:=int(frames[posmod(floori(elapsed/8.0),frames.size())])
+	var key:="approved_drop:%d" % index
+	if cache.has(key):
+		return cache[key]
+	var sheet:=_load_texture(ROOT+"approved_drops.png")
+	if sheet==null:
+		return null
+	var cell:=int(approved_drops.get_value("atlas","cell"))
+	var columns:=int(approved_drops.get_value("atlas","columns"))
+	var value:=AtlasTexture.new()
+	value.atlas=sheet
+	value.region=Rect2(Vector2(index%columns,floori(float(index)/columns))*cell,Vector2.ONE*cell)
+	value.filter_clip=true
+	return _remember(key,value)
 
 func _paint_clip(canvas: CanvasItem,id: String,folder: String,elapsed: int,p: Vector2,size: Vector2,modulate: Color,rotation: float) -> bool:
 	if folder.is_empty():
@@ -180,6 +221,7 @@ func _paint_layer(canvas: CanvasItem,value: Texture2D,rect: Rect2,modulate: Colo
 		canvas.draw_texture_rect(value,rect,false,modulate)
 
 func invalidate() -> void:
+	approved_drops=null
 	cache.clear()
 	clips.clear()
 	resolved_clips.clear()

@@ -1,5 +1,7 @@
 extends Node2D
 
+const Lab = preload("res://scripts/core/flight_lab.gd")
+const Tutorial = preload("res://scripts/core/flight_tutorial.gd")
 const RunState = preload("res://scripts/core/run_state.gd")
 const Combat = preload("res://scripts/combat/combat_world.gd")
 const Catalog = preload("res://scripts/data/catalog.gd")
@@ -51,6 +53,7 @@ var companion_portraits: Array[SpriteView]=[]
 var trial_slot: int=-1
 var formation_banner: int=0
 var skill_at: int=-120
+var dash_pose: float=0.0
 var defeat_age: int=0
 var hit_at: int=-120
 var crew_dialog: AcceptDialog
@@ -72,6 +75,7 @@ var avatar_picker: FileDialog
 var profile_status: Label
 var purchase_dialog: ConfirmationDialog
 var purchase_id: String=""
+var fruit_purchase: ConfirmationDialog
 var quest_dialog: AcceptDialog
 var trial_dialog: AcceptDialog
 var trial_items: VBoxContainer
@@ -85,8 +89,11 @@ var collection_scroll: ScrollContainer
 var reveal_dialog: AcceptDialog
 var reveal_art: SpriteView
 var reveal_label: Label
-var training_dialog: AcceptDialog
-var training_ticks: int=0
+var training_dialog: ConfirmationDialog
+var tutorial: Tutorial
+var lab: Lab
+var tutorial_tip: Label
+var tutorial_skip: Button
 var new_record: bool=false
 var hud_back: Panel
 var hangar_fade: Tween
@@ -113,6 +120,10 @@ var character_picker: OptionButton
 var pet_pickers: Array[OptionButton] = []
 var assist_picker: CheckButton
 var wallet_label: Label
+var lobby_status: Label
+var lobby_nav: HBoxContainer
+var volume_sliders: Array[HSlider]=[]
+var volume_save: Timer
 var menu_message: Label
 var boost_label: Label
 var skill_button: Button
@@ -145,6 +156,9 @@ func _ready() -> void:
 	perf_since=Time.get_ticks_msec()
 	action_button.pressed.connect(_on_action)
 	pause_button.pressed.connect(_toggle_pause)
+	if OS.is_debug_build() and OS.has_feature("pc") and OS.get_cmdline_user_args().has("--lab"):
+		lab=Lab.new()
+		profile.path="user://above_all_lab_%s.json" % Crypto.new().generate_random_bytes(8).hex_encode()
 	profile.load_profile()
 	var had_checkpoint: bool=not profile.data["pending_continuation"].is_empty()
 	recovery_blocked=not profile.recover_pending_defeat()
@@ -156,16 +170,24 @@ func _ready() -> void:
 	audio.sfx_enabled = bool(profile.data["sfx"])
 	audio.music_enabled = bool(profile.data["music"])
 	add_child(audio)
+	audio.volumes(int(profile.data["master_volume"]),int(profile.data["music_volume"]),int(profile.data["sfx_volume"]))
 	best_score = int(profile.data["best"])
 	mobile_theme=VisualTheme.create()
 	_build_menu()
 	_generate_stars(DEFAULT_SEED)
-	combat.capture_visuals=true
+	combat.capture_visuals=bool(profile.data["visual_effects"])
 	if profile.recovered_backup or not profile.last_error.is_empty():
 		hud_notice="Loaded the previous flight journal." if profile.recovered_backup else profile.last_error
 	_sync_hud()
-	online_panel.resume_if_remembered()
-	if not bool(profile.data["entry_seen"]) and online_panel.client.token.is_empty() and DisplayServer.get_name()!="headless":
+	if lab!=null:
+		lab.theme=mobile_theme
+		$HUD.add_child(lab)
+		lab.setup(self)
+		welcome_dialog.hide()
+	else:
+		online_panel.resume_if_remembered()
+	_refresh_lobby_status()
+	if lab==null and not bool(profile.data["entry_seen"]) and online_panel.client.token.is_empty() and DisplayServer.get_name()!="headless":
 		welcome_dialog.popup_centered(Vector2i(410,260))
 
 func _generate_stars(seed_value: int) -> void:
@@ -175,11 +197,12 @@ func _generate_stars(seed_value: int) -> void:
 	for i in range(STAR_COUNT):
 		stars.append(Vector2(rng.randf_range(0.0, WORLD_SIZE.x), rng.randf_range(0.0, WORLD_SIZE.y)))
 
-func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1) -> void:
+func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1, training: bool=false) -> void:
 	if recovery_blocked or not settlement_ok or run.phase==RunState.Phase.DEFEAT_PENDING or not profile.data["pending_continuation"].is_empty():
 		hud_notice="Finish or recover the previous flight first."
 		return
 	online_run=false
+	tutorial=Tutorial.new() if training else null
 	trial_slot=boss_trial
 	run.start(seed_value)
 	run_id=Crypto.new().generate_random_bytes(16).hex_encode()
@@ -191,7 +214,12 @@ func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1) -> void:
 	settlement_ok = true
 	var id := str(profile.data.get("character","fairy"))
 	combat.configure(id, profile.data["equipped"], profile.equipped_combat_stages(), profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])),trial_slot)
+	if training:
+		combat.configure("fairy",["spark","wisp"],{},0,false)
 	combat.reset(seed_value)
+	if tutorial!=null:
+		tutorial.begin(combat,PLAYER_START)
+		tutorial_tip.text=tutorial.instruction()
 	_reset_flight_fx()
 	flight_scroll=0.0
 	boost_banner=""
@@ -225,8 +253,6 @@ func _advance_flight(delta: float) -> void:
 	if run.phase != RunState.Phase.RUNNING:
 		return
 	run.advance()
-	if training_ticks>0:
-		training_ticks-=1
 	var previous_player:=player_position
 	player_position = player_position.move_toward(target_position, combat.steering_speed() * delta)
 	var old_pickup:=combat.pickup_serial
@@ -244,7 +270,7 @@ func _advance_flight(delta: float) -> void:
 	var old_grace:=combat.active("grace")
 	var old_warnings:=combat.warnings.size()
 	var previous_boss_pos: Vector2= combat.boss.get("pos",Vector2(240,185))
-	if online_run or (trial_slot<0 and revive.revived==0 and bool(profile.data["record_replay"])):
+	if online_run or (lab==null and tutorial==null and trial_slot<0 and revive.revived==0 and bool(profile.data["record_replay"])):
 		recorder.append_frame(player_position,pending_skill)
 	if pending_skill:
 		var charge_before:=combat.charge
@@ -253,7 +279,10 @@ func _advance_flight(delta: float) -> void:
 			skill_at=combat.ticks
 			effects.emit(player_position,Color("#f3bcff"),90,"skill")
 	pending_skill=false
+	if lab!=null and lab.immune:
+		combat.effects["grace"]=maxi(2,int(combat.effects.get("grace",0)))
 	combat.step(player_position)
+	dash_pose=move_toward(dash_pose,1.0 if combat.rushing() else 0.0,0.13)
 	feedback.advance(player_position,player_position-previous_player,combat.rushing(),bool(profile.data.get("motion",true)))
 	if combat.coins>old_coins:
 		feedback.reward(combat.coins-old_coins)
@@ -266,8 +295,9 @@ func _advance_flight(delta: float) -> void:
 	flight_scroll+=3.2 if combat.rushing() else (0.45 if combat.active("slow") else 1.0)
 	boost_banner_ticks=maxi(0,boost_banner_ticks-1)
 	effects.advance()
-	for event in combat.defeated_enemies:
-		effects.enemy_defeat(event)
+	if bool(profile.data["visual_effects"]):
+		for event in combat.defeated_enemies:
+			effects.enemy_defeat(event)
 	combat.defeated_enemies.clear()
 	if combat.boss_recovery==Combat.BOSS_RECOVERY_TICKS-Combat.BOSS_DEATH_TICKS:
 		effects.emit(previous_boss_pos if combat.fallen_boss.is_empty() else combat.fallen_boss["pos"],Color("#ffe89b"),160,"boss_rewards")
@@ -319,7 +349,17 @@ func _advance_flight(delta: float) -> void:
 	elif combat.score>old_score:
 		audio.cue("hit")
 	audio.set_scene("boss" if not combat.boss.is_empty() else ("rush" if combat.rushing() else "flight"))
-	if combat.defeated:
+	if tutorial!=null:
+		if combat.defeated:
+			_finish_tutorial(false)
+			return
+		if tutorial.advance(combat,player_position):
+			_finish_tutorial(true)
+			return
+		var instruction:=tutorial.instruction()
+		if tutorial_tip.text!=instruction:
+			tutorial_tip.text=instruction
+	elif combat.defeated:
 		_on_combat_defeat()
 
 	if run.phase in [RunState.Phase.DEFEATED,RunState.Phase.DEFEAT_PENDING]:
@@ -333,6 +373,12 @@ func steer_by(relative: Vector2) -> void:
 		target_position = (target_position + relative).clamp(MIN_POSITION, MAX_POSITION)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if lab!=null and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_F10:
+		if run.phase!=RunState.Phase.RUNNING:
+			start_run()
+		lab.open()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
 		if run.phase == RunState.Phase.RUNNING:
 			pending_skill=true
@@ -396,18 +442,16 @@ func _on_action() -> void:
 			menu_message.text = "Invalid loadout or save failed."
 			_open_crew()
 			return
-		var first_flight:=not bool(profile.data["seen_training"])
-		start_run(next_seed)
-		next_seed+=1
-		if first_flight:
-			profile.set_preference("seen_training",true)
-			training_ticks=225
+		if not bool(profile.data["seen_training"]):
+			_offer_tutorial()
+			return
+		_start_free_flight()
 
 func _sync_hud() -> void:
 	match run.phase:
 		RunState.Phase.READY:
 			state_label.text = "THE SKY IS YOURS"
-			action_button.text = "FLY"
+			action_button.text = "Play"
 		RunState.Phase.RUNNING:
 			state_label.text = (("Raid" if online_mode=="raid" else "Ranked") if online_run else ("Trial" if trial_slot>=0 else ("Assist" if combat.assisted else "Free flight")))+" | %d pts • %d coins • W%d" % [combat.score,combat.coins,combat.wave]
 		RunState.Phase.PAUSED:
@@ -432,6 +476,7 @@ func _sync_hud() -> void:
 	if is_instance_valid(menu):
 		leave_flight.visible=run.phase==RunState.Phase.PAUSED
 		menu.visible = (run.phase == RunState.Phase.READY or showing_results) and settlement_ok and not recovery_blocked
+		lobby_nav.visible=menu.visible
 		if home_panel.visible!=menu.visible:
 			home_panel.visible=menu.visible
 			if hangar_fade!=null and hangar_fade.is_valid():
@@ -466,6 +511,8 @@ func _sync_hud() -> void:
 		var in_flight:=run.phase in [RunState.Phase.RUNNING,RunState.Phase.PAUSED,RunState.Phase.DEFEAT_PENDING]
 		state_label.visible=not in_flight
 		flight_hud.visible=in_flight
+		tutorial_tip.visible=tutorial!=null and run.phase==RunState.Phase.RUNNING
+		tutorial_skip.visible=tutorial_tip.visible
 		var remaining_seconds:=maxi(0,ceili(float(Combat.RAID_TICKS-combat.ticks)/60.0)) if combat.raid_boss>=0 else -1
 		var previous_best:=int(profile.data[_local_best_key()])
 		flight_hud.sync(combat,previous_best,remaining_seconds)
@@ -506,6 +553,9 @@ func _paint_frame() -> void:
 	var location_change:=changing and cleared>0 and cleared%3==0
 	var stage:=Combat.Tuning.environment(cleared-1 if location_change else cleared)
 	var blend:=1.0-float(combat.boss_recovery)/Combat.BOSS_RECOVERY_TICKS if location_change else 0.0
+	if lab!=null and lab.zone>=0:
+		stage=lab.zone
+		blend=0.0
 	var motion:=bool(profile.data.get("motion",true))
 	Skies.paint(self,sprite_bank,stars,flight_scroll if motion else flight_scroll*0.24,stage,blend)
 	if run.phase==RunState.Phase.READY or (run.phase==RunState.Phase.DEFEATED and defeat_age>=54):
@@ -517,13 +567,16 @@ func _paint_frame() -> void:
 			var y:=fposmod(float(i*131)+flight_scroll*9.0,960.0)-60.0
 			draw_line(Vector2(x,y),Vector2(x,y+64.0+float(i%3)*22.0),Color(1.0,0.82,0.47,0.16),2,true)
 	_draw_combat()
+	if lab!=null:
+		lab.paint(self)
 	if combat.rushing() and motion:
 		feedback.paint_trail(self,FlightFX.tint("speed_rush" if combat.active("speed_rush") else "rush"))
 	for effect_id in ["magnet","slow","shield","grace","blast","rush","speed_rush","echo"]:
 		if combat.active(effect_id) and not (combat.rushing() and effect_id=="blast"):
 			if not sprite_bank.paint(self,"fx_"+effect_id,"active",combat.ticks,player_position,Vector2(154,154)):
 				FlightFX.aura(self,player_position,effect_id,run.ticks)
-	effects.paint(self,sprite_bank)
+	if bool(profile.data["visual_effects"]):
+		effects.paint(self,sprite_bank)
 	var spec := Catalog.character(combat.character_id)
 	var flap := sin(float(run.ticks)*0.15)*3.0 if motion else 0.0
 	var tick:=combat.ticks
@@ -556,7 +609,15 @@ func _paint_frame() -> void:
 		flight_state="attack"
 		elapsed=attack_age
 	draw_circle(player_position,35.0,Color(0.2,0.6,1.0,0.12*opacity))
-	_draw_object("guardian_"+str(spec["id"]),flight_state,str(spec["id"]),Color(spec["color"]),player_position+Vector2(0,flap),Combat.GUARDIAN_SIZE*scale_factor,elapsed,Color(1,1,1,opacity),feedback.bank_angle if motion and run.phase==RunState.Phase.RUNNING else 0.0)
+	var guardian_id:="guardian_"+str(spec["id"])
+	var art_position:=player_position+Vector2(0,flap)
+	var art_size:=Combat.GUARDIAN_SIZE*scale_factor
+	var art_modulate:=Color(1,1,1,opacity)
+	var authored_rush:=flight_state=="rush" and sprite_bank.paint_exact(self,guardian_id,"rush",elapsed,art_position,art_size,art_modulate)
+	if not authored_rush:
+		_draw_object(guardian_id,flight_state,str(spec["id"]),Color(spec["color"]),art_position,art_size,elapsed,art_modulate,feedback.bank_angle if motion and run.phase==RunState.Phase.RUNNING else 0.0)
+		if dash_pose>0.0 and run.phase in [RunState.Phase.RUNNING,RunState.Phase.PAUSED]:
+			FlightFX.dash_weapon(self,art_position,str(spec["id"]),Color(spec["color"]),dash_pose if motion else float(combat.rushing()))
 	for slot in range(combat.pet_ids.size()):
 		var id:=str(combat.pet_ids[slot])
 		if id.is_empty():
@@ -572,9 +633,6 @@ func _paint_frame() -> void:
 			continue
 		_draw_object(stage_id,companion_state,"pet",Color("#eac981") if slot==0 else Color("#94ddff"),pos,Combat.COMPANION_SIZE*scale_factor,companion_tick,Color(1,1,1,opacity))
 	feedback.paint(self,player_position,motion)
-	if training_ticks>0 and boost_banner_ticks==0:
-		_center_text("Drag anywhere to steer",566,23,Color("#f3e9d8"))
-		_center_text("Your crew fires automatically",592,15,Color("#c2d7df"))
 	if formation_banner>0 and boost_banner_ticks==0:
 		_center_text("BONUS",200,16,Color(1,0.85,0.57,minf(1.0,formation_banner/16.0)))
 	if boost_banner_ticks>0 and combat.boss_alert==0 and combat.boss_entry==0 and combat.boss_recovery==0:
@@ -599,6 +657,8 @@ func _draw_combat() -> void:
 		var p: Vector2 = enemy["pos"]
 		var radius: float = enemy["radius"]
 		var color := Color("#e88c75") if bool(enemy["reward"]) else Color("#bb8ce8")
+		if p.y<-64.0 or p.y>914.0:
+			continue
 		if int(enemy["flash"]) > 0:
 			color = Color.WHITE
 		var enemy_id:="enemy_"+str(enemy["kind"])
@@ -676,6 +736,11 @@ func _draw_combat() -> void:
 		draw_line(p-velocity.normalized()*r*2.5,p,Color(tint,0.4),r,true)
 		draw_circle(p,r,tint)
 		draw_circle(p,r*0.48,Color("#fff3d8"))
+	if combat.boss_recovery>0 and combat.boss_recovery<=Combat.BOSS_RECOVERY_TICKS-Combat.BOSS_DEATH_TICKS and not combat.fallen_boss.is_empty():
+		var recovery_age:=Combat.BOSS_RECOVERY_TICKS-Combat.BOSS_DEATH_TICKS-combat.boss_recovery
+		var chest_state:="open" if recovery_age>=12 else "idle"
+		var chest_pos: Vector2=combat.fallen_boss["pos"]
+		sprite_bank.paint(self,"boss_chest",chest_state,recovery_age,chest_pos,Vector2(86,86),Color(1,1,1,clampf(combat.boss_recovery/18.0,0.0,1.0)))
 	if not combat.boss.is_empty():
 		var b: Dictionary = combat.boss
 		var p: Vector2 = b["pos"]
@@ -762,6 +827,8 @@ func _boss_banner(heading: String, sub: String, y: float, color: Color) -> void:
 	_center_text(sub,y+22,16,Color("#f2e9d8"))
 
 func _settle_run() -> void:
+	if lab!=null:
+		return
 	if trial_slot>=0:
 		settlement_ok=profile.record_trial(trial_slot,combat.boss_damage,combat.bosses_defeated>0)
 		return
@@ -805,10 +872,22 @@ func _build_menu() -> void:
 	menu.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	home_scroll.add_child(menu)
 	player_button=Button.new()
-	player_button.custom_minimum_size.y=42
+	player_button.custom_minimum_size.y=48
 	player_button.add_theme_constant_override("icon_max_width",32)
 	player_button.pressed.connect(_open_player_profile)
-	menu.add_child(player_button)
+	var header:=HBoxContainer.new()
+	menu.add_child(header)
+	player_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	header.add_child(player_button)
+	var settings_button:=Button.new()
+	settings_button.text="Settings"
+	settings_button.pressed.connect(_open_settings)
+	header.add_child(settings_button)
+	lobby_status=Label.new()
+	lobby_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	lobby_status.add_theme_font_size_override("font_size",14)
+	lobby_status.add_theme_color_override("font_color",VisualTheme.MUTED)
+	menu.add_child(lobby_status)
 	wallet_label=Label.new()
 	wallet_label.add_theme_color_override("font_color",VisualTheme.GOLD)
 	wallet_label.add_theme_font_size_override("font_size",16)
@@ -851,26 +930,26 @@ func _build_menu() -> void:
 	mode_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	mode_label.add_theme_color_override("font_color",VisualTheme.JADE)
 	menu.add_child(mode_label)
-	var navigation:=HBoxContainer.new()
-	menu.add_child(navigation)
-	for item in [["Crew",_open_crew],["Characters",_open_characters],["Store",_open_store]]:
+	var crew_button:=Button.new()
+	crew_button.text="Edit crew"
+	crew_button.custom_minimum_size.y=44
+	VisualTheme.quiet(crew_button)
+	crew_button.pressed.connect(_open_crew)
+	menu.add_child(crew_button)
+	lobby_nav=HBoxContainer.new()
+	lobby_nav.theme=mobile_theme
+	lobby_nav.position=Vector2(20,775)
+	lobby_nav.size=Vector2(440,56)
+	$HUD.add_child(lobby_nav)
+	for item in [["Store",_open_store],["Characters",_open_characters],["Home",_show_home],["Quests",_open_quests],["Ranks",_show_records]]:
 		var button:=Button.new()
 		button.text=item[0]
-		button.custom_minimum_size.y=46
+		button.custom_minimum_size.y=50
 		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size",14)
 		VisualTheme.quiet(button)
 		button.pressed.connect(item[1])
-		navigation.add_child(button)
-	var utilities:=HBoxContainer.new()
-	menu.add_child(utilities)
-	for item in [["Quests",_open_quests],["Records",_show_records],["Online",_open_online],["Settings",_open_settings]]:
-		var button:=Button.new()
-		button.text=item[0]
-		button.custom_minimum_size.y=44
-		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		VisualTheme.quiet(button)
-		button.pressed.connect(item[1])
-		utilities.add_child(button)
+		lobby_nav.add_child(button)
 	crew_dialog=AcceptDialog.new()
 	crew_dialog.title="Flight crew"
 	crew_dialog.theme=mobile_theme
@@ -919,9 +998,31 @@ func _build_menu() -> void:
 	settings_dialog.title="Settings"
 	settings_dialog.theme=mobile_theme
 	$HUD.add_child(settings_dialog)
+	var settings_scroll:=ScrollContainer.new()
+	settings_scroll.custom_minimum_size=Vector2(374,525)
+	settings_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	settings_dialog.add_child(settings_scroll)
 	var settings:=VBoxContainer.new()
-	settings.custom_minimum_size=Vector2(360,180)
-	settings_dialog.add_child(settings)
+	settings.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	settings_scroll.add_child(settings)
+	_setting_heading(settings,"Audio")
+	for entry in [["Master volume","master_volume"],["Music volume","music_volume"],["Sound effects volume","sfx_volume"]]:
+		var label:=Label.new()
+		label.text=entry[0]
+		settings.add_child(label)
+		var slider:=HSlider.new()
+		slider.max_value=100
+		slider.step=1
+		slider.value=int(profile.data[entry[1]])
+		slider.custom_minimum_size.y=32
+		slider.value_changed.connect(_volume_changed)
+		settings.add_child(slider)
+		volume_sliders.append(slider)
+	volume_save=Timer.new()
+	volume_save.one_shot=true
+	volume_save.wait_time=0.25
+	volume_save.timeout.connect(_save_volumes)
+	settings_dialog.add_child(volume_save)
 	sfx_toggle=CheckButton.new()
 	sfx_toggle.text="Sound effects"
 	sfx_toggle.button_pressed=bool(profile.data["sfx"])
@@ -930,42 +1031,48 @@ func _build_menu() -> void:
 	music_toggle.text="Music"
 	music_toggle.button_pressed=bool(profile.data["music"])
 	settings.add_child(music_toggle)
+	_setting_heading(settings,"Privacy & accessibility")
 	record_toggle=CheckButton.new()
 	record_toggle.text="Save last practice replay"
 	record_toggle.button_pressed=bool(profile.data["record_replay"])
 	settings.add_child(record_toggle)
 	record_toggle.toggled.connect(_replay_consent)
 	var motion:=CheckButton.new()
-	motion.text="Scenery motion and speed lines"
-	motion.button_pressed=bool(profile.data["motion"])
+	motion.text="Reduce motion"
+	motion.button_pressed=not bool(profile.data["motion"])
 	motion.toggled.connect(func(enabled: bool) -> void:
-		if not profile.set_preference("motion",enabled):
-			motion.set_pressed_no_signal(bool(profile.data["motion"]))
+		if not profile.set_preference("motion",not enabled):
+			motion.set_pressed_no_signal(not bool(profile.data["motion"]))
 	)
 	settings.add_child(motion)
-	var metrics_toggle:=CheckButton.new()
-	metrics_toggle.text="Local diagnostic counters (no upload)"
-	metrics_toggle.button_pressed=bool(profile.data["aime_metrics"])
-	metrics_toggle.toggled.connect(func(enabled: bool) -> void:
-		if profile.set_aime_metrics(enabled):
-			aime_metrics.set_consent(enabled)
+	var visuals:=CheckButton.new()
+	visuals.text="Extra combat effects"
+	visuals.button_pressed=bool(profile.data["visual_effects"])
+	visuals.toggled.connect(func(enabled: bool) -> void:
+		if profile.set_preference("visual_effects",enabled):
+			combat.capture_visuals=enabled
+			if not enabled:
+				effects.reset()
 		else:
-			metrics_toggle.set_pressed_no_signal(bool(profile.data["aime_metrics"]))
+			visuals.set_pressed_no_signal(bool(profile.data["visual_effects"]))
 	)
-	settings.add_child(metrics_toggle)
-	if policy_store.configured():
-		var experiments:=CheckButton.new()
-		experiments.text="Participate in optional policy tests"
-		experiments.button_pressed=bool(profile.data["aime_experiments"])
-		experiments.toggled.connect(func(enabled: bool) -> void:
-			if not profile.set_aime_experiments(enabled):
-				experiments.set_pressed_no_signal(bool(profile.data["aime_experiments"]))
-		)
-		settings.add_child(experiments)
+	settings.add_child(visuals)
+	_setting_heading(settings,"Account & help")
+	var account_settings:=Button.new()
+	account_settings.text="Manage online account"
+	account_settings.pressed.connect(func() -> void:
+		settings_dialog.hide()
+		_open_online()
+	)
+	settings.add_child(account_settings)
 	var guide:=Button.new()
-	guide.text="How to fly"
+	guide.text="Replay flight training"
 	guide.pressed.connect(_show_training)
 	settings.add_child(guide)
+	var app_version:=Label.new()
+	app_version.text="Version "+str(ProjectSettings.get_setting("application/config/version"))
+	app_version.add_theme_color_override("font_color",VisualTheme.MUTED)
+	settings.add_child(app_version)
 	sfx_toggle.toggled.connect(_audio_change)
 	music_toggle.toggled.connect(_audio_change)
 	online_panel=OnlinePanel.new()
@@ -973,6 +1080,8 @@ func _build_menu() -> void:
 	$HUD.add_child(online_panel)
 	online_panel.setup(profile)
 	online_panel.account_authenticated.connect(_finish_entry)
+	online_panel.session_changed.connect(_refresh_lobby_status)
+	online_panel.client.completed.connect(func(_action: String,_status: int,_body: Dictionary) -> void: _refresh_lobby_status())
 	online_panel.challenge_ready.connect(_start_online)
 	online_panel.policy_envelope.connect(_receive_policy)
 	if policy_store.configured():
@@ -990,7 +1099,7 @@ func _build_menu() -> void:
 	collection_tabs=OptionButton.new()
 	collection_tabs.add_item("Characters")
 	collection_tabs.add_item("Companions")
-	collection_tabs.add_item("Incubator")
+	collection_tabs.add_item("Inventory")
 	collection_tabs.item_selected.connect(_switch_collection)
 	collection.add_child(collection_tabs)
 	collection_scroll=ScrollContainer.new()
@@ -1005,6 +1114,11 @@ func _build_menu() -> void:
 	purchase_dialog.theme=mobile_theme
 	purchase_dialog.confirmed.connect(_purchase_confirmed)
 	shop_dialog.add_child(purchase_dialog)
+	fruit_purchase=ConfirmationDialog.new()
+	fruit_purchase.title="Open a Mystic Fruit?"
+	fruit_purchase.dialog_text="Spend 30 earned coins to find a companion."
+	fruit_purchase.confirmed.connect(_hatch_companion)
+	shop_dialog.add_child(fruit_purchase)
 	quest_dialog=AcceptDialog.new()
 	quest_dialog.title="Quests"
 	quest_dialog.theme=mobile_theme
@@ -1039,10 +1153,31 @@ func _build_menu() -> void:
 	reveal_label=Label.new()
 	reveal_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	reveal.add_child(reveal_label)
-	training_dialog=AcceptDialog.new()
-	training_dialog.title="How to fly"
+	training_dialog=ConfirmationDialog.new()
+	training_dialog.title="Flight training"
 	training_dialog.theme=mobile_theme
+	training_dialog.ok_button_text="Start training"
+	training_dialog.cancel_button_text="Back"
+	training_dialog.confirmed.connect(_show_training)
+	training_dialog.add_button("Skip",true,"skip")
+	training_dialog.custom_action.connect(_skip_tutorial_offer)
 	$HUD.add_child(training_dialog)
+	tutorial_tip=Label.new()
+	tutorial_tip.theme=mobile_theme
+	tutorial_tip.position=Vector2(22,103)
+	tutorial_tip.size=Vector2(436,52)
+	tutorial_tip.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	tutorial_tip.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	tutorial_tip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	tutorial_tip.add_theme_constant_override("outline_size",6)
+	$HUD.add_child(tutorial_tip)
+	tutorial_skip=Button.new()
+	tutorial_skip.theme=mobile_theme
+	tutorial_skip.text="Exit training"
+	tutorial_skip.position=Vector2(23,787)
+	tutorial_skip.size=Vector2(136,45)
+	tutorial_skip.pressed.connect(_leave_flight)
+	$HUD.add_child(tutorial_skip)
 	_build_entry_and_profile()
 	leave_dialog=ConfirmationDialog.new()
 	leave_dialog.title="Leave this flight?"
@@ -1100,13 +1235,23 @@ func _build_entry_and_profile() -> void:
 	player_dialog.ok_button_text="Save name"
 	$HUD.add_child(player_dialog)
 	var content:=VBoxContainer.new()
-	content.custom_minimum_size=Vector2(360,280)
+	content.custom_minimum_size=Vector2(370,410)
 	player_dialog.add_child(content)
 	avatar_preview=TextureRect.new()
 	avatar_preview.custom_minimum_size=Vector2(100,100)
 	avatar_preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	avatar_preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	content.add_child(avatar_preview)
+	var emblems:=HBoxContainer.new()
+	content.add_child(emblems)
+	for id in ["fairy","mech","crossbreed","steampunk"]:
+		var emblem:=Button.new()
+		emblem.custom_minimum_size=Vector2(57,49)
+		emblem.icon=_emblem_texture(id)
+		emblem.add_theme_constant_override("icon_max_width",38)
+		emblem.tooltip_text=str(Catalog.character(id)["name"])
+		emblem.pressed.connect(_set_emblem.bind(id))
+		emblems.add_child(emblem)
 	player_name=LineEdit.new()
 	player_name.placeholder_text="Display name"
 	player_name.max_length=24
@@ -1149,8 +1294,13 @@ func _finish_entry() -> void:
 
 func _open_player_profile() -> void:
 	player_name.text=str(profile.data["local_name"])
-	profile_status.text="Local profile. Not synced to your online account."
-	player_dialog.popup_centered(Vector2i(410,430))
+	profile_status.text="%d flights  ·  Best %d  ·  %d boss clears
+%d milestones claimed  ·  %s
+Profile saved on this device" % [
+		int(profile.data["runs"]),int(profile.data["best"]),int(profile.data["totals"].get("bosses",0)),profile.data["milestones"].size(),
+		"Guest" if online_panel.client.username.is_empty() else "Account "+online_panel.client.username
+	]
+	player_dialog.popup_centered(Vector2i(420,535))
 
 func _profile_account() -> void:
 	player_dialog.hide()
@@ -1170,8 +1320,21 @@ func _refresh_identity() -> void:
 		var image:=Image.new()
 		if image.load_png_from_buffer(Marshalls.base64_to_raw(stored))==OK and image.get_size()==Vector2i(128,128):
 			texture=ImageTexture.create_from_image(image)
+	if texture==null:
+		texture=_emblem_texture(str(profile.data["local_emblem"]))
 	player_button.icon=texture
 	avatar_preview.texture=texture
+
+func _emblem_texture(id: String) -> Texture2D:
+	var guardian:=Catalog.character(id)
+	return sprite_bank.object_texture("guardian_"+str(guardian["id"]),"idle",Color(guardian["color"]),0,str(guardian["id"]))
+
+func _set_emblem(id: String) -> void:
+	if profile.set_local_emblem(id) and profile.set_local_avatar(""):
+		_refresh_identity()
+		profile_status.text="Default profile picture saved."
+	else:
+		profile_status.text="Could not save the profile picture."
 
 func _choose_avatar() -> void:
 	avatar_picker.popup_centered(Vector2i(410,600))
@@ -1209,10 +1372,11 @@ func _ask_leave() -> void:
 	leave_dialog.popup_centered(Vector2i(396,189))
 
 func _leave_flight() -> void:
-	if not profile.discard_continuation(run_id):
+	if tutorial==null and not profile.discard_continuation(run_id):
 		_notice("Could not close the flight journal. Retry leaving.")
 		return
 	revive.finish("declined")
+	tutorial=null
 	run.reset()
 	online_run=false
 	trial_slot=-1
@@ -1253,7 +1417,42 @@ func _draw_home_sky() -> void:
 	draw_line(Vector2(24,621),Vector2(456,621),Color(0.79,0.68,0.45,0.42),1,true)
 
 func _open_settings() -> void:
-	settings_dialog.popup_centered(Vector2i(412,345))
+	settings_dialog.popup_centered(Vector2i(426,630))
+
+func _setting_heading(parent: VBoxContainer,caption: String) -> void:
+	var label:=Label.new()
+	label.text=caption
+	label.add_theme_color_override("font_color",VisualTheme.GOLD)
+	parent.add_child(label)
+
+func _volume_changed(_value: float) -> void:
+	audio.volumes(int(volume_sliders[0].value),int(volume_sliders[1].value),int(volume_sliders[2].value))
+	volume_save.start()
+
+func _save_volumes() -> void:
+	if not profile.set_volumes(int(volume_sliders[0].value),int(volume_sliders[1].value),int(volume_sliders[2].value)):
+		for i in range(3):
+			volume_sliders[i].set_value_no_signal(int(profile.data[["master_volume","music_volume","sfx_volume"][i]]))
+		audio.volumes(int(volume_sliders[0].value),int(volume_sliders[1].value),int(volume_sliders[2].value))
+		_notice("Audio volume could not be saved.")
+
+func _show_home() -> void:
+	if run.phase==RunState.Phase.DEFEATED:
+		_leave_flight()
+	home_scroll.scroll_vertical=0
+
+func _refresh_lobby_status() -> void:
+	if lab!=null:
+		lobby_status.text="Flight Lab · Press F10"
+		return
+	var mode:="Guest · Offline play" if online_panel.client.username.is_empty() else "Signed in as "+online_panel.client.username
+	var ready:=0
+	for spec in Profile.MILESTONES:
+		if not profile.data["milestones"].has(spec["id"]) and profile.milestone_value(spec["metric"])>=int(spec["goal"]):
+			ready+=1
+	if not profile.data["quest"].is_empty() and float(profile.data["quest"].get("due",INF))<=int(Time.get_unix_time_from_system()):
+		ready+=1
+	lobby_status.text=mode if ready==0 else "%s  ·  %d rewards ready" % [mode,ready]
 
 func _preview_changed(_index: int) -> void:
 	if not is_instance_valid(crew_preview):
@@ -1322,7 +1521,8 @@ func _save_loadout() -> bool:
 func _refresh_wallet() -> void:
 	if not is_instance_valid(wallet_label):
 		return
-	wallet_label.text = "%d coins   ·   %d eggs   ·   %d energy   ·   Best %d" % [int(profile.data["coins"]),int(profile.data["eggs"]),int(profile.data["energy"]),int(profile.data["best"])]
+	_refresh_lobby_status()
+	wallet_label.text = "%d coins   ·   %d fruit   ·   %d energy   ·   Best %d" % [int(profile.data["coins"]),int(profile.data["eggs"]),int(profile.data["energy"]),int(profile.data["best"])]
 
 func _train_character() -> void:
 	var id:=_selected_id(character_picker)
@@ -1336,9 +1536,34 @@ func _train_character() -> void:
 		menu_message.text="Firepower is fully upgraded."
 	_refresh_wallet()
 
+func _offer_tutorial() -> void:
+	training_dialog.dialog_text="Practice steering, pickups, Meteor Rush and a boss encounter. Training does not award coins or records."
+	training_dialog.popup_centered(Vector2i(418,246))
+
+func _skip_tutorial_offer(action: StringName) -> void:
+	if action=="skip":
+		if profile.set_preference("seen_training",true):
+			training_dialog.hide()
+			_start_free_flight()
+		else:
+			training_dialog.dialog_text="Could not save your choice. Try again."
+
+func _start_free_flight() -> void:
+	start_run(next_seed)
+	next_seed+=1
+
 func _show_training() -> void:
-	training_dialog.dialog_text="Drag to move. Your crew fires automatically. Leave room to dodge when a meteor lane lights up. Clear formations and collect drops to grow stronger.\n\nSome characters have a skill that charges as you collect coins. Use Skill when it lights up.\n\nEarn coins, hatch companions and dispatch expeditions without signing in."
-	training_dialog.popup_centered(Vector2i(400,310))
+	settings_dialog.hide()
+	start_run(DEFAULT_SEED,-1,true)
+
+func _finish_tutorial(completed: bool) -> void:
+	_leave_flight()
+	if completed and profile.set_preference("seen_training",true):
+		_notice("Training complete. Open Characters to choose a Guardian or upgrade firepower. Equip companions from Crew.")
+	elif completed:
+		_notice("Training complete. The journal could not save completion.")
+	else:
+		_notice("Training ended. Select Play to try again, or replay training from Settings.")
 
 func _process(_delta: float) -> void:
 	if perf_enabled and Time.get_ticks_msec()-perf_since>=5000:
@@ -1390,7 +1615,7 @@ func _open_quests() -> void:
 			var button:=Button.new()
 			var reward:="%d coins" % int(spec["coins"])
 			if int(spec["eggs"])>0:
-				reward+="  ·  %d egg" % int(spec["eggs"])
+				reward+="  ·  %d fruit" % int(spec["eggs"])
 			if int(spec["energy"])>0:
 				reward+="  ·  %d energy" % int(spec["energy"])
 			button.text="%s  ·  %d min\n%s" % [spec["name"],int(spec["duration"])/60,reward]
@@ -1490,7 +1715,9 @@ func _audio_change(_enabled: bool) -> void:
 	if profile.set_audio(sfx_toggle.button_pressed,music_toggle.button_pressed):
 		audio.settings(sfx_toggle.button_pressed,music_toggle.button_pressed)
 	else:
-		menu_message.text = "Audio settings could not be saved."
+		sfx_toggle.set_pressed_no_signal(bool(profile.data["sfx"]))
+		music_toggle.set_pressed_no_signal(bool(profile.data["music"]))
+		_notice("Audio settings could not be saved.")
 
 func _open_characters() -> void:
 	collection_tabs.select(0)
@@ -1517,7 +1744,7 @@ func _open_collection() -> void:
 				balance.text="Earned coins: %d" % int(profile.data["coins"])
 				shop_items.add_child(balance)
 				var incubator:=Button.new()
-				incubator.text="Companion incubator"
+				incubator.text="Mystic Fruits & inventory"
 				incubator.pressed.connect(func() -> void:
 					collection_tabs.select(2)
 					_switch_collection(2)
@@ -1565,22 +1792,40 @@ func _open_collection() -> void:
 					evolve.pressed.connect(_evolve_companion.bind(id))
 					record.add_child(evolve)
 		2:
-			var egg:=SpriteView.new()
-			egg.bank=sprite_bank
-			egg.custom_minimum_size=Vector2(310,220)
-			egg.show_clip("egg","idle","egg",Color("#f1c689"))
-			shop_items.add_child(egg)
+			var balances:=Label.new()
+			var fruit_count:=int(profile.data["eggs"])
+			balances.text="%d coins  ·  %d energy  ·  %d Mystic Fruit" % [int(profile.data["coins"]),int(profile.data["energy"]),fruit_count]
+			balances.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			shop_items.add_child(balances)
+			var rarities:=HBoxContainer.new()
+			shop_items.add_child(rarities)
+			for rarity in ["common","rare","epic","legendary"]:
+				var sample:=VBoxContainer.new()
+				sample.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+				rarities.add_child(sample)
+				var fruit:=TextureRect.new()
+				fruit.texture=sprite_bank.approved_drop("fruit_"+rarity)
+				fruit.custom_minimum_size=Vector2(72,80)
+				fruit.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+				fruit.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				sample.add_child(fruit)
+				var label:=Label.new()
+				label.text=rarity.capitalize()
+				label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+				label.add_theme_font_size_override("font_size",13)
+				sample.add_child(label)
 			var hatch:=Button.new()
-			var egg_count:=int(profile.data["eggs"])
-			hatch.text="Hatch egg  ·  %d ready" % egg_count if egg_count>0 else "Hatch for 30 earned coins"
+			hatch.text="Open Mystic Fruit" if fruit_count>0 else "Open for 30 earned coins"
 			hatch.custom_minimum_size.y=54
-			hatch.disabled=egg_count==0 and int(profile.data["coins"])<30
-			hatch.pressed.connect(_hatch_companion)
+			hatch.disabled=fruit_count==0 and int(profile.data["coins"])<30
+			hatch.pressed.connect(_request_fruit)
 			shop_items.add_child(hatch)
-			var odds:=Label.new()
-			odds.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-			odds.text="Common 40%  ·  Rare 45%  ·  Epic 15%"
-			shop_items.add_child(odds)
+			var details:=Label.new()
+			details.text="Earn fruit from flights, expeditions and milestones. Opening one reveals a companion.
+
+Companion odds: 40% Common, 45% Rare, 15% Epic."
+			details.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			shop_items.add_child(details)
 	if not shop_dialog.visible:
 		shop_dialog.popup_centered(Vector2i(440,640))
 
@@ -1597,11 +1842,17 @@ func _pick_character(id: String) -> void:
 func _rarity_tint(rarity: String) -> Color:
 	return Color("#b2c8fa") if rarity=="Rare" else (Color("#e7b2f4") if rarity=="Epic" else Color("#d7dfd0"))
 
+func _request_fruit() -> void:
+	if int(profile.data["eggs"])>0:
+		_hatch_companion()
+	else:
+		fruit_purchase.popup_centered(Vector2i(384,167))
+
 func _hatch_companion() -> void:
 	if profile.hatch():
 		_show_reveal(profile.last_hatch,"hatch",1)
 	else:
-		_notice("The egg could not be hatched.")
+		_notice("Could not open the Mystic Fruit.")
 
 func _evolve_companion(id: String) -> void:
 	if profile.evolve(id):
@@ -1614,7 +1865,7 @@ func _show_reveal(id: String,state: String,stage: int) -> void:
 	_rebuild_pickers()
 	_refresh_wallet()
 	_open_collection()
-	reveal_dialog.title="Hatched" if state=="hatch" else "Evolved"
+	reveal_dialog.title="Companion found" if state=="hatch" else "Evolved"
 	reveal_label.text="%s  ·  %s  ·  Stage %d" % [pet["name"],pet["rarity"],stage]
 	var sprite_id:="companion_"+id
 	if stage>1 and sprite_bank.optional_texture(sprite_id+"_s"+str(stage),state,0)!=null:
@@ -1683,10 +1934,15 @@ func _show_records() -> void:
 	status_dialog.popup_centered(Vector2i(424,450))
 
 func _open_online() -> void:
+	if lab!=null:
+		_notice("Online play is unavailable in Flight Lab.")
+		return
 	online_panel.resume_if_remembered()
 	online_panel.popup_centered(Vector2i(438,740))
 
 func _start_online(spec: Dictionary) -> void:
+	if lab!=null:
+		return
 	if recovery_blocked or not settlement_ok or not profile.data["pending_continuation"].is_empty() or run.phase in [RunState.Phase.RUNNING,RunState.Phase.PAUSED,RunState.Phase.DEFEAT_PENDING]:
 		return
 	if spec.get("ruleset","")!=Replay.RULESET or str(spec.get("character",""))!="fairy" or spec.get("pets",[])!=["spark","wisp"] or int(spec.get("damage",-1))!=0 or bool(spec.get("assist",true)):
@@ -1719,10 +1975,10 @@ func _reset_flight_fx() -> void:
 	if is_instance_valid(flight_hud):
 		flight_hud.reset()
 	formation_banner=0
+	dash_pose=0.0
 	skill_at=-120
 	hit_at=-120
 	defeat_age=0
-	training_ticks=0
 	new_record=false
 
 # Mock injection is headless debug only; no release setting enables it.
@@ -1746,7 +2002,7 @@ func _local_best_key() -> String:
 
 func _on_combat_defeat() -> void:
 	_clear_input()
-	var allowed_mode:=not online_run and trial_slot<0 and not combat.ranked and not combat.defeat_cause in ["time","victory"]
+	var allowed_mode:=lab==null and not online_run and trial_slot<0 and not combat.ranked and not combat.defeat_cause in ["time","victory"]
 	var now:=Time.get_ticks_msec()
 	if revive.offer(now,int(profile.data["runs"]),now-session_started_ms,allowed_mode,_test_continuation_allowed()):
 		var checkpoint: Dictionary={"id":run_id,"ruleset":Replay.RULESET,"score":combat.score,"coins":combat.coins,"energy":combat.energy,"assist":combat.assisted,"character":combat.character_id,"pets":combat.pet_ids.duplicate(),"wave":combat.wave,"ticks":combat.ticks,"stats":_flight_stats()}

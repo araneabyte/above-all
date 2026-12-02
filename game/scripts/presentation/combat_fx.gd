@@ -40,6 +40,8 @@ func _paint_enemy(canvas: Node2D,bank: RefCounted,item: Dictionary,t: float,colo
 	var p: Vector2=item["pos"]
 	var radius:=float(item["radius"])
 	var dimensions:=Vector2.ONE*(2.35*radius)
+	if item["object"]=="enemy_chest" and bank.paint(canvas,"treasure_chest","open",int(item["age"]),p,dimensions,Color(1,1,1,1-t)):
+		return
 	if bank.paint_exact(canvas,str(item["object"]),"death",int(item["age"]),p,dimensions,Color(1,1,1,1-t)):
 		return
 	for i in range(7):

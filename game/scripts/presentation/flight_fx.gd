@@ -98,3 +98,15 @@ static func boss_destruction(canvas: Node2D,p: Vector2,pattern: String,elapsed: 
 		var distance:=18.0+t*(100.0+float((i+slot)%4)*22.0)
 		var start:=p+direction*distance
 		canvas.draw_line(start,start+direction*(8.0+18.0*(1.0-t)),Color(color,1.0-t),3,true)
+
+static func dash_weapon(canvas: CanvasItem,p: Vector2,id: String,color: Color,raise_amount: float) -> void:
+	if raise_amount<=0.0:
+		return
+	var right: float=-1.0 if id in ["crossbreed","rebound","glacier"] else 1.0
+	var machine:=id in ["mech","spectrum","steampunk"]
+	var hilt:=p+Vector2(right*lerpf(35.0,23.0,raise_amount),lerpf(12.0,-23.0,raise_amount))
+	var tip:=hilt+Vector2(right*lerpf(38.0,-9.0,raise_amount),lerpf(-19.0,-56.0,raise_amount))
+	canvas.draw_line(p+Vector2(right*17,4),hilt,Color("#f2dfc4"),5,true)
+	canvas.draw_line(hilt,tip,Color(color,0.42),13,true)
+	canvas.draw_line(hilt,tip,Color("#fff1c9"),7 if machine else 3,true)
+	canvas.draw_circle(tip,6 if machine else 4,Color("#fff7e5"))

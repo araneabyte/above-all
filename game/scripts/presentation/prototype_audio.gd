@@ -19,20 +19,30 @@ const THEMES := {
 	"rush":[[293.66,369.99,440.0,587.33,440.0,369.99,329.63,440.0],0.17]
 }
 const RATE: int = 22050
+const MUSIC_BUS := &"Flight Music"
+const EFFECTS_BUS := &"Flight Effects"
 
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	for bus in [MUSIC_BUS,EFFECTS_BUS]:
+		if AudioServer.get_bus_index(bus)<0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count-1,bus)
 	voice = AudioStreamPlayer.new()
+	voice.bus=EFFECTS_BUS
 	voice.volume_db = -15
 	add_child(voice)
 	coin_voice=AudioStreamPlayer.new()
+	coin_voice.bus=EFFECTS_BUS
 	coin_voice.volume_db=-19
 	add_child(coin_voice)
 	impact_voice=AudioStreamPlayer.new()
+	impact_voice.bus=EFFECTS_BUS
 	impact_voice.volume_db=-22
 	add_child(impact_voice)
 	music = AudioStreamPlayer.new()
+	music.bus=MUSIC_BUS
 	music.volume_db = -25
 	add_child(music)
 	cues["coin"] = _tone(720.0,1100.0,0.09)
@@ -170,3 +180,13 @@ func settings(sfx: bool, play_music: bool) -> void:
 			if music_fade!=null and music_fade.is_valid():
 				music_fade.kill()
 			music.stop()
+
+func volumes(master: int, songs: int, effects: int) -> void:
+	if is_instance_valid(music):
+		_set_volume(0,master)
+		_set_volume(AudioServer.get_bus_index(MUSIC_BUS),songs)
+		_set_volume(AudioServer.get_bus_index(EFFECTS_BUS),effects)
+
+func _set_volume(index: int,value: int) -> void:
+	AudioServer.set_bus_mute(index,value==0)
+	AudioServer.set_bus_volume_db(index,linear_to_db(maxi(1,value)/100.0))

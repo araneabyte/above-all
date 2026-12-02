@@ -47,35 +47,41 @@ Deno.serve(async(req:Request)=>{
  if(!obj(body)||typeof body.action!=="string")return bad();
  const action=body.action;
  const payload=obj(body.payload)?body.payload:{};
+ const authorization=req.headers.get("authorization")||"";
+ const bearer=authorization.startsWith("Bearer ")&&tokenPattern.test(authorization.slice(7))?authorization.slice(7):"";
+ const checkPin=["login","reactivate","delete_account"].includes(action);
  try{
-  if(["register","login","recover"].includes(action)){
+  if(checkPin||["register","recover"].includes(action)){
    const username=payload.username,pin=payload.pin;
    if(typeof username!=="string"||!usernamePattern.test(username)||typeof pin!=="string"||!pinPattern.test(pin))return bad();
    if(action==="recover"&&(typeof payload.recovery!=="string"||!tokenPattern.test(payload.recovery)))return fail();
+   if(action==="delete_account"&&(!bearer||payload.confirmation!=="DELETE"))return bad();
    const pepper=Deno.env.get("AA_PIN_PEPPER");
    if(!pepper||pepper.length<43)return reply(503,{ok:false,code:"not_configured"});
    const normalized=username.toLowerCase();
    const lookup=await rpc("aa_auth_lookup",{p_username:normalized});
    if(lookup.limited===true)return reply(429,{ok:false,code:"try_later"});
    if(lookup.ok!==true)return fail();
-   const salt=action==="login"&&typeof lookup.salt==="string"?lookup.salt:random(16);
+   const salt=checkPin&&typeof lookup.salt==="string"?lookup.salt:random(16);
    const digest=await pinDigest(pin,salt,pepper);
-   if(action==="login"&&(lookup.exists!==true||typeof lookup.hash!=="string"||!timingEqual(digest,lookup.hash)))return fail();
+   if(checkPin&&(lookup.exists!==true||typeof lookup.hash!=="string"||!timingEqual(digest,lookup.hash)))return fail();
    if(action==="register"&&lookup.exists===true)return fail();
-   const token=random(32), recovery=random(32);
+   const token=action==="delete_account"?bearer:random(32), recovery=random(32);
    const result=await rpc("aa_auth_finish",{
-    p_action:action,p_username:normalized,p_expected_hash:action==="login"?digest:null,p_epoch:action==="login"?lookup.epoch:null,
+    p_action:action,p_username:normalized,p_expected_hash:checkPin?digest:null,p_epoch:checkPin?lookup.epoch:null,
     p_salt:salt,p_hash:digest,p_recovery_old:action==="recover"?await sha(String(payload.recovery)):null,
     p_recovery_new:await sha(recovery),p_token_hash:await sha(token)
    });
+   if(result.code==="account_inactive")return reply(409,{ok:false,code:"account_inactive"});
    if(result.ok!==true)return fail();
-   return reply(200,{ok:true,username:result.username,token,expires_in:result.expires_in,...(action!=="login"?{recovery}: {})});
+   if(action==="delete_account")return reply(200,{ok:true});
+   if(result.inactive===true)return reply(200,{ok:true,username:result.username,inactive:true,recovery});
+   return reply(200,{ok:true,username:result.username,token,expires_in:result.expires_in,...(["register","recover"].includes(action)?{recovery}: {})});
   }
-  const allowed=["logout","aime_policy","snapshot","sync","friend_request","friend_accept","friends","leaderboard","raids","raid_claim","events","revive","issue_run","issue_raid","submit_run","run_status","abandon_run"];
+  const allowed=["deactivate","logout","aime_policy","snapshot","sync","friend_request","friend_accept","friends","leaderboard","raids","raid_claim","events","revive","issue_run","issue_raid","submit_run","run_status","abandon_run"];
   if(!allowed.includes(action))return bad();
-  const authorization=req.headers.get("authorization")||"";
-  if(!authorization.startsWith("Bearer ")||!tokenPattern.test(authorization.slice(7)))return fail();
-  const result=await rpc("aa_game",{p_token_hash:await sha(authorization.slice(7)),p_action:action,p_payload:payload});
+  if(!bearer)return fail();
+  const result=await rpc("aa_game",{p_token_hash:await sha(bearer),p_action:action,p_payload:payload});
   return reply(result.code==="unauthorized"?401:result.ok===true?200:409,result);
  }catch{ // Never log credentials, request bodies or privileged responses.
   return reply(503,{ok:false,code:"service_unavailable"});

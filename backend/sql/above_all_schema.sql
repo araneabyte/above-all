@@ -12,6 +12,7 @@ create table aa_private.accounts (
  pin_hash text not null check (pin_hash ~ '^[a-f0-9]{64}$'),
  recovery_hash text not null unique check (recovery_hash ~ '^[a-f0-9]{64}$'),
  epoch bigint not null default 1,
+ deactivated_at timestamptz,
  created_at timestamptz not null default now()
 );
 create table aa_private.sessions (
@@ -162,12 +163,31 @@ begin
  else
   select * into a from aa_private.accounts where username=p_username for update;
   if not found then return jsonb_build_object('ok',false); end if;
-  if p_action='login' then
+  if p_action in ('login','reactivate','delete_account') then
    if a.pin_hash is distinct from p_expected_hash or a.epoch is distinct from p_epoch then return jsonb_build_object('ok',false); end if;
+   if p_action='delete_account' then
+    if not exists(select 1 from aa_private.sessions where token_hash=p_token_hash and account_id=a.id and epoch=a.epoch and expires_at>now()) then
+     return jsonb_build_object('ok',false);
+    end if;
+    -- Remove attributed contributions. The shared raid's aggregate HP remains valid.
+    delete from aa_private.raid_contributions where account_id=a.id;
+    delete from aa_private.ad_receipts where account_id=a.id;
+    delete from aa_private.auth_limits where bucket in ('user:'||a.username,'run:'||a.id::text,'aime_policy:'||a.id::text);
+    delete from aa_private.accounts where id=a.id;
+    return jsonb_build_object('ok',true);
+   elsif p_action='reactivate' then
+    if a.deactivated_at is null then return jsonb_build_object('ok',false); end if;
+    update aa_private.accounts set deactivated_at=null,epoch=epoch+1 where id=a.id returning * into a;
+   elsif a.deactivated_at is not null then
+    return jsonb_build_object('ok',false,'code','account_inactive');
+   end if;
   elsif p_action='recover' then
    if a.recovery_hash is distinct from p_recovery_old then return jsonb_build_object('ok',false); end if;
    update aa_private.accounts set pin_salt=p_salt,pin_hash=p_hash,recovery_hash=p_recovery_new,epoch=epoch+1 where id=a.id returning * into a;
    delete from aa_private.sessions where account_id=a.id;
+   if a.deactivated_at is not null then
+    return jsonb_build_object('ok',true,'inactive',true,'username',a.username);
+   end if;
   else return jsonb_build_object('ok',false);
   end if;
  end if;
@@ -207,7 +227,16 @@ create function public.aa_game(p_token_hash text,p_action text,p_payload jsonb) 
 language plpgsql security invoker set search_path='' as $$
 declare uid uuid; target uuid; rid uuid; active_ruleset constant text := 'flight-0.8.4'; attempt aa_private.run_attempts%rowtype; r aa_private.raids%rowtype; run_mode text; deadline timestamptz; ev jsonb; eid text; old_payload jsonb; old_status text; receipts jsonb:='[]'::jsonb; rowcount integer; w aa_private.wallet%rowtype;
 begin
- select s.account_id into uid from aa_private.sessions s join aa_private.accounts a on a.id=s.account_id and a.epoch=s.epoch where s.token_hash=p_token_hash and s.expires_at>now() for share of a;
+ if p_action='deactivate' then
+  select s.account_id into uid from aa_private.sessions s join aa_private.accounts a on a.id=s.account_id and a.epoch=s.epoch
+   where s.token_hash=p_token_hash and s.expires_at>now() and a.deactivated_at is null for update of a;
+  if uid is null then return jsonb_build_object('ok',false,'code','unauthorized'); end if;
+  update aa_private.accounts set deactivated_at=now(),epoch=epoch+1 where id=uid;
+  delete from aa_private.sessions where account_id=uid;
+  return jsonb_build_object('ok',true);
+ end if;
+ select s.account_id into uid from aa_private.sessions s join aa_private.accounts a on a.id=s.account_id and a.epoch=s.epoch
+  where s.token_hash=p_token_hash and s.expires_at>now() and a.deactivated_at is null for share of a;
  if uid is null then return jsonb_build_object('ok',false,'code','unauthorized'); end if;
  if p_action='logout' then
   delete from aa_private.sessions where token_hash=p_token_hash;
@@ -281,27 +310,27 @@ begin
   insert into aa_private.replay_jobs(attempt_id,record) values(attempt.id,ev);
   return jsonb_build_object('ok',true,'status','queued');
  elsif p_action='friend_request' then
-  select id into target from aa_private.accounts where username=lower(p_payload->>'username');
+  select id into target from aa_private.accounts where username=lower(p_payload->>'username') and deactivated_at is null;
   if target is null or target=uid then return jsonb_build_object('ok',false,'code','unavailable'); end if;
   insert into aa_private.friends(requester,recipient) values(uid,target) on conflict do nothing;
   return jsonb_build_object('ok',true);
  elsif p_action='friend_accept' then
-  select id into target from aa_private.accounts where username=lower(p_payload->>'username');
+  select id into target from aa_private.accounts where username=lower(p_payload->>'username') and deactivated_at is null;
   update aa_private.friends set status='accepted' where requester=target and recipient=uid and status='pending';
   get diagnostics rowcount=row_count;
   return jsonb_build_object('ok',rowcount=1);
  elsif p_action='friends' then
-  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(jsonb_build_object('username',a.username,'status',f.status,'incoming',f.recipient=uid)),'[]'::jsonb) from aa_private.friends f join aa_private.accounts a on a.id=case when f.requester=uid then f.recipient else f.requester end where uid in(f.requester,f.recipient)));
+  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(jsonb_build_object('username',a.username,'status',f.status,'incoming',f.recipient=uid)),'[]'::jsonb) from aa_private.friends f join aa_private.accounts a on a.id=case when f.requester=uid then f.recipient else f.requester end where uid in(f.requester,f.recipient) and a.deactivated_at is null));
  elsif p_action='leaderboard' then
-  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(to_jsonb(q) order by q.score desc,q.username),'[]'::jsonb) from (select a.username,max(t.score) as score from aa_private.run_attempts t join aa_private.accounts a on a.id=t.account_id where t.status='verified' and t.mode='challenge' and t.ruleset=active_ruleset group by a.username order by score desc,a.username limit 100) q));
+  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(to_jsonb(q) order by q.score desc,q.username),'[]'::jsonb) from (select a.username,max(t.score) as score from aa_private.run_attempts t join aa_private.accounts a on a.id=t.account_id where a.deactivated_at is null and t.status='verified' and t.mode='challenge' and t.ruleset=active_ruleset group by a.username order by score desc,a.username limit 100) q));
  elsif p_action='raids' then
   select * into w from aa_private.refresh_raid_energy(uid);
-  return jsonb_build_object('ok',true,'energy',w.energy,'items',(select coalesce(jsonb_agg(to_jsonb(r2) order by r2.ends_at),'[]'::jsonb) from (select r.id,r.title,r.boss_slot,r.hp,r.max_hp,r.ends_at,r.reward_coins,
-    coalesce((select sum(c.damage) from aa_private.raid_contributions c where c.raid_id=r.id and c.account_id=uid),0) as your_damage,
-    exists(select 1 from aa_private.raid_claims c where c.raid_id=r.id and c.account_id=uid) as claimed,
-    r.ends_at>now()+interval '80 seconds' and r.hp>0 as open
-    from aa_private.raids r where r.starts_at<=now() and
-    (r.ends_at>now() or (r.hp=0 and exists(select 1 from aa_private.raid_contributions c where c.raid_id=r.id and c.account_id=uid))) order by r.ends_at desc limit 50) r2));
+  return jsonb_build_object('ok',true,'energy',w.energy,'items',(select coalesce(jsonb_agg(to_jsonb(r2) order by r2.ends_at),'[]'::jsonb) from (select listed.id,listed.title,listed.boss_slot,listed.hp,listed.max_hp,listed.ends_at,listed.reward_coins,
+    coalesce((select sum(c.damage) from aa_private.raid_contributions c where c.raid_id=listed.id and c.account_id=uid),0) as your_damage,
+    exists(select 1 from aa_private.raid_claims c where c.raid_id=listed.id and c.account_id=uid) as claimed,
+    listed.ends_at>now()+interval '80 seconds' and listed.hp>0 as open
+    from aa_private.raids listed where listed.starts_at<=now() and
+    (listed.ends_at>now() or (listed.hp=0 and exists(select 1 from aa_private.raid_contributions c where c.raid_id=listed.id and c.account_id=uid))) order by listed.ends_at desc limit 50) r2));
  elsif p_action='raid_claim' then
   if coalesce(p_payload->>'raid_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then return jsonb_build_object('ok',false,'code','invalid_raid'); end if;
   rid:=(p_payload->>'raid_id')::uuid;
@@ -339,6 +368,8 @@ end $$;
 create function public.aa_worker_finish(p_attempt uuid,p_lease uuid,p_ok boolean,p_result jsonb) returns jsonb language plpgsql security invoker set search_path='' as $$
 declare job aa_private.replay_jobs%rowtype; a aa_private.run_attempts%rowtype; score_value bigint; coin_value bigint; energy_value bigint; damage_value bigint; raid aa_private.raids%rowtype;
 begin
+ perform 1 from aa_private.accounts where id=(select account_id from aa_private.run_attempts where id=p_attempt) for key share;
+ if not found then return jsonb_build_object('ok',false,'code','invalid_lease'); end if;
  select * into job from aa_private.replay_jobs where attempt_id=p_attempt for update;
  if not found or job.state<>'leased' or job.lease is distinct from p_lease or job.lease_until<=now() then return jsonb_build_object('ok',false,'code','invalid_lease'); end if;
  select * into a from aa_private.run_attempts where id=p_attempt for update;
