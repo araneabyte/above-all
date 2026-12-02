@@ -234,3 +234,7 @@ Batch 1 follow-up: recursive split hierarchy is now implemented in source (not v
 Collection-driven score, source-based marked drops, instance progression/evolution, guardian score-gate recalibration, quest snapshots, 60-second raids and new companion effects implemented in source. See [Batch 2 candidate](research/BATCH_2_PROGRESSION_CANDIDATE.md). Runtime, balance, migration and server validation pending.
 
 Batch 2 follow-up: raid energy policy implemented in fresh candidate SQL with server clock, transaction lock and ledger; no deployment. Historical complete roster, exact reward matrices, social events and full UI acceptance remain open.
+
+## Batch 3 candidate
+
+[AIME implementation checkpoint](research/BATCH_3_AIME_CANDIDATE.md): policy/experiment core, disabled provider and mock lifecycle, durable defeat settlement, signed config transport candidate and local diagnostic counters. Source only; native SDK, real reward verification, launch policy and stabilization pending. No commercial influence on difficulty.

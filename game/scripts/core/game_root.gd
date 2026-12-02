@@ -11,6 +11,7 @@ const Replay = preload("res://scripts/intelligence/run_replay.gd")
 const Policy = preload("res://scripts/intelligence/aime/policy_registry.gd")
 const ReviveDirector = preload("res://scripts/intelligence/aime/revive_director.gd")
 const AimeMetrics = preload("res://scripts/intelligence/aime/telemetry.gd")
+const PolicyStore = preload("res://scripts/intelligence/aime/policy_store.gd")
 const OnlinePanel = preload("res://scripts/online/online_panel.gd")
 const VisualTheme = preload("res://scripts/presentation/mobile_theme.gd")
 const SpriteBank = preload("res://scripts/presentation/sprite_bank.gd")
@@ -86,7 +87,7 @@ var sfx_toggle: CheckButton
 var music_toggle: CheckButton
 var profile := Profile.new()
 var run_id: String = ""
-var policy_registry:=Policy.new()
+var policy_store:=PolicyStore.new()
 var revive:=ReviveDirector.new()
 var aime_metrics:=AimeMetrics.new()
 var test_policy: Dictionary={}
@@ -127,6 +128,7 @@ func _ready() -> void:
 	var had_checkpoint:=not profile.data["pending_continuation"].is_empty()
 	recovery_blocked=not profile.recover_pending_defeat()
 	session_started_ms=Time.get_ticks_msec()
+	policy_store.restore(int(Time.get_unix_time_from_system()))
 	aime_metrics.set_consent(bool(profile.data["aime_metrics"]))
 	if had_checkpoint:
 		hud_notice="Previous defeat rewards recovered; unfinished flight ended." if not recovery_blocked else "Pending flight recovery failed. Journal preserved."
@@ -157,7 +159,7 @@ func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1) -> void:
 	trial_slot=boss_trial
 	run.start(seed_value)
 	run_id=Crypto.new().generate_random_bytes(16).hex_encode()
-	var selected:=Policy.safe() if test_policy.is_empty() else test_policy.duplicate(true)
+	var selected:=policy_store.snapshot(str(profile.data["aime_install_id"]),bool(profile.data["aime_experiments"]),int(Time.get_unix_time_from_system())) if test_policy.is_empty() else test_policy.duplicate(true)
 	revive.begin(run_id,selected)
 	aime_metrics.record("policy_assigned")
 	revive.provider.preload_reward()
@@ -873,6 +875,15 @@ func _build_menu() -> void:
 			metrics_toggle.set_pressed_no_signal(bool(profile.data["aime_metrics"]))
 	)
 	settings.add_child(metrics_toggle)
+	if policy_store.configured():
+		var experiments:=CheckButton.new()
+		experiments.text="Participate in optional policy tests"
+		experiments.button_pressed=bool(profile.data["aime_experiments"])
+		experiments.toggled.connect(func(enabled: bool) -> void:
+			if not profile.set_aime_experiments(enabled):
+				experiments.set_pressed_no_signal(bool(profile.data["aime_experiments"]))
+		)
+		settings.add_child(experiments)
 	var guide:=Button.new()
 	guide.text="How to fly"
 	guide.pressed.connect(_show_training)
@@ -884,6 +895,9 @@ func _build_menu() -> void:
 	$HUD.add_child(online_panel)
 	online_panel.setup(profile)
 	online_panel.challenge_ready.connect(_start_online)
+	online_panel.policy_envelope.connect(_receive_policy)
+	if policy_store.configured():
+		online_panel.enable_policy_refresh()
 	status_dialog=AcceptDialog.new()
 	status_dialog.title="Flight records"
 	status_dialog.theme=mobile_theme
@@ -1571,3 +1585,8 @@ func _finish_continuation(reason: String) -> void:
 	revive.finish(reason)
 	aime_metrics.record(reason)
 	_finalize_defeat()
+
+func _receive_policy(envelope: Dictionary) -> void:
+	# Explicit online refresh only. No bundled key in this candidate.
+	var ok:=policy_store.install(envelope,int(Time.get_unix_time_from_system()))
+	online_panel.status.text="Policy cached for next flight." if ok else "Policy rejected; safe local configuration retained."

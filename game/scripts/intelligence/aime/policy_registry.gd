@@ -100,8 +100,11 @@ func accept_signed(payload: String,signature_b64: String,trusted_pem: String,now
 	var parsed: Variant=JSON.parse_string(payload)
 	if not validate(parsed,now,app_code):
 		return false
-	if not active.is_empty() and int(parsed["issued_at"])<int(active["issued_at"]):
-		return false
+	if not active.is_empty():
+		if int(parsed["issued_at"])<int(active["issued_at"]):
+			return false
+		if int(parsed["issued_at"])==int(active["issued_at"]):
+			return parsed==active # Identical retry cannot clear an emergency disable.
 	active=parsed.duplicate(true)
 	disabled=bool(active["disabled"])
 	return true

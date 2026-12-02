@@ -31,7 +31,7 @@ const MILESTONES := [
 ]
 
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"motion":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false}
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"motion":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false,"aime_experiments":false,"aime_install_id":""}
 
 func _read_snapshot(location: String) -> Dictionary:
 	if not FileAccess.file_exists(location):
@@ -614,4 +614,13 @@ func discard_continuation(id: String) -> bool:
 func set_aime_metrics(enabled: bool) -> bool:
 	var previous:=data.duplicate(true)
 	data["aime_metrics"]=enabled
+	return commit(previous)
+
+func set_aime_experiments(enabled: bool) -> bool:
+	var previous:=data.duplicate(true)
+	data["aime_experiments"]=enabled
+	if enabled and str(data["aime_install_id"]).is_empty():
+		data["aime_install_id"]=Crypto.new().generate_random_bytes(16).hex_encode()
+	if not enabled:
+		data["aime_install_id"]=""
 	return commit(previous)

@@ -3,6 +3,7 @@ const Client = preload("res://scripts/online/api_client.gd")
 const Catalog = preload("res://scripts/data/catalog.gd")
 const Replay = preload("res://scripts/intelligence/run_replay.gd")
 signal challenge_ready(spec: Dictionary)
+signal policy_envelope(envelope: Dictionary)
 var client: Client
 var profile: RefCounted
 var url: LineEdit
@@ -15,6 +16,8 @@ var restore_checked: bool=false
 var local_signout: bool=false
 var other: LineEdit
 var raid_items: VBoxContainer
+var policy_button: Button
+var policy_refresh_enabled: bool=false
 var output: RichTextLabel
 var status: Label
 var auth_buttons: Array[Button]=[]
@@ -66,6 +69,9 @@ func setup(owner_profile: RefCounted) -> void:
 	status=_label(content,"Not connected")
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	online_buttons.append(_button(content,"Refresh server wallet",_call.bind("snapshot",{})))
+	policy_button=_button(content,"Refresh signed policy",_call.bind("aime_policy",{}))
+	policy_button.hide()
+	online_buttons.append(policy_button)
 	online_buttons.append(_button(content,"Upload practice records (no coin reward)",_sync))
 	online_buttons.append(_button(content,"Start Challenge",_issue))
 	online_buttons.append(_button(content,"Submit finished replay",_submit))
@@ -141,6 +147,8 @@ func _refresh() -> void:
 	pin.editable=url.editable
 	recovery.editable=url.editable
 	remember_session.disabled=not url.editable
+	if is_instance_valid(policy_button) and not policy_refresh_enabled:
+		policy_button.hide()
 
 func _auth(action: String) -> void:
 	if not client.configure(url.text.strip_edges(),key.text.strip_edges()):
@@ -320,6 +328,8 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 		"raid_claim":
 			output.text="Reward already claimed." if bool(body.get("already_claimed",false)) else "Raid reward added to your online wallet."
 			_call("raids",{})
+		"aime_policy":
+			policy_envelope.emit(body.get("envelope",{}))
 		"snapshot":
 			output.text="%s’s online wallet\n%d coins  ·  %d energy" % [client.username,int(body.get("coins",0)),int(body.get("energy",0))]
 		"sync":
@@ -364,3 +374,7 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 			output.text="No events open." if titles.is_empty() else "\n".join(titles)
 		_:
 			output.text="Saved."
+
+func enable_policy_refresh() -> void:
+	policy_refresh_enabled=true
+	_refresh()

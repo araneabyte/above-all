@@ -24,6 +24,20 @@ create index aa_sessions_owner on aa_private.sessions(account_id);
 create table aa_private.auth_limits (
  bucket text primary key, window_start timestamptz not null, attempts integer not null check(attempts>=0)
 );
+-- Signed policy envelopes are public configuration data, but served through
+-- the authenticated, rate-limited API. No executable payload or signing key.
+create table aa_private.aime_policy_envelopes (
+ config_id text primary key check(length(config_id) between 1 and 64),
+ payload text not null check(octet_length(payload) between 1 and 32768),
+ signature text not null check(length(signature) between 1 and 2048),
+ issued_at timestamptz not null, expires_at timestamptz not null,
+ published boolean not null default false,
+ check(expires_at>issued_at and expires_at<=issued_at+interval '7 days')
+);
+alter table aa_private.aime_policy_envelopes enable row level security;
+revoke all on aa_private.aime_policy_envelopes from public,anon,authenticated;
+grant select on aa_private.aime_policy_envelopes to service_role;
+
 create table aa_private.wallet (
  account_id uuid primary key references aa_private.accounts(id) on delete cascade,
  coins bigint not null default 0 check(coins>=0), energy bigint not null default 7 check(energy>=0),
@@ -198,6 +212,11 @@ begin
  if p_action='logout' then
   delete from aa_private.sessions where token_hash=p_token_hash;
   return jsonb_build_object('ok',true);
+ elsif p_action='aime_policy' then
+  if not aa_private.take_budget('aime_policy:'||uid::text,12,3600) then return jsonb_build_object('ok',false,'code','try_later'); end if;
+  select jsonb_build_object('payload',payload,'signature',signature) into ev from aa_private.aime_policy_envelopes where published and issued_at<=now() and expires_at>now() order by issued_at desc,config_id desc limit 1;
+  if ev is null then return jsonb_build_object('ok',false,'code','policy_unavailable'); end if;
+  return jsonb_build_object('ok',true,'envelope',ev);
  elsif p_action='snapshot' then
   select * into w from aa_private.refresh_raid_energy(uid);
   return jsonb_build_object('ok',true,'coins',w.coins,'energy',w.energy,'revision',w.revision,'characters',(select coalesce(jsonb_agg(character_id),'[]'::jsonb) from aa_private.character_ownership where account_id=uid),'companions',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'family',family,'stage',stage,'xp',xp)),'[]'::jsonb) from aa_private.companions where account_id=uid));

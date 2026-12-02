@@ -140,3 +140,6 @@ Batch 1 follow-up: Fracture root now transitions to recursive two/four/eight bod
 Collection-based score, direct +2 row bonus, reward-marked loot, new skill families and two-second poison, 60-second raid, per-instance companion inventory/XP/traits/evolution, score archive, capped firepower, new quest routes with reward snapshots. Ruleset flight-0.8.2. Tests adjusted in source, not run. Existing legacy ownership/balances preserved through additive migration. No production deployment.
 
 Batch 2 raid follow-up: candidate fresh schema adds authoritative one-energy attempt debit, natural 20-minute recovery/cap seven, and duplicate-charge fixture. Not deployed or executed. Legacy score/archive and inventory migration fixtures expanded.
+
+## Batch 3 AIME candidate
+Disabled-by-default local policy engine, signed config/cache candidate, test-only continuation, separate records and durable checkpoint settlement, opt-in in-memory diagnostics. Added 12th smoke suite; not run. No actual ads, provider key, production SQL or difficulty changes.

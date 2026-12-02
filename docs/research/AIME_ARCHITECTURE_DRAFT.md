@@ -64,3 +64,7 @@ Proposed private tables: policy_versions, policy_publish_audit, experiment_defin
 ## Open decisions
 
 Provider (AdMob or alternative), ad frequency/limits, thresholds, intro period, paid vs earned mechanics (owner prefers no purchases), optional offline revival, reward types, post-results placements, telemetry consent/retention, admin UI, precise recovery effects and compatibility with future combat parity ruleset. Original exact difficulty values remain research gaps. All numerical examples are provisional. No code or runtime configuration changes in this checkpoint.
+
+## Batch 3 checkpoint
+
+See [Batch 3 AIME candidate](BATCH_3_AIME_CANDIDATE.md) for implemented foundation and remaining launch blockers. Draft ad caps, +2% modifier and production provider remain unapproved.
