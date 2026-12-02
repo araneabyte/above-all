@@ -88,6 +88,7 @@ func _test() -> void:
 	p.load_profile()
 	var pending: Dictionary={"id":"crash","ruleset":Replay.RULESET,"score":35,"coins":17,"energy":1,"assist":false,"character":"fairy","pets":["spark","wisp"],"wave":2,"ticks":120,"stats":{"revives":0,"instances":p.data["equipped_instances"].duplicate()}}
 	check(p.checkpoint_defeat(pending),"durable defeat before offer")
+	check(not p.checkpoint_reward("crash","crash:2",2),"skipped receipt refused")
 	check(p.checkpoint_reward("crash","crash:1",1) and not p.checkpoint_reward("crash","crash:1",1),"durable unique receipt")
 	var q:=Profile.new()
 	q.path=p.path
@@ -110,6 +111,9 @@ func _test() -> void:
 	check(game.run.phase==RunState.Phase.DEFEAT_PENDING and int(game.profile.data["coins"])==0,"suspended before settlement")
 	game._accept_continuation()
 	provider.emit_test("reward")
+	game._poll_continuation()
+	check(game.run.phase==RunState.Phase.DEFEAT_PENDING,"reward alone does not resume behind ad")
+	provider.emit_test("closed")
 	game._poll_continuation()
 	check(game.run.phase==RunState.Phase.RUNNING and not game.combat.defeated and game.combat.active("grace") and game.combat.coins==9,"same-run recovery")
 	game.combat.effects["grace"]=0

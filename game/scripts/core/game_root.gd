@@ -87,6 +87,7 @@ var sfx_toggle: CheckButton
 var music_toggle: CheckButton
 var profile := Profile.new()
 var run_id: String = ""
+var run_instances: Array=[]
 var policy_store:=PolicyStore.new()
 var revive:=ReviveDirector.new()
 var aime_metrics:=AimeMetrics.new()
@@ -152,13 +153,14 @@ func _generate_stars(seed_value: int) -> void:
 		stars.append(Vector2(rng.randf_range(0.0, WORLD_SIZE.x), rng.randf_range(0.0, WORLD_SIZE.y)))
 
 func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1) -> void:
-	if recovery_blocked or run.phase==RunState.Phase.DEFEAT_PENDING or not profile.data["pending_continuation"].is_empty():
+	if recovery_blocked or not settlement_ok or run.phase==RunState.Phase.DEFEAT_PENDING or not profile.data["pending_continuation"].is_empty():
 		hud_notice="Finish or recover the previous flight first."
 		return
 	online_run=false
 	trial_slot=boss_trial
 	run.start(seed_value)
 	run_id=Crypto.new().generate_random_bytes(16).hex_encode()
+	run_instances=profile.data["equipped_instances"].duplicate()
 	var selected:=policy_store.snapshot(str(profile.data["aime_install_id"]),bool(profile.data["aime_experiments"]),int(Time.get_unix_time_from_system())) if test_policy.is_empty() else test_policy.duplicate(true)
 	revive.begin(run_id,selected)
 	aime_metrics.record("policy_assigned")
@@ -393,7 +395,7 @@ func _sync_hud() -> void:
 		hint.text = "Drag to steer • auto-fire" if hud_notice.is_empty() else hud_notice
 	if is_instance_valid(menu):
 		leave_flight.visible=run.phase==RunState.Phase.PAUSED
-		menu.visible = run.phase == RunState.Phase.READY or showing_results
+		menu.visible = (run.phase == RunState.Phase.READY or showing_results) and settlement_ok and not recovery_blocked
 		if home_panel.visible!=menu.visible:
 			home_panel.visible=menu.visible
 			if hangar_fade!=null and hangar_fade.is_valid():
@@ -1415,6 +1417,8 @@ func _show_records() -> void:
 			shown+=1
 			detail+="\n%d.  %d pts  ·  Wave %d  ·  %s" % [shown,record["score"],record["wave"],Catalog.character(str(record["character"]))["name"]]
 	detail+="\n\nContinued flight best: %d · Continued Assist: %d" % [int(profile.data["revived_best"]),int(profile.data["revived_assist_best"])]
+	if int(profile.data["prior_collection_best"])>0 or int(profile.data["prior_collection_assist_best"])>0:
+		detail+="\nPrior collection best: %d · Assist: %d" % [int(profile.data["prior_collection_best"]),int(profile.data["prior_collection_assist_best"])]
 	detail+="\n\nLegacy best: %d · Legacy Assist: %d (prior scoring)" % [int(profile.data["legacy_best"]),int(profile.data["legacy_assist_best"])]
 	detail += "\n\nLocal replay capture: "+("ON" if bool(profile.data["record_replay"]) else "OFF")
 	detail += "\nPractice summaries upload only by explicit Online action. Turning capture off deletes the last saved practice replay. Online Challenge requires replay submission."
@@ -1429,7 +1433,7 @@ func _open_online() -> void:
 	online_panel.popup_centered(Vector2i(438,740))
 
 func _start_online(spec: Dictionary) -> void:
-	if recovery_blocked or not profile.data["pending_continuation"].is_empty() or run.phase in [RunState.Phase.RUNNING,RunState.Phase.PAUSED,RunState.Phase.DEFEAT_PENDING]:
+	if recovery_blocked or not settlement_ok or not profile.data["pending_continuation"].is_empty() or run.phase in [RunState.Phase.RUNNING,RunState.Phase.PAUSED,RunState.Phase.DEFEAT_PENDING]:
 		return
 	if spec.get("ruleset","")!=Replay.RULESET or str(spec.get("character",""))!="fairy" or spec.get("pets",[])!=["spark","wisp"] or int(spec.get("damage",-1))!=0 or bool(spec.get("assist",true)):
 		menu_message.text="Unsupported online ruleset."
@@ -1479,7 +1483,7 @@ func _test_continuation_allowed() -> bool:
 	return OS.is_debug_build() and DisplayServer.get_name()=="headless" and not test_policy.is_empty()
 
 func _flight_stats() -> Dictionary:
-	return {"bosses":combat.bosses_defeated,"formations":combat.formations_cleared,"cause":combat.defeat_cause,"kills":combat.enemy_kills,"instances":profile.data["equipped_instances"].duplicate(),"revives":revive.revived}
+	return {"bosses":combat.bosses_defeated,"formations":combat.formations_cleared,"cause":combat.defeat_cause,"kills":combat.enemy_kills,"instances":run_instances.duplicate(),"revives":revive.revived}
 
 func _local_best_key() -> String:
 	if revive.revived>0 and not online_run:

@@ -16,6 +16,7 @@ var last_offer_ms: int=-1000000000
 var deadline: int=0
 var reason: String=""
 var closed: bool=false
+var earned: bool=false
 
 func begin(id: String,snapshot: Dictionary) -> void:
 	if not attempt.is_empty():
@@ -28,6 +29,7 @@ func begin(id: String,snapshot: Dictionary) -> void:
 	revived=0
 	reason=""
 	closed=false
+	earned=false
 
 func offer(now_ms: int,completed_runs: int,session_age_ms: int,eligible_mode: bool,permitted: bool) -> bool:
 	if state!=State.IDLE or run_id.is_empty():
@@ -76,9 +78,7 @@ func poll(now_ms: int) -> void:
 			continue
 		match str(event.get("kind","")):
 			"reward":
-				state=State.REWARDED
-				provider.cancel(attempt)
-				return
+				earned=true
 			"closed":
 				if not closed:
 					closed=true
@@ -86,6 +86,10 @@ func poll(now_ms: int) -> void:
 			"error","no_fill","skip":
 				finish(str(event["kind"]))
 				return
+		if closed and earned:
+			state=State.REWARDED
+			provider.cancel(attempt)
+			return
 
 func consume_reward() -> bool:
 	if state!=State.REWARDED:
@@ -94,6 +98,7 @@ func consume_reward() -> bool:
 	state=State.IDLE
 	attempt=""
 	closed=false
+	earned=false
 	return true
 
 func finish(why: String="declined") -> void:

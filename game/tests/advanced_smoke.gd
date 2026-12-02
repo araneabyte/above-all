@@ -82,6 +82,21 @@ func _test() -> void:
 	check(p.select_loadout("mech",["",""],false),"alternate crew can fly")
 	check(p.quest_action(401),"quest claim")
 	check(p.select_loadout("fairy",["spark","wisp"],false),"crew released")
+	p.data["upgrades"]["fairy"]=41
+	p.data["xp"]["fairy"]=1600
+	p.data["coins"]=100000
+	check(p.practice_damage("fairy")==49 and p.damage_upgrade_cost("fairy")==0 and not p.upgrade_damage("fairy"),"no purchase above effective firepower cap")
+	check(p.save_profile() and p.save_profile(),"write valid backup")
+	var damaged: Dictionary=p.data.duplicate(true)
+	damaged["crew_instances"][p._best_instance("spark")]["stage"]=99
+	var corrupt:=FileAccess.open(p.path,FileAccess.WRITE)
+	if corrupt!=null:
+		corrupt.store_string(JSON.stringify(damaged))
+		corrupt.close()
+	var recovered:=Profile.new()
+	recovered.path=p.path
+	recovered.load_profile()
+	check(recovered.recovered_backup and recovered.data["stacks"]["spark"]==[0,0,1],"malformed nested crew falls back to valid backup")
 	check(Art.texture("fairy",Color.WHITE)!=null,"procedural sprite generation")
 	var rng := RandomNumberGenerator.new()
 	rng.seed=21

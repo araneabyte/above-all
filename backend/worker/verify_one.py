@@ -33,7 +33,8 @@ def verify(job):
              "res://scripts/intelligence/server_verify.gd", "--", str(file)],
             env=safe_env, capture_output=True, text=True, timeout=45, check=True,
         )
-        if "SCRIPT ERROR" in process.stderr or "Parse Error" in process.stderr:
+        combined = process.stdout + "\n" + process.stderr
+        if any(marker in combined for marker in ("SCRIPT ERROR", "Parse Error", "ERROR: Failed to load script")):
             raise RuntimeError("verifier runtime error")
         markers = [line[len("AA_VERIFY "):] for line in process.stdout.splitlines() if line.startswith("AA_VERIFY ")]
         if len(markers) != 1:

@@ -32,6 +32,7 @@ func _run_tests() -> void:
 	check(state.ticks == 0 and state.phase == RunState.Phase.READY, "reset")
 
 	var game = MainScene.instantiate()
+	game.profile.path="user://above_all_foundation_%s.json" % Time.get_ticks_usec()
 	root.add_child(game)
 	game.start_run(42)
 	var original_stars: PackedVector2Array = game.stars.duplicate()
@@ -40,7 +41,10 @@ func _run_tests() -> void:
 	game.start_run(42)
 	check(game.stars == original_stars, "seeded visuals repeat")
 	check(game.player_position == Vector2(240.0, 700.0), "run resets player")
+	var fixture_path: String=game.profile.path
 	game.free()
+	for suffix in ["",".bak",".tmp",".bak.tmp"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(fixture_path+suffix))
 	if failures == 0:
 		print("PASS: foundation smoke tests")
 	quit(0 if failures == 0 else 1)

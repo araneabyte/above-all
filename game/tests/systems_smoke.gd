@@ -40,7 +40,7 @@ func _test() -> void:
 	c._damage_boss(1000)
 	check(not c.boss.is_empty() and int(c.boss["hp"])==protected_hp,"invisible root no longer takes damage")
 	for generation in range(1,4):
-		check(c.enemies.size()==1<<generation,"binary split generation "+str(generation))
+		check(c.enemies.size()==(1<<generation),"binary split generation "+str(generation))
 		var bodies: Array=c.enemies.duplicate()
 		for body in bodies:
 			# Isolate the current fixture body; new descendants remain live, but
