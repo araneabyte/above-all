@@ -218,3 +218,7 @@ Flight HUD and boost bars, bounded rewards/damage feedback, boss health trailing
 ## v0.8.0 minimal flight HUD
 
 Owner-directed normal flight uses coin counter and pause only, temporary pickup cues and boss-attached health. Timed modes and ready skills retain essential controls. Existing stats and deterministic rules unaffected; visual acceptance pending.
+
+## Research-first checkpoint (2026-12-02)
+
+The [EverWing Mechanics Master Reference](EVERWING_MECHANICS_MASTER.md) adds 183 reference entries across 16 domains, source keys, confidence distinctions and proposed acceptance criteria. It complements existing tracker IDs, does not mark new gameplay verified, and is research-only. Complete the measurement backlog before tuning combat as historical parity.
