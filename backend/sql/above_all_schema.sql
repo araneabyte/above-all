@@ -26,8 +26,8 @@ create table aa_private.auth_limits (
 );
 create table aa_private.wallet (
  account_id uuid primary key references aa_private.accounts(id) on delete cascade,
- coins bigint not null default 0 check(coins>=0), energy bigint not null default 0 check(energy>=0),
- revision bigint not null default 0
+ coins bigint not null default 0 check(coins>=0), energy bigint not null default 7 check(energy>=0),
+ energy_anchor timestamptz not null default now(), revision bigint not null default 0
 );
 create table aa_private.ledger (
  account_id uuid not null references aa_private.accounts(id) on delete cascade,
@@ -164,6 +164,31 @@ end $$;
 
 -- Only the Edge service can invoke this RPC; account identity comes from the
 -- hashed opaque token, never from the client-supplied account ID.
+-- Regenerate natural energy only, cap seven; retain earned overflow.
+create function aa_private.refresh_raid_energy(p_uid uuid) returns aa_private.wallet
+language plpgsql security invoker set search_path='' as $$
+declare w aa_private.wallet%rowtype; n bigint; gain bigint; instant timestamptz:=now();
+begin
+ select * into w from aa_private.wallet where account_id=p_uid for update;
+ if not found then raise exception 'wallet missing'; end if;
+ if w.energy>=7 then
+  update aa_private.wallet set energy_anchor=instant where account_id=p_uid returning * into w;
+  return w;
+ end if;
+ n:=greatest(0,floor(extract(epoch from (instant-w.energy_anchor))/1200)::bigint);
+ gain:=least(7-w.energy,n);
+ if gain>0 then
+  insert into aa_private.ledger(account_id,event_id,coins,energy)
+  values(p_uid,'energy:'||extract(epoch from w.energy_anchor)::text,0,gain);
+  update aa_private.wallet set energy=energy+gain,revision=revision+1,
+   energy_anchor=case when energy+gain>=7 then instant else energy_anchor+gain*interval '20 minutes' end
+  where account_id=p_uid returning * into w;
+ end if;
+ return w;
+end $$;
+revoke all on function aa_private.refresh_raid_energy(uuid) from public,anon,authenticated;
+grant execute on function aa_private.refresh_raid_energy(uuid) to service_role;
+
 create function public.aa_game(p_token_hash text,p_action text,p_payload jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare uid uuid; target uuid; rid uuid; active_ruleset constant text := 'flight-0.8.2'; attempt aa_private.run_attempts%rowtype; r aa_private.raids%rowtype; run_mode text; deadline timestamptz; ev jsonb; eid text; old_payload jsonb; old_status text; receipts jsonb:='[]'::jsonb; rowcount integer; w aa_private.wallet%rowtype;
@@ -174,7 +199,7 @@ begin
   delete from aa_private.sessions where token_hash=p_token_hash;
   return jsonb_build_object('ok',true);
  elsif p_action='snapshot' then
-  select * into w from aa_private.wallet where account_id=uid;
+  select * into w from aa_private.refresh_raid_energy(uid);
   return jsonb_build_object('ok',true,'coins',w.coins,'energy',w.energy,'revision',w.revision,'characters',(select coalesce(jsonb_agg(character_id),'[]'::jsonb) from aa_private.character_ownership where account_id=uid),'companions',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'family',family,'stage',stage,'xp',xp)),'[]'::jsonb) from aa_private.companions where account_id=uid));
  elsif p_action='sync' then
   if jsonb_typeof(p_payload->'events') is distinct from 'array' or jsonb_array_length(p_payload->'events')>50 then return jsonb_build_object('ok',false,'code','invalid_batch'); end if;
@@ -199,11 +224,17 @@ begin
    rid:=(p_payload->>'raid_id')::uuid;
    select * into r from aa_private.raids where id=rid and starts_at<=now() and ends_at>now()+interval '80 seconds' and hp>0;
    if not found then return jsonb_build_object('ok',false,'code','raid_unavailable'); end if;
+   select * into w from aa_private.refresh_raid_energy(uid);
+   if w.energy<1 then return jsonb_build_object('ok',false,'code','insufficient_energy'); end if;
    run_mode:='raid'; deadline:=least(deadline,r.ends_at);
   end if;
   insert into aa_private.run_attempts(account_id,seed,ruleset,loadout,mode,expires_at,raid_id)
   values(uid,floor(random()*2147483647)::bigint,active_ruleset,'{"character":"fairy","pets":["spark","wisp"],"stages":{},"damage":0,"assist":false,"relief":0}'::jsonb || case when run_mode='raid' then jsonb_build_object('raid_boss',r.boss_slot) else '{"ranked":true}'::jsonb end,run_mode,deadline,rid)
   returning * into attempt;
+  if run_mode='raid' then
+   insert into aa_private.ledger(account_id,event_id,coins,energy) values(uid,'raid_attempt:'||attempt.id::text,0,-1);
+   update aa_private.wallet set energy=energy-1,revision=revision+1,energy_anchor=case when energy>=7 then now() else energy_anchor end where account_id=uid;
+  end if;
   return jsonb_build_object('ok',true,'attempt_id',attempt.id,'mode',attempt.mode,'expires_at',attempt.expires_at,'spec',attempt.loadout||jsonb_build_object('ruleset',attempt.ruleset,'seed',attempt.seed));
  elsif p_action in ('submit_run','run_status','abandon_run') then
   if coalesce(p_payload->>'attempt_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then return jsonb_build_object('ok',false,'code','invalid_attempt'); end if;
@@ -245,7 +276,8 @@ begin
  elsif p_action='leaderboard' then
   return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(to_jsonb(q) order by q.score desc,q.username),'[]'::jsonb) from (select a.username,max(t.score) as score from aa_private.run_attempts t join aa_private.accounts a on a.id=t.account_id where t.status='verified' and t.mode='challenge' and t.ruleset=active_ruleset group by a.username order by score desc,a.username limit 100) q));
  elsif p_action='raids' then
-  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(to_jsonb(r2) order by r2.ends_at),'[]'::jsonb) from (select r.id,r.title,r.boss_slot,r.hp,r.max_hp,r.ends_at,r.reward_coins,
+  select * into w from aa_private.refresh_raid_energy(uid);
+  return jsonb_build_object('ok',true,'energy',w.energy,'items',(select coalesce(jsonb_agg(to_jsonb(r2) order by r2.ends_at),'[]'::jsonb) from (select r.id,r.title,r.boss_slot,r.hp,r.max_hp,r.ends_at,r.reward_coins,
     coalesce((select sum(c.damage) from aa_private.raid_contributions c where c.raid_id=r.id and c.account_id=uid),0) as your_damage,
     exists(select 1 from aa_private.raid_claims c where c.raid_id=r.id and c.account_id=uid) as claimed,
     r.ends_at>now()+interval '80 seconds' and r.hp>0 as open
@@ -308,7 +340,7 @@ begin
    coin_value:=0; energy_value:=0;
   end if;
   insert into aa_private.ledger(account_id,event_id,coins,energy) values(a.account_id,'run:'||a.id::text,coin_value,energy_value);
-  update aa_private.wallet set coins=coins+coin_value,energy=energy+energy_value,revision=revision+1 where account_id=a.account_id;
+  update aa_private.wallet set coins=coins+coin_value,energy=energy+energy_value,revision=revision+1,energy_anchor=case when energy+energy_value>=7 then now() else energy_anchor end where account_id=a.account_id;
   update aa_private.run_attempts set status='verified',score=score_value,coins=coin_value where id=a.id;
  else
   update aa_private.run_attempts set status='rejected' where id=a.id;

@@ -215,7 +215,7 @@ func _clear_raids() -> void:
 		raid_items.remove_child(child)
 		child.queue_free()
 
-func _show_raids(items: Array) -> void:
+func _show_raids(items: Array,energy: int=0) -> void:
 	_clear_raids()
 	for item in items:
 		if not item is Dictionary:
@@ -235,12 +235,13 @@ func _show_raids(items: Array) -> void:
 		var ends:=str(item.get("ends_at","")).replace("T"," ").left(16)
 		_label(raid_items,"%d / %d HP  ·  Your damage %d\n%s" % [hp,max_hp,damage,("Closes "+ends+" UTC") if hp>0 else "Boss defeated"])
 		if bool(item.get("open",false)):
-			_button(raid_items,"Join raid",_issue_raid.bind(id))
+			var join_button:=_button(raid_items,"Join raid · 1 energy" if energy>0 else "No raid energy",_issue_raid.bind(id))
+			join_button.disabled=energy<=0
 		elif hp==0 and damage>0:
 			var claimed:=bool(item.get("claimed",false))
 			var action:=_button(raid_items,"Reward claimed" if claimed else "Claim %d coins" % int(item.get("reward_coins",0)),_call.bind("raid_claim",{"raid_id":id}))
 			action.disabled=claimed
-	output.text="No raids available." if items.is_empty() else ""
+	output.text="Raid energy: %d · regenerates every 20 min up to 7\n%s" % [energy,"No raids available." if items.is_empty() else "60-second attempts"]
 
 func _submit() -> void:
 	if pending_record.is_empty() or active_scope!=client.session_scope():
@@ -315,7 +316,7 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 				lines.append("%d.  %s  ·  %d" % [position,item.get("username",""),int(item.get("score",0))])
 			output.text="No verified flights yet." if lines.is_empty() else "Ranked flights\n"+"\n".join(lines)
 		"raids":
-			_show_raids(body.get("items",[]))
+			_show_raids(body.get("items",[]),int(body.get("energy",0)))
 		"raid_claim":
 			output.text="Reward already claimed." if bool(body.get("already_claimed",false)) else "Raid reward added to your online wallet."
 			_call("raids",{})

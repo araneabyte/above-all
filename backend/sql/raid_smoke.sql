@@ -14,6 +14,9 @@ begin
  spec:=x->'spec';
  if spec->>'raid_boss'<>'6' then raise exception 'raid boss spec'; end if;
  attempt:=(x->>'attempt_id')::uuid;
+ if (select energy from aa_private.wallet where account_id=uid)<>6 then raise exception 'one energy debit'; end if;
+ x:=public.aa_game(t,'issue_raid',jsonb_build_object('raid_id',raid));
+ if x->>'code'<>'active_attempt' or (select energy from aa_private.wallet where account_id=uid)<>6 then raise exception 'duplicate attempt charge'; end if;
  x:=public.aa_game(t,'submit_run',jsonb_build_object('attempt_id',attempt,'record',jsonb_build_object('config',spec,'frames','[[240,700,false]]'::jsonb)));
  if x->>'ok'<>'true' then raise exception 'submit'; end if;
  x:=public.aa_worker_lease();
@@ -31,5 +34,10 @@ begin
  x:=public.aa_game(t,'raid_claim',jsonb_build_object('raid_id',raid));
  if x->>'already_claimed'<>'true' then raise exception 'duplicate claim'; end if;
  if (select coins from aa_private.wallet where account_id=uid)<>25 then raise exception 'claim amount'; end if;
+ update aa_private.wallet set energy_anchor=now()-interval '21 minutes' where account_id=uid;
+ x:=public.aa_game(t,'snapshot','{}');
+ if (x->>'energy')::integer<>7 then raise exception 'energy regeneration'; end if;
+ x:=public.aa_game(t,'snapshot','{}');
+ if (x->>'energy')::integer<>7 then raise exception 'natural cap'; end if;
 end $$;
 rollback;

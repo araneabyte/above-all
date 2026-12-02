@@ -48,12 +48,18 @@ func _test() -> void:
 	legacy_data.erase("stacks")
 	legacy_data["pets"]["spark"] = 3
 	legacy_data["evolution"]["spark"] = 2
+	legacy_data["best"]=1700
+	legacy_data["coins"]=123
+	legacy_data["pet_xp"]["spark"]=200
 	var f := FileAccess.open(legacy.path,FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(legacy_data))
 		f.close()
 	legacy.load_profile()
 	check(legacy.data["stacks"]["spark"] == [2,1,0],"legacy companion counts preserved")
+	check(int(legacy.data["legacy_best"])==1700 and int(legacy.data["best"])==0 and int(legacy.data["coins"])==123,"legacy score archive preserves wallet")
+	check(legacy.guardian_gate_met(Catalog.character("ascendant")),"legacy unlock eligibility preserved")
+	check(legacy.data["crew_instances"].size()==4,"legacy copies migrate individually")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(legacy.path))
 	var p := Profile.new()
 	p.path="user://above_all_advanced_%s.json" % str(Time.get_ticks_usec())

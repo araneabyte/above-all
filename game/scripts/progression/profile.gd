@@ -130,6 +130,7 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	data["records"]=retained
 	_add_total("bosses",int(stats.get("bosses",0)))
 	_add_total("formations",int(stats.get("formations",0)))
+	_add_total("kills",int(stats.get("kills",0)))
 	data["xp"][character_id] = int(data["xp"].get(character_id,0)) + maxi(1, score / 10)
 	var earned_xp:=maxi(0,int(stats.get("kills",0)))+50*maxi(0,int(stats.get("bosses",0)))
 	var selected: Array=stats.get("instances",data["equipped_instances"])

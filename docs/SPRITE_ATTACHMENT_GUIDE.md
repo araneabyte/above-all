@@ -37,3 +37,7 @@ The sheet import, atlas region, overlay, pivot, and one-shot timing passed a sma
 ## Presentation feedback
 
 The flight HUD, damage/coin feedback and boss trailing health bar are procedural UI, independent of imported artwork. Guardian steering lean applies the same rotation to imported and fallback sprites. Existing object IDs and state clips remain unchanged; no combat/replay settings are embedded in these effects.
+
+## Batch 2 companion additions
+
+New original IDs: `companion_rime`, `companion_siren`, `companion_moss`, `companion_bolt`, `companion_trine`. They use the same stage/state conventions and existing elemental projectile families. Batch 1 new hostile variants include `projectile_spirit_wind`, `projectile_spirit_water`, `projectile_drone`. Art remains procedural until final sprite integration.
