@@ -369,3 +369,12 @@ Do not blindly reproduce historical cash purchases, Messenger-specific features,
 ## Open coverage
 
 Detailed historical roster by individual dragon line, all seasonal/raid-only bosses, item-drop weights, all egg/quest reward matrices, exact damage stacking and player-level schedules are not exhaustively verified. Some Fandom direct reads returned access errors; indexed excerpts are lower confidence. Community tables vary by update, and some egg probability descriptions conflict. The master inventory is a broad coverage map, not proof every mechanic of every release is captured. Unknowns stay unknown until evidence is available. The earlier visual spec and timing reference have separate measurement limitations; they should be reconciled during the footage pass.
+
+## Follow-up evidence pass — 2026-12-02
+
+- [Combat and boss state-machine requirements](research/COMBAT_AND_BOSS_SEQUENCES.md)
+- [Economy, abilities, quest and raid details](research/ECONOMY_ABILITIES_PROGRESSION.md)
+- [Machine-readable reference parameters](research/reference_parameters.json): 106 entries with provenance, units and confidence, including explicit nulls for unavailable measurements. Not a runtime config.
+- [Measurement sheet](research/measurements.csv): schema only, no measured video rows. Video metadata located but frames not retrieved.
+
+This supplements the original 183-entry inventory without inflating its count. Reconciles horizontal-only control evidence, three-boss environment cycles, recursive split hierarchy, 60-second raid reference, historical evolution gates versus December 2018 limit break. Official facts and community reports remain distinct. No gameplay changes.

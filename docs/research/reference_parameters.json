@@ -1,0 +1,1082 @@
+{
+  "research_date": "2026-12-02",
+  "baseline_commit": "1cd00fb0965832f8ac6d1f15556c9bb8b98fc45c",
+  "ruleset": "flight-0.8.0",
+  "purpose": "Historical evidence, not runtime configuration; do not import directly into combat.",
+  "confidence": {
+    "primary": "official developer statement",
+    "historical": "2017 guide",
+    "community": "wiki/player report; version and arithmetic require verification",
+    "unknown": "no reliable value retrieved",
+    "derived": "calculated from reported values; not an independent measurement"
+  },
+  "sources": {
+    "official": "https://www.playeverwing.com/",
+    "basics": "https://www.appspy.com/features/everything-about-everwing-part-1-the-basics/",
+    "enemies": "https://www.appspy.com/features/everything-about-everwing-part-2-enemies-and-bosses/",
+    "advanced": "https://www.appspy.com/features/everything-about-everwing-part-5-quests-and-advanced-tips/",
+    "controls": "https://manilamillennial.com/2017/05/22/everwing-101-how-to-play-bonus-tips-and-why-everyones-playing-it/",
+    "skills": "https://everwing.fandom.com/wiki/Sidekicks/Skills",
+    "bosses": "https://everwing.fandom.com/wiki/Bosses",
+    "monsters": "https://everwing.fandom.com/wiki/Monsters",
+    "items": "https://everwing.fandom.com/wiki/Items",
+    "levels": "https://everwing.fandom.com/wiki/Levels",
+    "guardians": "https://everwing.fandom.com/wiki/Guardians",
+    "pets": "https://everwing.fandom.com/wiki/Sidekicks",
+    "spells": "https://everwing.fandom.com/wiki/List_of_Sidekicks",
+    "quests": "https://everwing.fandom.com/wiki/Quests",
+    "faq": "https://everwing.fandom.com/wiki/Tips_%26_FAQ",
+    "raids": "https://everwing.fandom.com/wiki/Boss_Raids",
+    "updates": "https://everwing.fandom.com/wiki/EverWing_Update_Log",
+    "neve": "https://everwing.fandom.com/wiki/Neve%3A_Guardian_of_Rage",
+    "player_report": "https://www.reddit.com/r/EverWing/comments/dfvzd5/",
+    "video": "https://www.youtube.com/watch?v=ersXc5JMO_o"
+  },
+  "parameters": [
+    {
+      "id": "row.enemy_count",
+      "value": 5,
+      "unit": "count",
+      "confidence": "historical",
+      "refs": [
+        "basics"
+      ],
+      "note": ""
+    },
+    {
+      "id": "row.clear_coin_bonus",
+      "value": 2,
+      "unit": "coins",
+      "confidence": "historical",
+      "refs": [
+        "basics"
+      ],
+      "note": "Immediate credit; score coupling not independently isolated."
+    },
+    {
+      "id": "weapon.guardian_fire_hz",
+      "value": null,
+      "unit": "shots/s",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "weapon.companion_fire_hz",
+      "value": 10,
+      "unit": "shots/s",
+      "confidence": "community",
+      "refs": [
+        "skills",
+        "player_report"
+      ],
+      "note": "Base shot cadence reported; not frame measured."
+    },
+    {
+      "id": "weapon.companion_fire_ticks_60hz",
+      "value": 6,
+      "unit": "ticks",
+      "confidence": "derived",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "weapon.projectile_velocity",
+      "value": null,
+      "unit": "viewport heights/s",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "weapon.guardian_damage_base",
+      "value": 10,
+      "unit": "historical damage units",
+      "confidence": "community",
+      "refs": [
+        "guardians"
+      ],
+      "note": ""
+    },
+    {
+      "id": "weapon.guardian_damage_per_level",
+      "value": 5,
+      "unit": "historical damage units",
+      "confidence": "community",
+      "refs": [
+        "guardians"
+      ],
+      "note": ""
+    },
+    {
+      "id": "weapon.guardian_permanent_level_cap",
+      "value": 50,
+      "unit": "level",
+      "confidence": "community",
+      "refs": [
+        "guardians"
+      ],
+      "note": ""
+    },
+    {
+      "id": "boost.clover_level_increment",
+      "value": 1,
+      "unit": "level",
+      "confidence": "primary",
+      "refs": [
+        "official"
+      ],
+      "note": ""
+    },
+    {
+      "id": "boost.clover_level_cap",
+      "value": 70,
+      "unit": "level",
+      "confidence": "primary",
+      "refs": [
+        "official"
+      ],
+      "note": ""
+    },
+    {
+      "id": "boost.mushroom_multiplier",
+      "value": 2,
+      "unit": "projectiles per shot multiplier",
+      "confidence": "primary",
+      "refs": [
+        "official"
+      ],
+      "note": ""
+    },
+    {
+      "id": "boost.mushroom_duration",
+      "value": 10,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "items"
+      ],
+      "note": ""
+    },
+    {
+      "id": "boost.rush_flower_duration",
+      "value": null,
+      "unit": "s",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "boost.magnet_duration",
+      "value": null,
+      "unit": "s",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "boost.time_freeze_duration",
+      "value": null,
+      "unit": "s",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "boost.arcane_blast_duration",
+      "value": null,
+      "unit": "s",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "boost.speed_rush_wave_count",
+      "value": 40,
+      "unit": "waves",
+      "confidence": "community",
+      "refs": [
+        "items"
+      ],
+      "note": "Historical purchased start booster; Above All adaptation must be earned and free-to-play."
+    },
+    {
+      "id": "loot.crystal_denominations",
+      "value": [
+        10,
+        20,
+        40
+      ],
+      "unit": "coins",
+      "confidence": "primary",
+      "refs": [
+        "official"
+      ],
+      "note": ""
+    },
+    {
+      "id": "loot.base_drop_weights",
+      "value": null,
+      "unit": "probability",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "stage.bosses_per_environment",
+      "value": 3,
+      "unit": "bosses",
+      "confidence": "community",
+      "refs": [
+        "levels"
+      ],
+      "note": ""
+    },
+    {
+      "id": "stage.first_monster_queen_stage",
+      "value": 4,
+      "unit": "stage",
+      "confidence": "community",
+      "refs": [
+        "bosses"
+      ],
+      "note": ""
+    },
+    {
+      "id": "stage.advanced_patterns_start",
+      "value": 5,
+      "unit": "stage",
+      "confidence": "community",
+      "refs": [
+        "bosses"
+      ],
+      "note": ""
+    },
+    {
+      "id": "stage.waves_per_boss",
+      "value": null,
+      "unit": "waves",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "stage.row_interval",
+      "value": null,
+      "unit": "s",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "stage.enemy_velocity",
+      "value": null,
+      "unit": "viewport heights/s",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "meteor.warning_duration",
+      "value": null,
+      "unit": "s",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "meteor.lock_duration",
+      "value": null,
+      "unit": "s",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "meteor.velocity",
+      "value": null,
+      "unit": "viewport heights/s",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "boss.attack_interval_by_pattern",
+      "value": null,
+      "unit": "s",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    },
+    {
+      "id": "boss.arc_half_volleys",
+      "value": 4,
+      "unit": "volleys",
+      "confidence": "community",
+      "refs": [
+        "bosses",
+        "enemies"
+      ],
+      "note": ""
+    },
+    {
+      "id": "boss.arc_full_volleys",
+      "value": 3,
+      "unit": "volleys",
+      "confidence": "community",
+      "refs": [
+        "bosses",
+        "enemies"
+      ],
+      "note": ""
+    },
+    {
+      "id": "boss.split_max_depth",
+      "value": 3,
+      "unit": "splits",
+      "confidence": "community",
+      "refs": [
+        "bosses"
+      ],
+      "note": ""
+    },
+    {
+      "id": "boss.split_max_leaves",
+      "value": 8,
+      "unit": "bodies",
+      "confidence": "derived",
+      "refs": [
+        "bosses"
+      ],
+      "note": ""
+    },
+    {
+      "id": "boss.summon_spirit_count",
+      "value": 2,
+      "unit": "count",
+      "confidence": "community",
+      "refs": [
+        "bosses"
+      ],
+      "note": ""
+    },
+    {
+      "id": "boss.summon_fire_projectile_count",
+      "value": 4,
+      "unit": "count",
+      "confidence": "community",
+      "refs": [
+        "bosses"
+      ],
+      "note": ""
+    },
+    {
+      "id": "boss.summon_wind_projectile_count",
+      "value": 2,
+      "unit": "count",
+      "confidence": "community",
+      "refs": [
+        "bosses"
+      ],
+      "note": ""
+    },
+    {
+      "id": "boss.mechanical_missile_count",
+      "value": 2,
+      "unit": "count",
+      "confidence": "community",
+      "refs": [
+        "bosses"
+      ],
+      "note": ""
+    },
+    {
+      "id": "boss.mechanical_drone_explosion_width",
+      "value": 0.5,
+      "unit": "fraction of moveable width",
+      "confidence": "community",
+      "refs": [
+        "bosses"
+      ],
+      "note": "Approximate description, not frame measured."
+    },
+    {
+      "id": "boss.element_bonus",
+      "value": 0.5,
+      "unit": "fractional damage bonus",
+      "confidence": "primary",
+      "refs": [
+        "official"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.duplicate_effect_multiplier",
+      "value": 0.5,
+      "unit": "fraction of second effect",
+      "confidence": "primary",
+      "refs": [
+        "official"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.amplify",
+      "value": 0.4,
+      "unit": "fractional duration increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.bombastic",
+      "value": 0.6,
+      "unit": "relative spawn chance increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": "Relative interpretation is a proposed model; verify original probability composition."
+    },
+    {
+      "id": "skills.boss_killer",
+      "value": 0.5,
+      "unit": "fractional boss damage increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.brute_force",
+      "value": 0.1,
+      "unit": "fractional damage increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.monster_killer",
+      "value": 0.3,
+      "unit": "fractional monster damage increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.charm_slow",
+      "value": 0.5,
+      "unit": "fractional speed reduction",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.charm_duration",
+      "value": 3,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.chill_slow",
+      "value": 0.35,
+      "unit": "fractional speed reduction",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.chill_duration",
+      "value": 2,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.deep_freeze_duration",
+      "value": 2.5,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.deep_freeze_weakness_duration",
+      "value": 4,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.deep_freeze_shatter",
+      "value": 0.1,
+      "unit": "fraction of max HP",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.dual_spread_per_bullet",
+      "value": 0.6,
+      "unit": "base damage fraction",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.triple_spread_per_bullet",
+      "value": 0.5,
+      "unit": "base damage fraction",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.periodic_buff_interval",
+      "value": 6,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.periodic_buff_chance",
+      "value": 0.5,
+      "unit": "probability",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.periodic_buff_duration",
+      "value": 4,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.flower_power_damage",
+      "value": 0.5,
+      "unit": "fractional damage increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.heart_attack_speed",
+      "value": 0.15,
+      "unit": "fractional attack speed increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.goldsmith_chance",
+      "value": 0.1,
+      "unit": "probability",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.clover_find_bonus",
+      "value": 0.2,
+      "unit": "relative find chance increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": "Relative interpretation is a proposed model; verify original probability composition."
+    },
+    {
+      "id": "skills.mushroom_find_bonus",
+      "value": 0.2,
+      "unit": "relative find chance increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": "Relative interpretation is a proposed model; verify original probability composition."
+    },
+    {
+      "id": "skills.magnet_find_bonus",
+      "value": 0.4,
+      "unit": "relative find chance increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": "Relative interpretation is a proposed model; verify original probability composition."
+    },
+    {
+      "id": "skills.crystal_find_bonus",
+      "value": 1,
+      "unit": "relative find chance increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": "Relative interpretation is a proposed model; verify original probability composition."
+    },
+    {
+      "id": "skills.rush_find_bonus",
+      "value": 0.4,
+      "unit": "relative find chance increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": "Relative interpretation is a proposed model; verify original probability composition."
+    },
+    {
+      "id": "skills.all_item_find_bonus",
+      "value": 0.2,
+      "unit": "relative find chance increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": "Relative interpretation is a proposed model; verify original probability composition."
+    },
+    {
+      "id": "skills.chest_find_bonus",
+      "value": 0.25,
+      "unit": "relative find chance increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": "Relative interpretation is a proposed model; verify original probability composition."
+    },
+    {
+      "id": "skills.chest_crystal_bonus",
+      "value": 0.4,
+      "unit": "fractional quantity increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.poison_damage_multiplier",
+      "value": 5,
+      "unit": "single-shot damage multiplier",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.poison_duration",
+      "value": 2,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.power_shot_interval",
+      "value": 5,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.power_shot_multiplier",
+      "value": 10,
+      "unit": "single-shot damage multiplier",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.snow_cone_interval",
+      "value": 5,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.slow_aura",
+      "value": 0.1,
+      "unit": "fractional monster speed reduction",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.sticky_claws_base_reach",
+      "value": 80,
+      "unit": "historical units",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.sticky_claws_bonus_reach",
+      "value": 40,
+      "unit": "historical units",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.pumpkin_interval",
+      "value": 12,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.pumpkin_treasure_chance",
+      "value": 0.5,
+      "unit": "probability",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.quest_pathfinder_rate_bonus",
+      "value": 0.3,
+      "unit": "fractional speed increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.quest_scout_rate_bonus",
+      "value": 0.25,
+      "unit": "fractional speed increase",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "skills.wild_card_bonus",
+      "value": 0.5,
+      "unit": "fractional skill enhancement",
+      "confidence": "community",
+      "refs": [
+        "skills"
+      ],
+      "note": ""
+    },
+    {
+      "id": "guardian.illusion_shockwave_damage_per_bullet_level",
+      "value": 500,
+      "unit": "historical damage units",
+      "confidence": "community",
+      "refs": [
+        "spells"
+      ],
+      "note": ""
+    },
+    {
+      "id": "guardian.illusion_timeslow_initial_reduction",
+      "value": 0.8,
+      "unit": "fractional time reduction",
+      "confidence": "community",
+      "refs": [
+        "spells"
+      ],
+      "note": ""
+    },
+    {
+      "id": "guardian.illusion_timeslow_recovery",
+      "value": 1.5,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "spells"
+      ],
+      "note": ""
+    },
+    {
+      "id": "guardian.illusion_gemfire_max",
+      "value": 6,
+      "unit": "crystals",
+      "confidence": "community",
+      "refs": [
+        "spells"
+      ],
+      "note": ""
+    },
+    {
+      "id": "guardian.illusion_rush_duration",
+      "value": 2,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "spells"
+      ],
+      "note": "Not Rush Flower duration."
+    },
+    {
+      "id": "guardian.returning_weapon_dps_multiplier",
+      "value": 15,
+      "unit": "damage multiplier/s",
+      "confidence": "community",
+      "refs": [
+        "neve"
+      ],
+      "note": ""
+    },
+    {
+      "id": "guardian.returning_weapon_catch_refund",
+      "value": 0.5,
+      "unit": "fraction of full charge",
+      "confidence": "community",
+      "refs": [
+        "neve"
+      ],
+      "note": ""
+    },
+    {
+      "id": "evolution.original_caps",
+      "value": [
+        10,
+        20,
+        30
+      ],
+      "unit": "levels",
+      "confidence": "primary",
+      "refs": [
+        "official",
+        "pets"
+      ],
+      "note": "Official describes first two evolution gates; third-stage 30 cap from community."
+    },
+    {
+      "id": "evolution.trait_bonuses",
+      "value": [
+        0.25,
+        0.6
+      ],
+      "unit": "fractional damage bonuses",
+      "confidence": "primary",
+      "refs": [
+        "official"
+      ],
+      "note": ""
+    },
+    {
+      "id": "evolution.later_limit_break_cap",
+      "value": 50,
+      "unit": "level",
+      "confidence": "community",
+      "refs": [
+        "updates"
+      ],
+      "note": "Version 7.1, 2018-12-04; optional later-era mechanic."
+    },
+    {
+      "id": "xp.enemy_kill",
+      "value": 1,
+      "unit": "XP",
+      "confidence": "community",
+      "refs": [
+        "faq"
+      ],
+      "note": ""
+    },
+    {
+      "id": "xp.boss_kill",
+      "value": 50,
+      "unit": "XP",
+      "confidence": "community",
+      "refs": [
+        "faq"
+      ],
+      "note": ""
+    },
+    {
+      "id": "quest.guardian_speed_bonus",
+      "value": 1,
+      "unit": "fractional rate increase",
+      "confidence": "primary",
+      "refs": [
+        "official"
+      ],
+      "note": ""
+    },
+    {
+      "id": "raid.attempt_duration",
+      "value": 60,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "raids"
+      ],
+      "note": ""
+    },
+    {
+      "id": "raid.attempt_energy",
+      "value": 1,
+      "unit": "energy",
+      "confidence": "community",
+      "refs": [
+        "raids"
+      ],
+      "note": ""
+    },
+    {
+      "id": "raid.natural_energy_cap",
+      "value": 7,
+      "unit": "energy",
+      "confidence": "community",
+      "refs": [
+        "raids"
+      ],
+      "note": ""
+    },
+    {
+      "id": "raid.energy_regen_interval",
+      "value": 1200,
+      "unit": "s",
+      "confidence": "community",
+      "refs": [
+        "raids"
+      ],
+      "note": ""
+    },
+    {
+      "id": "raid.old_item_damage_threshold",
+      "value": 10000,
+      "unit": "historical damage units",
+      "confidence": "community",
+      "refs": [
+        "faq"
+      ],
+      "note": "Era-specific; not usable in current Above All damage scale."
+    },
+    {
+      "id": "raid.old_clover_probability",
+      "value": 0.24,
+      "unit": "probability",
+      "confidence": "community",
+      "refs": [
+        "faq"
+      ],
+      "note": ""
+    },
+    {
+      "id": "raid.old_mushroom_probability",
+      "value": 0.06,
+      "unit": "probability",
+      "confidence": "community",
+      "refs": [
+        "faq"
+      ],
+      "note": ""
+    },
+    {
+      "id": "raid.queen_drop_damage_threshold",
+      "value": 20000,
+      "unit": "historical damage units",
+      "confidence": "community",
+      "refs": [
+        "bosses"
+      ],
+      "note": "Also reported on spirit death; relationship to general raid drop rule unresolved."
+    },
+    {
+      "id": "raid.post_may2017_minimum_reward_share",
+      "value": 0.01,
+      "unit": "fraction of total HP",
+      "confidence": "community",
+      "refs": [
+        "raids"
+      ],
+      "note": "Do not combine with pre-May-20 reward rules."
+    },
+    {
+      "id": "raid.pre_may2017_exclusive_loot_share",
+      "value": 0.1,
+      "unit": "fraction of total HP",
+      "confidence": "community",
+      "refs": [
+        "raids"
+      ],
+      "note": ""
+    },
+    {
+      "id": "collision.guardian_radius",
+      "value": null,
+      "unit": "viewport width fraction",
+      "confidence": "unknown",
+      "refs": [],
+      "note": ""
+    }
+  ]
+}
