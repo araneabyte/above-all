@@ -581,6 +581,15 @@ func _spawn_boss(with_entrance: bool = false) -> void:
 	boss_phase_shift=0
 	boss = {"name":spec["name"],"pattern":spec["pattern"],"weakness":spec["weakness"],"hp":hp,"max_hp":hp,"pos":Vector2(240,BOSS_ENTRY_Y),"radius":BOSS_RADIUS,"phase":1,"warning":false,"flash":0,"attack_age":0,"target":Vector2.ZERO,"lane":-1,"attack_index":0,"attack_side":1}
 
+# A cinematic encounter opens with a readable tell, then keeps its usual cadence.
+func _boss_opening_ticks() -> int:
+	return 36+roundi(24.0*assist_relief) if assisted else 36
+
+func _boss_opening_protected() -> bool:
+	# Prevent a high-DPS loadout from skipping the entire opening volley.
+	# Allow the volley a brief travel window before a phase change/defeat.
+	return cinematic_boss and boss_ticks<_boss_opening_ticks()+54
+
 func _update_boss(player: Vector2) -> void:
 	if boss.is_empty() or boss_entry>0:
 		return
@@ -597,7 +606,11 @@ func _update_boss(player: Vector2) -> void:
 	var late:=boss_count>=5
 	var index:=int(boss.get("attack_index",0))
 	var interval:=Tuning.boss_interval(pattern,boss_count,phase_two,assist_relief if assisted else 0.0)
-	var beat:=boss_ticks%interval
+	var opening:=mini(interval,_boss_opening_ticks()) if cinematic_boss else interval
+	var beat:=posmod(boss_ticks-opening,interval)
+	# Before the first tell, don't show the previous cycle's warning.
+	if boss_ticks<opening-24:
+		beat=0
 	var target_y:=BOSS_ARENA_Y
 	if pattern=="split":
 		target_y+=sin(float(beat)/float(interval)*PI)*55.0
@@ -606,7 +619,7 @@ func _update_boss(player: Vector2) -> void:
 	p.y=move_toward(p.y,target_y,2.8)
 	p.x=240.0+sin(float(boss_ticks)*0.018)*BOSS_DRIFT
 	boss["pos"]=p
-	boss["warning"]=beat>=interval-24
+	boss["warning"]=boss_ticks>=opening-24 and beat>=interval-24
 	boss["attack_age"]=maxi(0,int(boss["attack_age"])-1)
 	if beat==interval-24:
 		boss["target"]=player
@@ -614,7 +627,7 @@ func _update_boss(player: Vector2) -> void:
 			boss["lane"]=rng.randi_range(0,5)
 		if pattern=="arc":
 			boss["attack_side"]=rng.randi_range(0,1)*2-1 if late else (1 if index%2==0 else -1)
-	if beat!=0:
+	if beat!=0 or boss_ticks<opening:
 		return
 	boss["attack_age"]=20
 	boss["attack_index"]=index+1
@@ -752,6 +765,8 @@ func _hit_fragment(index: int,damage: int) -> void:
 		return
 	var e: Dictionary=enemies[index]
 	var actual:=mini(int(e["hp"]),damage)
+	if _boss_opening_protected():
+		actual=mini(actual,maxi(0,int(e["hp"])-1))
 	e["hp"]=int(e["hp"])-actual
 	e["flash"]=4
 	boss["hp"]=maxi(0,int(boss["hp"])-actual)
@@ -776,6 +791,9 @@ func _damage_boss(damage: int) -> void:
 		return
 	var previous_hp:=int(boss["hp"])
 	var next_hp:=maxi(0,previous_hp-damage)
+	if _boss_opening_protected():
+		var floor_hp:=floori(float(boss["max_hp"])*0.5)+1 if int(boss["phase"])==1 else 1
+		next_hp=maxi(next_hp,mini(previous_hp,floor_hp))
 	var change_phase:=int(boss["phase"])==1 and next_hp*2<=int(boss["max_hp"])
 	if change_phase:
 		next_hp=ceili(float(boss["max_hp"])*0.5)
@@ -863,6 +881,11 @@ func _kill_enemy(index: int, cleared: bool = false) -> void:
 			if int(enemies[j].get("row",-1))==row and enemies[j]["kind"]!="armored":
 				_kill_enemy(j,true)
 
+# A target's center must enter the visible playfield before projectiles
+# acquire it or deal damage. Spawned rows above the screen are not targets.
+static func _visible_target(p: Vector2) -> bool:
+	return p.x>=0.0 and p.x<=WIDTH and p.y>=0.0 and p.y<=HEIGHT
+
 func _resolve_shots() -> void:
 	for i in range(shots.size()-1,-1,-1):
 		if boss_recovery>0:
@@ -876,10 +899,10 @@ func _resolve_shots() -> void:
 			var distance := 999999.0
 			for e in enemies:
 				var ep: Vector2 = e["pos"]
-				if ep.y < p.y and p.distance_squared_to(ep) < distance:
+				if _visible_target(ep) and ep.y < p.y and p.distance_squared_to(ep) < distance:
 					target = ep
 					distance = p.distance_squared_to(ep)
-			if not boss.is_empty() and boss_entry==0 and not bool(boss.get("split_active",false)) and distance == 999999.0:
+			if not boss.is_empty() and boss_entry==0 and not bool(boss.get("split_active",false)) and distance == 999999.0 and _visible_target(boss["pos"]):
 				target = boss["pos"]
 			if target.x >= 0 and target.y < p.y:
 				v = v.move_toward((target-p).normalized()*780,100)
@@ -891,11 +914,15 @@ func _resolve_shots() -> void:
 		if role=="power":
 			for j in range(meteors.size()-1,-1,-1):
 				var m: Dictionary=meteors[j]
+				if not _visible_target(m["pos"]):
+					continue
 				if Geometry2D.get_closest_point_to_segment(m["pos"],previous,p).distance_squared_to(m["pos"])<=pow(float(m["radius"])+16.0,2):
 					meteors.remove_at(j)
 		for j in range(enemies.size()-1,-1,-1):
 			var e: Dictionary = enemies[j]
 			var ep: Vector2 = e["pos"]
+			if not _visible_target(ep):
+				continue
 			if Geometry2D.get_closest_point_to_segment(ep,previous,p).distance_squared_to(ep)>pow(float(e["radius"])+3,2):
 				continue
 			if role == "pierce" and s["hits"].has(e["id"]):
@@ -928,7 +955,7 @@ func _resolve_shots() -> void:
 			break
 		if not hit and not boss.is_empty() and boss_entry==0 and not bool(boss.get("split_active",false)):
 			var bp: Vector2 = boss["pos"]
-			if Geometry2D.get_closest_point_to_segment(bp,previous,p).distance_squared_to(bp)<=pow(float(boss["radius"])+3,2):
+			if _visible_target(bp) and Geometry2D.get_closest_point_to_segment(bp,previous,p).distance_squared_to(bp)<=pow(float(boss["radius"])+3,2):
 				_damage_boss(_boss_shot_damage(s))
 				hit = true
 		if hit or p.y < -25 or p.x < -30 or p.x > WIDTH+30:

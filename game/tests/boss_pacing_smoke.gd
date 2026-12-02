@@ -36,7 +36,7 @@ func _test() -> void:
 	check(is_equal_approx(float(c.boss["radius"]),Combat.BOSS_RADIUS),"larger collision core")
 	check(Combat.BOSS_ARENA_Y-Combat.BOSS_SIZE*0.5>=146.0,"boss below HP bar")
 	check(Combat.BOSS_DRIFT+Combat.BOSS_SIZE*0.5<=Combat.WIDTH*0.5-12.0,"boss stays within edges")
-	for i in range(83):
+	for i in range(c._boss_opening_ticks()-25):
 		c.step(Vector2(240,700))
 	check(c.hostile.is_empty(),"no premature boss attack")
 	c.step(Vector2(240,700))
@@ -45,8 +45,17 @@ func _test() -> void:
 		c.step(Vector2(240,700))
 	check(not c.hostile.is_empty(),"attack after warning")
 	c._damage_boss(99999)
+	check(int(c.boss["phase"])==1,"opening volley not erased by lethal damage")
+	for i in range(54):
+		c._update_boss(Vector2(240,700))
+	c._damage_boss(99999)
 	check(not c.boss.is_empty() and int(c.boss["phase"])==2,"lethal hit cannot skip second phase")
 	c.boss_phase_shift=0
+	c._damage_boss(99999)
+	check(not c.boss.is_empty() and int(c.boss["hp"])==1,"second phase cannot die before opening volley")
+	for i in range(c._boss_opening_ticks()+54):
+		c._update_boss(Vector2(240,700))
+	check(not c.hostile.is_empty(),"second phase fires")
 	c._damage_boss(99999)
 	check(c.boss.is_empty() and c.boss_recovery==Combat.BOSS_RECOVERY_TICKS and c.bosses_defeated==1,"victory recovery")
 	var previous_wave:=c.wave
@@ -72,7 +81,7 @@ func _test() -> void:
 	c._ensure_spirits(Vector2(240,345),0)
 	c._ensure_spirits(Vector2(240,345),1)
 	check(c.enemies.size()==2 and c.enemies[0]["spirit_role"]!=c.enemies[1]["spirit_role"],"persistent distinct spirits")
-	check(Replay.RULESET=="flight-0.8.3","new deterministic ruleset")
+	check(Replay.RULESET=="flight-0.8.4","new deterministic ruleset")
 	if failures==0:
 		print("PASS: boss entrance, telegraph and victory pacing tests")
 	quit(0 if failures==0 else 1)

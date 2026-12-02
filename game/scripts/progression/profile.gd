@@ -560,7 +560,7 @@ func evolution_pair(family: String) -> Array:
 func _ensure_score_version() -> void:
 	if data["score_ruleset"]==Replay.RULESET:
 		return
-	if str(data["score_ruleset"])=="flight-0.8.2":
+	if str(data["score_ruleset"]) in ["flight-0.8.2","flight-0.8.3"]:
 		data["prior_collection_best"]=maxi(int(data["prior_collection_best"]),int(data["best"]))
 		data["prior_collection_assist_best"]=maxi(int(data["prior_collection_assist_best"]),int(data["assist_best"]))
 	else:
@@ -605,7 +605,7 @@ func recover_pending_defeat() -> bool:
 	var pending: Dictionary=data["pending_continuation"]
 	if pending.is_empty():
 		return true
-	if not str(pending.get("ruleset","")) in [Replay.RULESET,"flight-0.8.2"]:
+	if not str(pending.get("ruleset","")) in [Replay.RULESET,"flight-0.8.2","flight-0.8.3"]:
 		return false
 	var id:=str(pending.get("id",""))
 	if id.is_empty() or not pending.get("pets") is Array or not pending.get("stats") is Dictionary:
