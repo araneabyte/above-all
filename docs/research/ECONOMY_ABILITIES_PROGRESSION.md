@@ -33,3 +33,7 @@ Date: 2026-12-02. Supplemental historical references, not a runtime balance mand
 ## Scope
 
 This pass retrieved official FAQ text and historical/community indexed descriptions. Some source pages cannot be opened directly. No claims of measured engine timings, full historical roster, exact egg rates, or complete raid variant tables. No game code, database, assets, or save changes.
+
+## Batch 2 source implementation
+
+See [Batch 2 progression candidate](BATCH_2_PROGRESSION_CANDIDATE.md). Provisional normalized numbers, not historical exact economy. Legacy balances and ownership retained. No runtime test executed.

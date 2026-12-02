@@ -137,7 +137,7 @@ func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1) -> void:
 	run_id=Crypto.new().generate_random_bytes(16).hex_encode()
 	settlement_ok = true
 	var id := str(profile.data.get("character","fairy"))
-	combat.configure(id, profile.data["equipped"], profile.data["evolution"], profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])),trial_slot)
+	combat.configure(id, profile.data["equipped"], profile.equipped_combat_stages(), profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])),trial_slot)
 	combat.reset(seed_value)
 	_reset_flight_fx()
 	flight_scroll=0.0
@@ -662,7 +662,7 @@ func _settle_run() -> void:
 		settlement_ok=profile.record_trial(trial_slot,combat.boss_damage,combat.bosses_defeated>0)
 		return
 	settlement_ok = profile.settle(run_id,combat.score,combat.coins,combat.energy,combat.assisted,combat.character_id,combat.pet_ids,combat.wave,combat.ticks,recorder.export_run(combat) if bool(profile.data["record_replay"]) else {},
-		{"bosses":combat.bosses_defeated,"formations":combat.formations_cleared,"cause":combat.defeat_cause})
+		{"bosses":combat.bosses_defeated,"formations":combat.formations_cleared,"cause":combat.defeat_cause,"kills":combat.enemy_kills,"instances":profile.data["equipped_instances"].duplicate()})
 	_refresh_wallet()
 
 func _build_menu() -> void:
@@ -999,7 +999,9 @@ func _preview_changed(_index: int) -> void:
 	crew_name.text=str(item["name"])
 	var companions: PackedStringArray=[]
 	for i in range(pet_pickers.size()):
-		var id:=_selected_id(pet_pickers[i])
+		var uid:=_selected_id(pet_pickers[i])
+		var unit: Dictionary=profile.data["crew_instances"].get(uid,{})
+		var id:=str(unit.get("family",""))
 		var pet:=Catalog.pet(id)
 		var portrait:=companion_portraits[i]
 		if pet.is_empty():
@@ -1030,20 +1032,22 @@ func _rebuild_pickers() -> void:
 			character_picker.select(index)
 	for i in range(2):
 		var picker := pet_pickers[i]
-		var previous := _selected_id(picker) if picker.item_count > 0 else str(profile.data["equipped"][i])
+		var previous := _selected_id(picker) if picker.item_count > 0 else str(profile.data["equipped_instances"][i])
 		picker.clear()
 		picker.add_item("Slot %d • Empty" % (i+1))
 		picker.set_item_metadata(0,"")
 		picker.select(0)
-		for pet in Catalog.PETS:
-			var id: String = pet["id"]
-			var count := int(profile.data["pets"].get(id,0))
-			if count < 1 or profile.is_dispatched(id):
+		for uid in profile.data["crew_instances"]:
+			var unit: Dictionary=profile.data["crew_instances"][uid]
+			if profile._instance_dispatched(str(uid)):
 				continue
-			picker.add_item("%s • %s ×%d • Evo %d" % [pet["name"],pet["role"],count,int(profile.data["evolution"].get(id,1))])
-			var index := picker.item_count-1
-			picker.set_item_metadata(index,id)
-			if previous == id:
+			var pet:=Catalog.pet(str(unit["family"]))
+			if pet.is_empty():
+				continue
+			picker.add_item("%s • Lv %d • %s • #%s" % [pet["name"],profile.companion_level(unit),Profile.TRAITS[int(unit["trait"])],str(uid).trim_prefix("crew_")])
+			var index:=picker.item_count-1
+			picker.set_item_metadata(index,uid)
+			if previous==str(uid):
 				picker.select(index)
 	_preview_changed(0)
 
@@ -1061,7 +1065,7 @@ func _train_character() -> void:
 	var level:=int(profile.data["upgrades"].get(id,0))
 	var cost:=profile.damage_upgrade_cost(id)
 	if profile.upgrade_damage(id):
-		menu_message.text="+1 damage per shot. Firepower tier %d/3." % (level+1)
+		menu_message.text="Firepower upgrade %d/49 saved." % (level+1)
 	elif cost>0:
 		menu_message.text="Next tier requires %d character XP and %d coins." % [(level+1)*100,cost]
 	else:
@@ -1222,13 +1226,13 @@ func _open_collection() -> void:
 				var b:=Button.new()
 				var id:=str(item["id"])
 				var owned: bool=profile.data["owned"].has(id)
-				var detail:="Level %d" % (1+int(profile.data["xp"].get(id,0))/200) if owned else "%d best score + %d coins" % [int(item["gate"]),int(item["price"])]
+				var detail:="Firepower Lv %d" % (1+profile.practice_damage(id)) if owned else "%d best score + %d coins" % [Catalog.score_gate(item),int(item["price"])]
 				b.text="%s  ·  %s\n%s" % [item["name"],item["role"],detail]
 				b.icon=sprite_bank.object_texture("guardian_"+id,"idle",Color(item["color"]),0,id)
 				b.add_theme_constant_override("icon_max_width",54)
 				b.custom_minimum_size.y=62
 				b.alignment=HORIZONTAL_ALIGNMENT_LEFT
-				b.disabled=not owned and (int(profile.data["best"])<int(item["gate"]) or int(profile.data["coins"])<int(item["price"]))
+				b.disabled=not owned and (not profile.guardian_gate_met(item) or int(profile.data["coins"])<int(item["price"]))
 				b.pressed.connect(_pick_character.bind(id) if owned else _buy_character.bind(id))
 				shop_items.add_child(b)
 		1:
@@ -1246,15 +1250,14 @@ func _open_collection() -> void:
 				portrait.texture=sprite_bank.object_texture("companion_"+id,"idle",tint if owned else Color("#536278"),0,"pet")
 				record.add_child(portrait)
 				var label:=Label.new()
-				label.text="%s  ·  %s\n%s" % [pet["name"],pet["rarity"],"%s  ·  %d XP\nStages %d / %d / %d" % [str(pet["role"]).capitalize(),int(profile.data["pet_xp"].get(id,0)),counts[0],counts[1],counts[2]] if owned else "Undiscovered"]
+				label.text="%s  ·  %s\n%s" % [pet["name"],pet["rarity"],"%s  ·  Best %d XP\nStages %d / %d / %d" % [str(pet["role"]).capitalize(),int(profile.data["pet_xp"].get(id,0)),counts[0],counts[1],counts[2]] if owned else "Undiscovered"]
 				label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 				label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 				record.add_child(label)
 				if owned:
 					var evolve:=Button.new()
 					evolve.text="Evolve"
-					var xp:=int(profile.data["pet_xp"].get(id,0))
-					evolve.disabled=profile.is_dispatched(id) or not ((int(counts[0])>=2 and xp>=100) or (int(counts[1])>=2 and xp>=200))
+					evolve.disabled=profile.evolution_pair(id).size()!=2
 					evolve.pressed.connect(_evolve_companion.bind(id))
 					record.add_child(evolve)
 		2:
@@ -1344,12 +1347,13 @@ func _show_records() -> void:
 	for assisted in [false,true]:
 		var shown:=0
 		for record in profile.data["records"]:
-			if bool(record["assist"])!=assisted or shown>=3:
+			if bool(record["assist"])!=assisted or str(record.get("ruleset","legacy"))!=Replay.RULESET or shown>=3:
 				continue
 			if shown==0:
 				detail+="\n\n"+"Assist records" if assisted else "\n\nFree flight records"
 			shown+=1
 			detail+="\n%d.  %d pts  ·  Wave %d  ·  %s" % [shown,record["score"],record["wave"],Catalog.character(str(record["character"]))["name"]]
+	detail+="\n\nLegacy best: %d · Legacy Assist: %d (prior scoring)" % [int(profile.data["legacy_best"]),int(profile.data["legacy_assist_best"])]
 	detail += "\n\nLocal replay capture: "+("ON" if bool(profile.data["record_replay"]) else "OFF")
 	detail += "\nPractice summaries upload only by explicit Online action. Turning capture off deletes the last saved practice replay. Online Challenge requires replay submission."
 	if not profile.data["last_replay"].is_empty():

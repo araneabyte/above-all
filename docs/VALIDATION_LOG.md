@@ -135,3 +135,6 @@
 Source-only changes: stage-aware tuning, five-enemy distributed rows, explicit row deadlines, meteor lock separation, companion cadence, swept shot collision, localized blast, duration modifier, distinct boss attacks, persistent spirits, ice/drone hazards, three-boss environment cycle. New ruleset flight-0.8.1; candidate SQL and replay tests updated together. No production deployment. No Godot runtime available in this editing session; all tests pending. Historical exact timing remains unmeasured. Recursive split/raid aggregate refactor remains open. Prior 11/11 result applies only to c66c5d1.
 
 Batch 1 follow-up: Fracture root now transitions to recursive two/four/eight bodies; aggregate HP and actual damage conserved, no invisible root collision, no duplicate fragment score/loot; tests updated. Still unexecuted. Supersedes the earlier split-refactor-open note.
+
+## Batch 2 progression candidate (2026-12-02)
+Collection-based score, direct +2 row bonus, reward-marked loot, new skill families and two-second poison, 60-second raid, per-instance companion inventory/XP/traits/evolution, score archive, capped firepower, new quest routes with reward snapshots. Ruleset flight-0.8.2. Tests adjusted in source, not run. Existing legacy ownership/balances preserved through additive migration. No production deployment.

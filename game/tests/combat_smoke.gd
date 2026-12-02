@@ -22,7 +22,7 @@ func _run_tests() -> void:
 	c.step(player)
 	check(c.enemies.is_empty(), "shot defeats enemy")
 	check(c.score == 0 and c.enemy_kills==1 and c.drops.size()==2, "kill counts XP and marked loot, not score")
-	c.drops[1]["pos"]=player
+	c.drops[0]["pos"]=player
 	c.step(player)
 	check(c.coins==1 and c.score==1 and c.drops.size()==1,"coin pickup scores once")
 	c.step(player)

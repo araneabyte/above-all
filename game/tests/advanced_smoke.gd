@@ -58,11 +58,18 @@ func _test() -> void:
 	var p := Profile.new()
 	p.path="user://above_all_advanced_%s.json" % str(Time.get_ticks_usec())
 	p.load_profile()
-	p.data["stacks"]["spark"]=[4,0,0]
-	p._refresh_family("spark")
-	p.data["pet_xp"]["spark"]=200
+	p.data["crew_instances"].clear()
+	for i in range(4):
+		p._create_instance("spark",1,Profile.XP_CAPS[0],3)
+	p._create_instance("wisp",1,0,5)
+	p.data["equipped_instances"]=[p._best_instance("spark"),p._best_instance("wisp")]
+	p._rebuild_family_projections()
 	check(p.evolve("spark") and p.evolve("spark"),"two matched first-stage pairs")
+	for uid in p.data["crew_instances"]:
+		if p.data["crew_instances"][uid]["family"]=="spark":
+			p._award_instance_xp(str(uid),Profile.XP_CAPS[1])
 	check(p.evolve("spark"),"two second-stage copies evolve")
+	check(int(p.data["crew_instances"][p._best_instance("spark")]["trait_bonus"])==60,"matching trait bonus survives second evolution")
 	check(p.data["stacks"]["spark"]==[0,0,1],"four base copies become one final copy")
 	check(p.quest_action(100,"fairy",["spark","wisp"]),"dispatch crew")
 	check(not p.select_loadout("fairy",["spark","wisp"],false),"dispatched crew locked")

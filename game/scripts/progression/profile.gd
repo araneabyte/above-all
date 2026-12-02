@@ -11,10 +11,15 @@ var last_error: String = ""
 var recovered_backup: bool = false
 var last_hatch: String = ""
 var last_evolved_stage: int = 0
+const XP_CAPS=[214,628,1258] # Scaled original curve; not historical XP units.
+const TRAITS=["Dawn","Ember","Tide","Grove","Gale","Dusk","Quartz","Frost","Sun","Moon","Storm","Star"]
 const EXPEDITIONS := {
 	"patrol":{"name":"Aerie patrol","duration":300,"coins":25,"xp":25,"eggs":0,"energy":0},
 	"survey":{"name":"Glacier survey","duration":900,"coins":65,"xp":60,"eggs":1,"energy":0},
-	"beacon":{"name":"Ember beacon","duration":2400,"coins":145,"xp":135,"eggs":1,"energy":2}
+	"beacon":{"name":"Ember beacon","duration":2400,"coins":145,"xp":135,"eggs":1,"energy":2},
+	"voyage":{"name":"Twilight voyage","duration":7200,"coins":340,"xp":250,"eggs":2,"energy":2},
+	"sanctuary":{"name":"Celestial sanctuary","duration":28800,"coins":850,"xp":620,"eggs":3,"energy":4},
+	"odyssey":{"name":"Skyward odyssey","duration":86400,"coins":1800,"xp":1250,"eggs":5,"energy":6}
 }
 const MILESTONES := [
 	{"id":"first_flight","title":"First flight","metric":"runs","goal":1,"coins":20,"eggs":0},
@@ -22,11 +27,11 @@ const MILESTONES := [
 	{"id":"crown_keeper","title":"Defeat five bosses","metric":"bosses","goal":5,"coins":140,"eggs":1},
 	{"id":"creature_keeper","title":"Hatch five companions","metric":"hatches","goal":5,"coins":100,"eggs":0},
 	{"id":"field_research","title":"Complete three expeditions","metric":"expeditions","goal":3,"coins":120,"eggs":1},
-	{"id":"sky_warden","title":"Score 5,000 in a free flight","metric":"best","goal":5000,"coins":230,"eggs":2}
+	{"id":"sky_warden","title":"Score 500 in a free flight","metric":"best","goal":500,"coins":230,"eggs":2}
 ]
 
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"motion":true,"trials":{}}
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"motion":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0}
 
 func _read_snapshot(location: String) -> Dictionary:
 	if not FileAccess.file_exists(location):
@@ -55,6 +60,8 @@ func load_profile() -> void:
 		elif data[key] is int and parsed.get(key) is float:
 			data[key]=maxi(0,int(parsed[key]))
 	_ensure_stacks()
+	_ensure_instances()
+	_ensure_score_version()
 
 func _write_snapshot(location: String,contents: String) -> bool:
 	var f:=FileAccess.open(location,FileAccess.WRITE)
@@ -111,43 +118,48 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	data["runs"] = int(data["runs"]) + 1
 	data["history"] = Intelligence.summarize(data["history"],wave,score,ticks,assisted,stats)
 	var records: Array=data["records"]
-	records.append({"score":score,"coins":coins,"wave":wave,"ticks":ticks,"character":character_id,"assist":assisted})
+	records.append({"score":score,"coins":coins,"wave":wave,"ticks":ticks,"character":character_id,"assist":assisted,"ruleset":Replay.RULESET})
 	records.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return int(a["score"])>int(b["score"]))
 	var retained: Array=[]
-	var groups: Dictionary={true:0,false:0}
+	var groups: Dictionary={}
 	for record in records:
-		var is_assist:=bool(record["assist"])
-		if int(groups[is_assist])<8:
-			groups[is_assist]+=1
+		var group:=str(record.get("ruleset","legacy"))+":"+str(bool(record["assist"]))
+		if int(groups.get(group,0))<8:
+			groups[group]=int(groups.get(group,0))+1
 			retained.append(record)
 	data["records"]=retained
 	_add_total("bosses",int(stats.get("bosses",0)))
 	_add_total("formations",int(stats.get("formations",0)))
 	data["xp"][character_id] = int(data["xp"].get(character_id,0)) + maxi(1, score / 10)
-	for pet_id in pets:
-		if not str(pet_id).is_empty():
-			data["pet_xp"][pet_id] = int(data["pet_xp"].get(pet_id,0)) + maxi(1, score / 20) * (2 if character_id == "mentor" else 1)
-	if score >= 250:
+	var earned_xp:=maxi(0,int(stats.get("kills",0)))+50*maxi(0,int(stats.get("bosses",0)))
+	var selected: Array=stats.get("instances",data["equipped_instances"])
+	for uid in selected:
+		var unit: Dictionary=data["crew_instances"].get(str(uid),{})
+		if not unit.is_empty() and pets.has(unit["family"]):
+			_award_instance_xp(str(uid),earned_xp*(2 if character_id=="mentor" else 1))
+	if score >= 60:
 		data["eggs"] = int(data["eggs"]) + 1
 	return commit(previous)
 
-func select_loadout(character_id: String, pet_ids: Array, assisted: bool) -> bool:
-	if not data["owned"].has(character_id) or pet_ids.size() != 2 or is_dispatched(character_id):
+func select_loadout(character_id: String,pet_ids: Array,assisted: bool) -> bool:
+	if not data["owned"].has(character_id) or pet_ids.size()!=2 or is_dispatched(character_id):
 		return false
-	if pet_ids[0] == pet_ids[1] and not str(pet_ids[0]).is_empty():
+	var units:=_resolve_crew(pet_ids)
+	if units.size()!=2:
 		return false
-	for id in pet_ids:
-		if not str(id).is_empty() and (int(data["pets"].get(id,0)) < 1 or is_dispatched(str(id))):
-			return false
-	var previous := data.duplicate(true)
-	data["character"] = character_id
-	data["equipped"] = pet_ids.duplicate()
-	data["assist"] = assisted
+	var families:=_families(units)
+	if families[0]==families[1] and not str(families[0]).is_empty():
+		return false
+	var previous:=data.duplicate(true)
+	data["character"]=character_id
+	data["equipped"]=families
+	data["equipped_instances"]=units
+	data["assist"]=assisted
 	return commit(previous)
 
 func unlock_premium(id: String = "ascendant") -> bool:
 	var item := Catalog.character(id)
-	if item["id"] != id or int(item["price"]) <= 0 or data["owned"].has(id) or int(data["best"]) < int(item["gate"]) or int(data["coins"]) < int(item["price"]):
+	if item["id"] != id or int(item["price"]) <= 0 or data["owned"].has(id) or not guardian_gate_met(item) or int(data["coins"]) < int(item["price"]):
 		return false
 	var previous := data.duplicate(true)
 	data["coins"] = int(data["coins"]) - int(item["price"])
@@ -166,10 +178,8 @@ func hatch() -> bool:
 	var roll := RandomNumberGenerator.new()
 	roll.randomize()
 	var id := Catalog.hatch_id(roll)
-	var counts: Array = data["stacks"].get(id,[0,0,0])
-	counts[0] = int(counts[0])+1
-	data["stacks"][id] = counts
-	_refresh_family(id)
+	_create_instance(id,1,0,roll.randi_range(0,TRAITS.size()-1))
+	_rebuild_family_projections()
 	_add_total("hatches")
 	if not commit(previous):
 		return false
@@ -195,49 +205,55 @@ func _refresh_family(id: String) -> void:
 	data["evolution"][id] = 3 if int(counts[2])>0 else (2 if int(counts[1])>0 else 1)
 
 func evolve(id: String) -> bool:
-	if is_dispatched(id):
+	var pair:=evolution_pair(id)
+	if pair.size()!=2:
 		return false
-	var counts: Array = data["stacks"].get(id,[0,0,0])
-	var stage := 1 if int(counts[1]) >= 2 and int(data["pet_xp"].get(id,0)) >= 200 else 0
-	if int(counts[stage]) < 2 or int(data["pet_xp"].get(id,0)) < (stage+1)*100:
-		return false
-	var previous := data.duplicate(true)
-	counts[stage] = int(counts[stage])-2
-	counts[stage+1] = int(counts[stage+1])+1
-	data["stacks"][id] = counts
-	_refresh_family(id)
+	var previous:=data.duplicate(true)
+	var primary: Dictionary=data["crew_instances"][pair[0]]
+	var partner: Dictionary=data["crew_instances"][pair[1]]
+	var stage:=int(primary["stage"])
+	var matched:=int(primary["trait"])==int(partner["trait"])
+	primary["trait_bonus"]=25 if stage==1 and matched else (60 if stage==2 and matched and int(primary.get("trait_bonus",0))==25 else 0)
+	primary["stage"]=stage+1
+	primary["xp"]=XP_CAPS[stage-1]
+	data["crew_instances"].erase(pair[1])
+	for i in range(2):
+		if data["equipped_instances"][i]==pair[1]:
+			data["equipped_instances"][i]=pair[0]
+	_rebuild_family_projections()
 	if not commit(previous):
 		return false
-	last_evolved_stage=stage+2
+	last_evolved_stage=stage+1
 	return true
 
 func is_dispatched(id: String) -> bool:
 	return not id.is_empty() and (data["quest"].get("character","") == id or data["quest"].get("pets",[]).has(id))
 
-func quest_action(now: int, character_id: String = "", pets: Array = [], route: String = "patrol") -> bool:
-	var previous := data.duplicate(true)
+func quest_action(now: int,character_id: String="",pets: Array=[],route: String="patrol") -> bool:
+	var previous:=data.duplicate(true)
 	if data["quest"].is_empty():
 		if character_id.is_empty():
 			character_id=str(data["character"])
-			pets=data["equipped"].duplicate()
-		if not EXPEDITIONS.has(route) or not data["owned"].has(character_id):
+			pets=data["equipped_instances"].duplicate()
+		if not EXPEDITIONS.has(route) or not data["owned"].has(character_id) or pets.size()>2:
 			return false
-		if pets.size()>2 or (pets.size()==2 and pets[0]==pets[1] and not str(pets[0]).is_empty()):
+		var units:=_resolve_crew(pets)
+		if units.size()!=pets.size():
 			return false
-		for id in pets:
-			if not str(id).is_empty() and int(data["pets"].get(id,0))<1:
-				return false
-		var spec: Dictionary=EXPEDITIONS[route]
-		var duration:=float(spec["duration"])*(0.5 if character_id=="scout" else 1.0)
-		duration*=1.0-0.25*Catalog.passive(pets,"quest")
-		data["quest"]={"route":route,"due":now+roundi(duration),"character":character_id,"pets":pets.duplicate()}
+		var families:=_families(units)
+		if families.size()==2 and families[0]==families[1] and not str(families[0]).is_empty():
+			return false
+		var spec: Dictionary=EXPEDITIONS[route].duplicate(true)
+		var rate:=1.0+(1.0 if character_id=="scout" else 0.0)+0.25*Catalog.passive(families,"quest")
+		var duration:=ceili(float(spec["duration"])/rate)
+		data["quest"]={"route":route,"due":now+duration,"character":character_id,"pets":families,"instances":units,"reward":spec}
 	elif now>=int(data["quest"]["due"]):
-		var spec: Dictionary=EXPEDITIONS.get(str(data["quest"].get("route","patrol")),EXPEDITIONS["patrol"])
-		var id:=str(data["quest"].get("character","fairy"))
+		var quest: Dictionary=data["quest"]
+		var spec: Dictionary=quest.get("reward",EXPEDITIONS.get(str(quest.get("route","patrol")),EXPEDITIONS["patrol"]))
+		var id:=str(quest.get("character","fairy"))
 		data["xp"][id]=int(data["xp"].get(id,0))+int(spec["xp"])
-		for pet in data["quest"].get("pets",[]):
-			if not str(pet).is_empty():
-				data["pet_xp"][pet]=int(data["pet_xp"].get(pet,0))+roundi(0.6*float(spec["xp"]))
+		for uid in quest.get("instances",[]):
+			_award_instance_xp(str(uid),roundi(0.6*float(spec["xp"]))*(2 if id=="mentor" else 1))
 		data["quest"]={}
 		for resource in ["coins","eggs","energy"]:
 			data[resource]=int(data[resource])+int(spec[resource])
@@ -263,7 +279,9 @@ func _add_total(id: String,amount: int=1) -> void:
 	data["totals"][id]=int(data["totals"].get(id,0))+maxi(0,amount)
 
 func milestone_value(metric: String) -> int:
-	return int(data.get(metric,0)) if metric in ["best","runs"] else int(data["totals"].get(metric,0))
+	if metric=="best":
+		return maxi(int(data["best"]),floori(float(data["legacy_best"])/10.0))
+	return int(data.get(metric,0)) if metric=="runs" else int(data["totals"].get(metric,0))
 
 func claim_milestone(id: String) -> bool:
 	if data["milestones"].has(id):
@@ -279,7 +297,7 @@ func claim_milestone(id: String) -> bool:
 
 func damage_upgrade_cost(id: String) -> int:
 	var level:=int(data["upgrades"].get(id,0))
-	return (level+1)*70 if level<3 else 0
+	return (level+1)*70 if level<49 else 0
 
 func upgrade_damage(id: String) -> bool:
 	var cost:=damage_upgrade_cost(id)
@@ -292,7 +310,7 @@ func upgrade_damage(id: String) -> bool:
 	return commit(previous)
 
 func practice_damage(id: String) -> int:
-	return mini(8,int(data["xp"].get(id,0))/200)+int(data["upgrades"].get(id,0))
+	return mini(49,mini(8,floori(float(data["xp"].get(id,0))/200.0))+int(data["upgrades"].get(id,0)))
 
 func set_preference(key: String,value: bool) -> bool:
 	if not key in ["motion","seen_training"]:
@@ -387,3 +405,153 @@ func discard_online_attempt(scope: String) -> bool:
 	var previous:=data.duplicate(true)
 	data["online_attempts"].erase(scope)
 	return commit(previous)
+
+# Additive migration: preserve the old family projections for compatibility.
+# Every existing copy gets a stable ID and its prior stage/training entitlement.
+func _ensure_instances() -> void:
+	if bool(data["crew_migrated"]):
+		_rebuild_family_projections()
+		return
+	for family in data["stacks"]:
+		var counts: Array=data["stacks"][family]
+		var old_xp:=maxi(0,int(data["pet_xp"].get(family,0)))
+		for stage in range(1,4):
+			for i in range(maxi(0,int(counts[stage-1]))):
+				var lower:=0 if stage==1 else int(XP_CAPS[stage-2])
+				var xp:=clampi(roundi(float(old_xp)/float(stage*100)*float(XP_CAPS[stage-1])),lower,int(XP_CAPS[stage-1]))
+				_create_instance(str(family),stage,xp,int(data["crew_serial"])%TRAITS.size())
+	var selected: Array=[]
+	for family in data["equipped"]:
+		selected.append(_best_instance(str(family),true))
+	data["equipped_instances"]=selected
+	if not data["quest"].is_empty() and not data["quest"].has("instances"):
+		var dispatched: Array=[]
+		for family in data["quest"].get("pets",[]):
+			dispatched.append(_best_instance(str(family),true))
+		data["quest"]["instances"]=dispatched
+		var route:=str(data["quest"].get("route","patrol"))
+		data["quest"]["reward"]=EXPEDITIONS.get(route,EXPEDITIONS["patrol"]).duplicate(true)
+	data["crew_migrated"]=true
+	_rebuild_family_projections()
+
+func _create_instance(family: String,stage: int,xp: int,trait: int) -> String:
+	data["crew_serial"]=int(data["crew_serial"])+1
+	var uid:="crew_%d" % int(data["crew_serial"])
+	while data["crew_instances"].has(uid):
+		data["crew_serial"]=int(data["crew_serial"])+1
+		uid="crew_%d" % int(data["crew_serial"])
+	data["crew_instances"][uid]={"family":family,"stage":stage,"xp":xp,"trait":trait,"trait_bonus":0}
+	return uid
+
+func _rebuild_family_projections() -> void:
+	data["stacks"]={}
+	data["pets"]={}
+	data["evolution"]={}
+	data["pet_xp"]={}
+	for uid in data["crew_instances"]:
+		var unit: Dictionary=data["crew_instances"][uid]
+		var family:=str(unit["family"])
+		var stage:=clampi(int(unit["stage"]),1,3)
+		var counts: Array=data["stacks"].get(family,[0,0,0])
+		counts[stage-1]=int(counts[stage-1])+1
+		data["stacks"][family]=counts
+		data["pet_xp"][family]=maxi(int(data["pet_xp"].get(family,0)),int(unit["xp"]))
+	for family in data["stacks"]:
+		_refresh_family(str(family))
+	data["equipped"]=_families(data["equipped_instances"])
+
+func _families(units: Array) -> Array:
+	var result: Array=[]
+	for uid in units:
+		var item: Dictionary=data["crew_instances"].get(str(uid),{})
+		result.append(str(item.get("family","")))
+	return result
+
+func _instance_dispatched(uid: String) -> bool:
+	return not uid.is_empty() and data["quest"].get("instances",[]).has(uid)
+
+func _best_instance(family: String,include_dispatched: bool=false) -> String:
+	var best:=""
+	var rating:=-1
+	for uid in data["crew_instances"]:
+		var unit: Dictionary=data["crew_instances"][uid]
+		if unit["family"]!=family or (not include_dispatched and _instance_dispatched(str(uid))):
+			continue
+		var candidate:=int(unit["stage"])*100000+int(unit["xp"])*10+int(unit.get("trait_bonus",0))
+		if candidate>rating:
+			best=str(uid)
+			rating=candidate
+	return best
+
+func _resolve_crew(ids: Array) -> Array:
+	var result: Array=[]
+	for raw in ids:
+		var id:=str(raw)
+		if id.is_empty():
+			result.append("")
+			continue
+		var uid:=id if data["crew_instances"].has(id) else _best_instance(id)
+		if uid.is_empty() or result.has(uid) or _instance_dispatched(uid):
+			return []
+		result.append(uid)
+	return result
+
+func companion_level(unit: Dictionary) -> int:
+	var stage:=clampi(int(unit.get("stage",1)),1,3)
+	var lower:=0 if stage==1 else int(XP_CAPS[stage-2])
+	var upper:=int(XP_CAPS[stage-1])
+	var level:=floori(10.0*float(int(unit.get("xp",0))-lower)/float(upper-lower))
+	return clampi((stage-1)*10+level,1,stage*10)
+
+func _award_instance_xp(uid: String,amount: int) -> void:
+	if not data["crew_instances"].has(uid):
+		return
+	var unit: Dictionary=data["crew_instances"][uid]
+	unit["xp"]=mini(int(XP_CAPS[int(unit["stage"])-1]),int(unit["xp"])+maxi(0,amount))
+	_rebuild_family_projections()
+
+func equipped_combat_stages() -> Dictionary:
+	var result: Dictionary={}
+	for uid in data["equipped_instances"]:
+		var unit: Dictionary=data["crew_instances"].get(str(uid),{})
+		if unit.is_empty():
+			continue
+		var family:=str(unit["family"])
+		var stage:=int(unit["stage"])
+		result[family]=stage
+		var base:=stage+floori(float(companion_level(unit)-1)/5.0)
+		result["power:"+family]=maxi(1,roundi(float(base)*(1.0+float(unit.get("trait_bonus",0))/100.0)))
+	return result
+
+func evolution_pair(family: String) -> Array:
+	var best: Array=[]
+	var best_rating:=-1
+	for stage in [2,1]:
+		for uid in data["crew_instances"]:
+			var unit: Dictionary=data["crew_instances"][uid]
+			if unit["family"]!=family or int(unit["stage"])!=stage or int(unit["xp"])<int(XP_CAPS[stage-1]) or _instance_dispatched(str(uid)):
+				continue
+			for other in data["crew_instances"]:
+				var partner: Dictionary=data["crew_instances"][other]
+				if other==uid or partner["family"]!=family or int(partner["stage"])!=stage or int(partner["xp"])<int(XP_CAPS[stage-1]) or _instance_dispatched(str(other)):
+					continue
+				var rating:=100*stage+(30 if int(unit["trait"])==int(partner["trait"]) else 0)+(20 if int(unit.get("trait_bonus",0))==25 else 0)+(5 if data["equipped_instances"].has(uid) else 0)
+				if rating>best_rating:
+					best_rating=rating
+					best=[uid,other]
+	return best
+
+func _ensure_score_version() -> void:
+	if data["score_ruleset"]==Replay.RULESET:
+		return
+	data["legacy_best"]=maxi(int(data["legacy_best"]),int(data["best"]))
+	data["legacy_assist_best"]=maxi(int(data["legacy_assist_best"]),int(data["assist_best"]))
+	for record in data["records"]:
+		if not record.has("ruleset"):
+			record["ruleset"]="legacy"
+	data["best"]=0
+	data["assist_best"]=0
+	data["score_ruleset"]=Replay.RULESET
+
+func guardian_gate_met(item: Dictionary) -> bool:
+	return int(data["best"])>=Catalog.score_gate(item) or int(data["legacy_best"])>=int(item["gate"])
