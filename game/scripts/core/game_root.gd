@@ -210,7 +210,6 @@ func _physics_process(delta: float) -> void:
 	formation_banner=maxi(0,formation_banner-1)
 	if combat.formations_cleared>old_formations and not combat.rushing():
 		formation_banner=65
-		feedback.notice("ROW BONUS",Vector2(240,244),Color("#f5d28a"))
 	if not old_grace and combat.active("grace"):
 		hit_at=combat.ticks
 		effects.emit(player_position,Color("#9defff"),90,"shield_break")
@@ -353,7 +352,8 @@ func _sync_hud() -> void:
 			state_label.text = "Score %d   Coins %d   Best %d" % [combat.score, combat.coins, best_score]
 			action_button.text = "FLY" if trial_slot>=0 else "FLY AGAIN"
 	pause_button.disabled = run.phase != RunState.Phase.RUNNING and run.phase != RunState.Phase.PAUSED
-	pause_button.text = "Resume" if run.phase == RunState.Phase.PAUSED else "Pause"
+	pause_button.text = "▶" if run.phase == RunState.Phase.PAUSED else "Ⅱ"
+	pause_button.tooltip_text = "Resume flight" if run.phase == RunState.Phase.PAUSED else "Pause flight"
 	var showing_results:=run.phase==RunState.Phase.DEFEATED and defeat_age>=54
 	action_button.visible = run.phase in [RunState.Phase.READY,RunState.Phase.PAUSED] or showing_results
 	hint.visible = action_button.visible
@@ -392,23 +392,15 @@ func _sync_hud() -> void:
 			state_label.position=Vector2(20,23)
 		else:
 			state_label.position=Vector2(20,60)
-		hud_back.visible=not menu.visible
-		skill_button.visible = run.phase == RunState.Phase.RUNNING and combat.character_id in ["ascendant","echo","glacier","rebound"]
+		hud_back.visible=false
+		skill_button.visible = run.phase == RunState.Phase.RUNNING and combat.charge>=10 and combat.character_id in ["ascendant","echo","glacier","rebound"]
 		skill_button.disabled = combat.charge < 10
 		skill_button.text = "%d/10" % combat.charge if combat.charge < 10 else "Skill"
 		var in_flight:=run.phase in [RunState.Phase.RUNNING,RunState.Phase.PAUSED]
 		state_label.visible=not in_flight
 		flight_hud.visible=in_flight
-		var flight_mode: String=("RAID" if online_mode=="raid" else "RANKED") if online_run else ("TRIAL" if trial_slot>=0 else ("ASSIST" if combat.assisted else "FREE FLIGHT"))
-		if run.phase==RunState.Phase.PAUSED:
-			flight_mode="PAUSED · "+flight_mode
-		if combat.raid_boss>=0:
-			flight_mode+="  ·  %ds  ·  %d DMG" % [maxi(0,ceili(float(Combat.RAID_TICKS-combat.ticks)/60)),combat.boss_damage]
-		else:
-			flight_mode+="  ·  WAVE %02d" % combat.wave
-		if combat.character_id=="festival":
-			flight_mode+="  ·  %d/5 STARS" % combat.festival_stars
-		flight_hud.sync(combat,flight_mode)
+		var remaining_seconds:=maxi(0,ceili(float(Combat.RAID_TICKS-combat.ticks)/60.0)) if combat.raid_boss>=0 else -1
+		flight_hud.sync(combat,remaining_seconds)
 		boost_label.visible=false
 
 		if menu.visible:
@@ -489,9 +481,9 @@ func _draw() -> void:
 		_center_text("Drag anywhere to steer",566,23,Color("#f3e9d8"))
 		_center_text("Your crew fires automatically",592,15,Color("#c2d7df"))
 	if formation_banner>0 and boost_banner_ticks==0:
-		_center_text("FORMATION CLEARED",210,21,Color(1,0.85,0.57,minf(1.0,formation_banner/16.0)))
+		_center_text("BONUS",200,16,Color(1,0.85,0.57,minf(1.0,formation_banner/16.0)))
 	if boost_banner_ticks>0 and combat.boss_alert==0 and combat.boss_entry==0 and combat.boss_recovery==0:
-		_center_text(boost_banner,470,24,Color(1.0,0.89,0.65,minf(1.0,float(boost_banner_ticks)/18.0)))
+		_center_text(boost_banner,clampf(player_position.y-110.0,100.0,735.0),18,Color(1.0,0.89,0.65,minf(1.0,float(boost_banner_ticks)/18.0)))
 	if not combat.blade.is_empty():
 		var pos: Vector2 = combat.blade["pos"]
 		if not sprite_bank.paint(self,"projectile_blade","flight",int(combat.blade["age"]),pos,Vector2(44,44),Color.WHITE,float(combat.blade["age"])*0.2):
@@ -617,17 +609,17 @@ func _draw_combat() -> void:
 			_boss_banner(str(b["name"]),"Approaching",580.0,tint)
 		else:
 			var ratio:=clampf(float(b["hp"])/float(b["max_hp"]),0,1)
-			draw_rect(Rect2(40,104,400,42),Color(0.04,0.07,0.11,0.90))
-			_center_text(str(b["name"]).to_upper()+"   ·   "+str(b["weakness"]).capitalize()+" weakness",125,15,Color("#f5e6cb"))
-			draw_rect(Rect2(55,133,370,7),Color("#394660"))
-			draw_rect(Rect2(55,133,370*maxf(ratio,feedback.boss_display_hp),7),Color("#ba765d"))
-			draw_rect(Rect2(55,133,370*ratio,7),tint)
-			draw_line(Vector2(240,133),Vector2(240,140),Color("#f5e6cb"),1,true)
+			# Health follows the boss silhouette, leaving the upper playfield unobstructed.
+			var bar_pos:=Vector2(clampf(p.x-120.0,12.0,228.0),p.y+Combat.BOSS_SIZE*0.48)
+			draw_rect(Rect2(bar_pos-Vector2(3,3),Vector2(246,15)),Color("#30243f"))
+			draw_rect(Rect2(bar_pos,Vector2(240,9)),Color("#503c68"))
+			draw_rect(Rect2(bar_pos,Vector2(240*maxf(ratio,feedback.boss_display_hp),9)),Color("#c595c5"))
+			draw_rect(Rect2(bar_pos,Vector2(240*ratio,9)),Color("#a77bea"))
+			draw_line(bar_pos+Vector2(120,0),bar_pos+Vector2(120,9),Color("#e5d3f4"),1,true)
 			if state=="phase_transition":
-				_center_text("SECOND PHASE",551,21,Color("#ffdfad"))
+				_center_text("SECOND PHASE",p.y+Combat.BOSS_SIZE*0.48+32,17,Color("#ffdfad"))
 				draw_arc(p,142+elapsed*2,0,TAU,54,Color(tint,1.0-float(elapsed)/Combat.BOSS_PHASE_TICKS),3,true)
 			elif bool(b["warning"]):
-				_center_text("ATTACK INCOMING",560,16,Color("#ffd2a0"))
 				draw_arc(p,Combat.BOSS_SIZE*0.53,-PI,0,48,Color("#ffab83"),3,true)
 				if pattern=="labyrinth":
 					for lane in range(6):
@@ -682,6 +674,14 @@ func _build_menu() -> void:
 	hud_back.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	$HUD.add_child(hud_back)
 	$HUD.move_child(hud_back,0)
+	hud_back.visible=false
+	pause_button.position=Vector2(14,12)
+	pause_button.size=Vector2(48,48)
+	pause_button.flat=true
+	pause_button.add_theme_font_size_override("font_size",26)
+	pause_button.add_theme_color_override("font_color",Color("#fff3d4"))
+	pause_button.add_theme_color_override("font_outline_color",Color("#241b12"))
+	pause_button.add_theme_constant_override("outline_size",4)
 	home_panel=PanelContainer.new()
 	home_panel.theme=mobile_theme
 	home_panel.position=Vector2(20,108)

@@ -67,10 +67,11 @@ func _test() -> void:
 	check(not game.home_panel.visible and game.pause_button.visible and game.flight_hud.visible,"flight HUD visibility")
 	game.combat.apply_boost("rush")
 	game._sync_hud()
-	check(game.flight_hud.timers.has("rush"),"active boost timer visible")
+	check(game.flight_hud.remaining_seconds==-1 and not game.hud_back.visible and not game.boost_label.visible and not game.state_label.visible,"ordinary flight stays minimal during boosts")
 	game.combat.effects["rush"]=0
 	game._sync_hud()
-	check(not game.flight_hud.timers.has("rush"),"expired boost removed")
+	check(game.flight_hud.coins==game.combat.coins,"coin counter follows actual collection")
+	check(not game.skill_button.visible,"no skill control on ordinary starter flight")
 	game._toggle_pause()
 	check(game.action_button.visible and not game.home_panel.visible,"pause controls")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.profile.path))

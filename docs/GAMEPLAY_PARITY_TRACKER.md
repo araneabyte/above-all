@@ -214,3 +214,7 @@ Owner-provided terminal output confirms 11/11 suites passed at c66c5d1. Ranked r
 ## v0.8.0 presentation enhancement
 
 Flight HUD and boost bars, bounded rewards/damage feedback, boss health trailing bar, motion-aware banking and rush trail, split audio channels. All effects remain independent of replay and combat logic. New source awaits visual and consolidated validation.
+
+## v0.8.0 minimal flight HUD
+
+Owner-directed normal flight uses coin counter and pause only, temporary pickup cues and boss-attached health. Timed modes and ready skills retain essential controls. Existing stats and deterministic rules unaffected; visual acceptance pending.

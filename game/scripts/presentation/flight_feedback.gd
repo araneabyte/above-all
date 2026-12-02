@@ -90,10 +90,7 @@ func _label(canvas: CanvasItem,value: String,p: Vector2,color: Color,size: int) 
 func paint(canvas: CanvasItem,player: Vector2,motion: bool) -> void:
 	if reward_age>0:
 		var rise:=float(40-reward_age)*0.55 if motion else 0.0
-		_label(canvas,"+%d coins" % reward_total,player+Vector2(0,-77-rise),Color(1.0,0.85,0.46,minf(1.0,reward_age/12.0)),19)
-	if damage_age>0:
-		var rise:=float(24-damage_age)*0.85 if motion else 0.0
-		_label(canvas,"-%d" % damage_total,damage_pos+Vector2(0,-32-rise),Color(1.0,0.94,0.83,minf(1.0,damage_age/8.0)),22)
+		_label(canvas,"+%d" % reward_total,player+Vector2(0,-77-rise),Color(1.0,0.85,0.46,minf(1.0,reward_age/12.0)),19)
 	for entry in popups:
 		var age:=int(entry["age"])
 		var color: Color=entry["color"]

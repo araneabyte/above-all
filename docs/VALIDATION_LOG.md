@@ -124,3 +124,6 @@
 
 ## v0.8.0 presentation enhancement checkpoint
 - New compact flight HUD separates score, coins, mode/wave and live boost countdown bars. Boss delayed health trail, bounded damage/coin/formation feedback, motion-aware steering lean and rush trail. Separate rate-limited coin and hit audio channels prevent routine cues from cutting off boss/boost cues. Explicit audio shutdown cleanup. No gameplay rules, economy, persistence or server changes; ruleset flight-0.8.0 remains unchanged. Expanded visual smoke coverage; runtime and actual visual quality pending. The prior 11/11 baseline was c66c5d1, not this new source.
+
+## v0.8.0 minimal flight HUD correction
+- Owner requested EverWing-style unobstructed flight. Removed persistent dashboard counters, boost timer bars and top panel; coin counter top-right, small pause top-left, boss-attached HP bar. Normal flight retains transient pickup effects, short coin feedback and visual tells; special timed encounter clock and ready-only active skill control preserve playability. Hidden score and wave values still persist and appear in results. Source-only update; no ruleset, save, backend or balance changes; visual smoke updated, execution pending.
