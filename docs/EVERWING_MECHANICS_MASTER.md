@@ -378,3 +378,7 @@ Detailed historical roster by individual dragon line, all seasonal/raid-only bos
 - [Measurement sheet](research/measurements.csv): schema only, no measured video rows. Video metadata located but frames not retrieved.
 
 This supplements the original 183-entry inventory without inflating its count. Reconciles horizontal-only control evidence, three-boss environment cycles, recursive split hierarchy, 60-second raid reference, historical evolution gates versus December 2018 limit break. Official facts and community reports remain distinct. No gameplay changes.
+
+## Difficulty discussion draft
+
+[Progressive difficulty and revive response](research/PROGRESSIVE_DIFFICULTY_DRAFT.md) records the owner's tentative endless-flight progression and +2% repeated-revive idea. This is not final or approved for implementation; thresholds, affected parameters and duration remain open. No historical exact scaling is claimed.
