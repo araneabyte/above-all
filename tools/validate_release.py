@@ -129,6 +129,27 @@ def main():
         imported = stage(log_dir, "import", base + ["--editor", "--import"], 600)
         manifest["checks"].append(imported)
         if not imported["passed"]:
+            # Import may report only cascading preload failures in the main scene.
+            # Parse the dependencies directly so the next receipt includes the
+            # originating file/line rather than requiring a second manual run.
+            for dependency in (
+                "scripts/data/catalog.gd",
+                "scripts/combat/flight_tuning.gd",
+                "scripts/combat/combat_world.gd",
+                "scripts/intelligence/run_replay.gd",
+                "scripts/progression/profile.gd",
+                "scripts/intelligence/aime/policy_registry.gd",
+                "scripts/intelligence/aime/policy_store.gd",
+                "scripts/intelligence/aime/revive_director.gd",
+                "scripts/online/online_panel.gd",
+                "scripts/core/game_root.gd",
+            ):
+                label = "parse_" + Path(dependency).stem
+                manifest["checks"].append(stage(
+                    log_dir, label,
+                    base + ["--check-only", "--script", "res://" + dependency],
+                    60,
+                ))
             return 1
         smoke = []
         for suite, marker in SUITES:

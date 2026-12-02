@@ -450,13 +450,13 @@ func _ensure_instances() -> void:
 	data["crew_migrated"]=true
 	_rebuild_family_projections()
 
-func _create_instance(family: String,stage: int,xp: int,trait: int) -> String:
+func _create_instance(family: String,stage: int,xp: int,trait_index: int) -> String:
 	data["crew_serial"]=int(data["crew_serial"])+1
 	var uid:="crew_%d" % int(data["crew_serial"])
 	while data["crew_instances"].has(uid):
 		data["crew_serial"]=int(data["crew_serial"])+1
 		uid="crew_%d" % int(data["crew_serial"])
-	data["crew_instances"][uid]={"family":family,"stage":stage,"xp":xp,"trait":trait,"trait_bonus":0}
+	data["crew_instances"][uid]={"family":family,"stage":stage,"xp":xp,"trait":trait_index,"trait_bonus":0}
 	return uid
 
 func _rebuild_family_projections() -> void:
