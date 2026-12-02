@@ -14,7 +14,7 @@ Artwork resolves by object ID and state. Gameplay keeps its own hitboxes, motion
 | Sky | `sky_aerie`, `sky_ember`, `sky_glacier`, `sky_umbra`, `aerie_island`, `ember_ridge`, `glacier_shard`, `umbra_island`, `sky_cloud`, `sky_mote` | `idle` |
 | Active effect | `fx_magnet`, `fx_slow`, `fx_shield`, `fx_grace`, `fx_blast`, `fx_rush`, `fx_speed_rush`, `fx_echo` | `active` |
 | Hazard and transient effects | `fx_vortex`, `fx_ice_spire`, `fx_impact`, `fx_hazard`; `fx_pickup_<kind>`, `fx_rush_start`, `fx_skill`, `fx_shield_break`, `fx_boss_defeat`, `fx_boss_arrival`, `fx_boss_rewards` | `tell` / `active` for hazards, `burst` for transient effects |
-| Incubator | `egg` | `idle` |
+| Mystic Fruit | `fruit_common`, `fruit_rare`, `fruit_epic`, `fruit_legendary` | `idle` |
 
 ## Add a clip
 
@@ -41,3 +41,12 @@ The flight HUD, damage/coin feedback and boss trailing health bar are procedural
 ## Batch 2 companion additions
 
 New original IDs: `companion_rime`, `companion_siren`, `companion_moss`, `companion_bolt`, `companion_trine`. They use the same stage/state conventions and existing elemental projectile families. Batch 1 new hostile variants include `projectile_spirit_wind`, `projectile_spirit_water`, `projectile_drone`. Art remains procedural until final sprite integration.
+
+
+## Approved drop atlas
+
+The three `above_all_drops_source_*.zip` archives contain the 27 source images. Extract the PNGs into one folder and run `python3 tools/pack_approved_drops.py /path/to/pngs` with Pillow installed. The tool checks alpha, crops source poses and centers them in fixed cells without stretching. It prints one receipt per source. The compiled atlas is checked in for normal Godot builds.
+
+The five gem colors use poses 1, 2, 3, 2 at eight ticks per pose. The normal chest and boss chest have separate closed and open cells. The chest target opens when destroyed. Boss recovery opens the chest just before reward attraction. Existing combat IDs map to approved art in SpriteBank. Approved concepts for future items are available to preview without introducing pickups, currencies or store entries.
+
+Scenery supports Forest, Canyon, Frost, Volcanic and Abyss with procedural layers. For authored far layers, use `sky_<zone>` and vertically tile the texture. Layers scroll independently. Flight Lab can preview zone scrolling or an imported object ID, state and frame on desktop.

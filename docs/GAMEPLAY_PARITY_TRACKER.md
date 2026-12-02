@@ -137,7 +137,7 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | --- | --- | --- | --- | --- |
 | UX-01 | Gameplay HUD | Score, coins, boss HP, active boosts, pause and clear warnings. | IN_PROGRESS | §3, §7.9 |
 | UX-02 | Menus and results | Title, home, loadout, collections, upgrades, defeat, results, retry, settings and sync states. | IN_PROGRESS | §3, §7.9 |
-| UX-03 | Scrolling environments | Original parallax backgrounds, distinct hazards and readable depth. | IMPLEMENTED | §3, §7.9 |
+| UX-03 | Scrolling environments | Five procedural zones, independent parallax, gradient transitions and reduced motion. Device readability and final backgrounds pending. | IMPLEMENTED | §3, §7.9 |
 | UX-04 | Original character assets | AI-assisted original art, transparent atlases, pivots, flight/attack/hit/defeat animation. | IN_PROGRESS | §3, §7.9 |
 | UX-05 | Combat VFX and audio | Original bullets, pickups, damage, boss cues and effects; music/SFX controls. | IN_PROGRESS | §3, §7.9 |
 | UX-06 | Mobile performance | Object pooling where justified, frame profiling, touch device tests and offline smoke test. | IN_PROGRESS | §3, §7.9 |
@@ -251,3 +251,19 @@ Exact tested SHA 7301a3f5155197f22a7c7b5f628ace3a19cd60c6, Godot 4.7.2.stable.of
 
 ## Owner feedback: boss attacks and offscreen homing — 2026-12-02
 Candidate 0.8.4/code 15/flight-0.8.4. Cinematic boss first volley after 36 active ticks (0.6s, modest Assist delay), telegraph 24 ticks; existing subsequent attack intervals retained. Short opening HP floor prevents phase changes/defeat and split body removal until 54 ticks after first volley, preserving readable attacks for high-DPS crews. Existing rush/clear interactions still protect the player; no claim every volley hits. Homing acquisition and normal/power projectile collision require target center inside screen bounds; bosses additionally require completed entrance. Tests cover first/second phase opening and off-screen/visible projectile targeting. Previous collection records and pending checkpoint settlement explicitly accept 0.8.3; old replay verification stays versioned. Existing economy and raid HP unchanged. No live SQL deployment. Runtime and playtest pending; candidate attack window is original tuning, not measured historical EverWing timing.
+
+
+## 0.8.5 mobile application checkpoint
+
+The [implementation commit](https://github.com/araneabyte/above-all/commit/b427451e9ae2256bd687cacf8b329361789f7f86) retains `flight-0.8.4`. The approved minimal flight HUD, saved progression and economy rules carry forward.
+
+| Area | Implemented and exercised | Remaining acceptance |
+| --- | --- | --- |
+| Combat and bosses | Existing off-screen target filter, opening boss volley, split-body health and dash suppression passed the consolidated suite. The raid listing now returns credited damage and open status without a SQL alias collision. | Human boss pacing and balance, touch responsiveness and sustained low-end Android performance. |
+| Guest and first flight | Offline entry, device journal and a skippable, replayable eight-step flight lesson. Smoke test completes all steps and checks that training grants no rewards or records. | Fresh-install Android flow and interactive crew, progression and upgrade lessons. |
+| Lobby and settings | Profile and Settings, Store, Characters, Home, Quests and Ranks. Local picture or default emblem, profile stats, volume persistence, motion and effects controls. | Android picker and cropping controls, safe-area acceptance, approved Terms and Privacy, and scheduled and server notifications. |
+| Accounts and online | PIN sign-in, registration and recovery views, session expiry feedback and server-confirmed lifecycle actions. Disposable SQL and local Edge tests pass. | Hosted staging, authenticated profile and avatar sync, guest-to-account reconciliation and competitive synchronization end to end. |
+| Store and collection | Existing earned-coin Guardian transactions and companion equipment, XP and evolution. Mystic Fruit inventory and reveal use the existing count and odds. | Detailed character views and separately authored final character art. No unsupported items are exposed as purchasable. |
+| Art and effects | All 27 approved drop concepts packed, gem and chest states checked. Five procedural zones, raised-weapon Rush fallback, native splash and bounded effects. | Human readability checks, final environment/enemy art, additional combat VFX and final audio. |
+| Flight Lab | Isolated desktop debug session, spawn controls, preview, entity diagnostics, collision shapes and test coins/XP. Rehearsal verified with no online start or trial awards. | More tuning controls and a rendered device pass. |
+| Android | 0.8.5 code 16 arm64 debug APK exported and signature verified. All 12 Godot smoke suites and flight, Assist and raid simulations passed. | Emulator and physical-device sessions, sustained FPS and production signing. |

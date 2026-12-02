@@ -1,6 +1,6 @@
 # Above All
 
-Above All is an offline-first portrait arcade RPG for Godot 4.7. Development candidate uses combat ruleset `flight-0.8.2` (v0.8.2 candidate; Batch 4 validation pending). The game uses original procedural art and sound.
+Above All is an offline-first portrait arcade RPG for Godot 4.7. Version 0.8.5 uses combat ruleset `flight-0.8.4`. The game uses original approved pickup artwork, procedural scenery, and synthesized audio.
 
 ## Play locally
 
@@ -32,10 +32,12 @@ Run `python3 tools/validate_release.py --android` for the consolidated source co
 - [Stabilization backlog](docs/STABILIZATION_BACKLOG_V080.md)
 - [Backend staging](docs/BACKEND_STAGING.md)
 
-## App interface completion (first source batch)
+## Guest play and online setup
 
-First launch offers Continue as Guest or the existing account panel. Returning journals are preserved. Home now has separate Characters and Store shortcuts; earned-coin character purchases require confirmation. The local player profile supports a display name and a center-cropped 128 px PNG avatar imported from a PNG/JPEG. It does not sync identity to the server. Android photo picker behavior requires device testing.
+Continue as Guest to play offline. Choose Play for the first-flight lesson, or replay training from Settings. The device journal stores your crew, coins, records, profile picture and settings. The server maintains a separate competitive wallet. Signing in leaves the device journal available, and manual practice uploads never credit the server wallet.
 
-Normal players never see endpoint/key input fields. To configure online access, set project settings `above_all/online/project_url` and `above_all/online/publishable_key` at build time (public publishable key only). For staging diagnostics, run Godot with `-- --dev-online` to expose the existing manual fields. Without configuration, guest play remains available. Existing username/PIN/recovery contract is unchanged.
+The Store sells Guardian unlocks for earned coins. Open Mystic Fruits in Inventory to discover companions. Saved fruit counts use the earlier egg field and the same companion odds.
 
-Source candidate only: run the existing progression smoke suite and full validation on the owner Mac. Interactive onboarding, full home redesign, backend profile sync, real account deletion/deactivation/reactivation, notification delivery, guest/account reconciliation and Android photo-picker QA remain open. No hosted backend or economy/combat rules changed.
+For a disposable staging build, supply `above_all/online/project_url` and `above_all/online/publishable_key` in project settings at build time. Use only a public publishable key. See [Backend staging](docs/BACKEND_STAGING.md) for the account lifecycle and remaining release gates.
+
+Launch the desktop editor build with `godot --path game -- --lab --perf`. Press F10 to open Flight Lab. It uses a separate journal and disables online play. The diagnostics report CPU callback timing and entity counts.
