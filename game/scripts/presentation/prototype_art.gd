@@ -55,6 +55,8 @@ static func texture(kind: String, tint: Color, frame: int = 0) -> Texture2D:
 		body=boss_shape(kind.trim_prefix("boss_"),c)
 	elif kind.begins_with("enemy_"):
 		body=enemy_shape(kind.trim_prefix("enemy_"),c)
+	elif kind=="coin":
+		body='<circle cx="64" cy="64" r="60" fill="'+c+'" fill-opacity=".18"/><ellipse cx="64" cy="64" rx="54" ry="52" fill="'+c+'"/><ellipse cx="64" cy="64" rx="45" ry="43" fill="none" stroke="#fff0ae" stroke-width="5"/><path d="M64 34V94" stroke="#fff0ae" stroke-width="10" stroke-linecap="round"/>'
 	elif kind=="egg":
 		body='<path d="M64 10C87 10 108 51 108 80C108 105 90 119 64 119C38 119 20 105 20 80C20 51 43 10 64 10Z" fill="'+c+'" stroke="#fff1ba" stroke-width="4"/><path d="M51 47L69 53 59 66 76 75 69 92" fill="none" stroke="#765d81" stroke-width="4"/><circle cx="44" cy="76" r="7" fill="#fff2c9"/><circle cx="80" cy="36" r="5" fill="#fff2c9"/>'
 	var squash := [1.0,0.90,0.81,0.90]

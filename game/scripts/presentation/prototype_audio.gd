@@ -54,6 +54,9 @@ func _ready() -> void:
 	cues["meteor"] = _tone(830.0,380.0,0.25)
 	cues["hatch"] = _tone(392.0,1046.5,0.48)
 	cues["evolve"] = _tone(261.6,784.0,0.65)
+	# Synthesize all four short tracks before entering flight, not on a boss/rush transition.
+	for scene in THEMES:
+		_track(str(scene))
 	music.stream=_track(current_scene)
 	if music_enabled:
 		music.play()

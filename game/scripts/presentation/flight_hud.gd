@@ -12,8 +12,12 @@ func reset() -> void:
 	queue_redraw()
 
 func sync(world: RefCounted, previous_best: int, seconds: int=-1) -> void:
-	best=maxi(0,previous_best)
-	coins=world.coins
+	var next_best:=maxi(0,previous_best)
+	var next_coins:=int(world.coins)
+	if best==next_best and coins==next_coins and remaining_seconds==seconds:
+		return
+	best=next_best
+	coins=next_coins
 	remaining_seconds=seconds
 	queue_redraw()
 

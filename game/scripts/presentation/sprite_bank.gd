@@ -129,7 +129,8 @@ func object_texture(id: String,state: String,tint: Color,frame: int,fallback: St
 	return value if value!=null else texture(fallback,tint,frame)
 
 func texture(kind: String,tint: Color,frame: int=0) -> Texture2D:
-	var index:=posmod(frame,FRAME_COUNT)
+	# Boss and coin procedural art have no frame-dependent geometry.
+	var index:=0 if kind=="boss" or kind.begins_with("boss_") or kind=="coin" else posmod(frame,FRAME_COUNT)
 	var key:=kind+":"+tint.to_html()+":"+str(index)
 	if cache.has(key):
 		return cache[key]

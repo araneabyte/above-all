@@ -116,6 +116,15 @@ var target_position: Vector2 = PLAYER_START
 var stars: PackedVector2Array = PackedVector2Array()
 var active_touch: int = -1
 var mouse_dragging: bool = false
+# Opt-in local diagnostic; never modifies combat timing or sends telemetry.
+var perf_enabled: bool=false
+var perf_since: int=0
+var perf_step_max: int=0
+var perf_draw_max: int=0
+var perf_step_sum: int=0
+var perf_draw_sum: int=0
+var perf_steps: int=0
+var perf_draws: int=0
 
 @onready var state_label: Label = $HUD/StateLabel
 @onready var pause_button: Button = $HUD/PauseButton
@@ -123,6 +132,8 @@ var mouse_dragging: bool = false
 @onready var hint: Label = $HUD/Hint
 
 func _ready() -> void:
+	perf_enabled=OS.get_cmdline_user_args().has("--perf")
+	perf_since=Time.get_ticks_msec()
 	action_button.pressed.connect(_on_action)
 	pause_button.pressed.connect(_toggle_pause)
 	profile.load_profile()
@@ -183,6 +194,17 @@ func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1) -> void:
 	queue_redraw()
 
 func _physics_process(delta: float) -> void:
+	if not perf_enabled:
+		_advance_flight(delta)
+		return
+	var start:=Time.get_ticks_usec()
+	_advance_flight(delta)
+	var cost:=Time.get_ticks_usec()-start
+	perf_step_max=maxi(perf_step_max,cost)
+	perf_step_sum+=cost
+	perf_steps+=1
+
+func _advance_flight(delta: float) -> void:
 	if run.phase==RunState.Phase.DEFEATED and defeat_age<54:
 		defeat_age+=1
 		if defeat_age==54:
@@ -288,8 +310,10 @@ func _physics_process(delta: float) -> void:
 	if combat.defeated:
 		_on_combat_defeat()
 
-	if run.phase in [RunState.Phase.DEFEATED,RunState.Phase.DEFEAT_PENDING] or combat.ticks%3==0:
+	if run.phase in [RunState.Phase.DEFEATED,RunState.Phase.DEFEAT_PENDING]:
 		_sync_hud()
+	elif combat.ticks%3==0:
+		_sync_flight_hud()
 	queue_redraw()
 
 func steer_by(relative: Vector2) -> void:
@@ -440,7 +464,31 @@ func _sync_hud() -> void:
 		if menu.visible:
 			_refresh_wallet()
 
+# Only the visible in-flight controls need periodic updates.
+func _sync_flight_hud() -> void:
+	var skill_ready:=combat.charge>=10
+	var skill_visible:=skill_ready and combat.character_id in ["ascendant","echo","glacier","rebound"]
+	if skill_button.visible!=skill_visible:
+		skill_button.visible=skill_visible
+	if skill_button.disabled==skill_ready:
+		skill_button.disabled=not skill_ready
+	if skill_visible and skill_button.text!="Skill":
+		skill_button.text="Skill"
+	var remaining:=maxi(0,ceili(float(Combat.RAID_TICKS-combat.ticks)/60.0)) if combat.raid_boss>=0 else -1
+	flight_hud.sync(combat,int(profile.data[_local_best_key()]),remaining)
+
 func _draw() -> void:
+	if not perf_enabled:
+		_paint_frame()
+		return
+	var start:=Time.get_ticks_usec()
+	_paint_frame()
+	var cost:=Time.get_ticks_usec()-start
+	perf_draw_max=maxi(perf_draw_max,cost)
+	perf_draw_sum+=cost
+	perf_draws+=1
+
+func _paint_frame() -> void:
 	var cleared:=combat.bosses_defeated
 	var changing:=combat.boss_recovery>0
 	var location_change:=changing and cleared>0 and cleared%3==0
@@ -582,7 +630,15 @@ func _draw_combat() -> void:
 		var kind:=str(drop.get("kind","coin"))
 		var size:=Vector2.ONE*(22 if kind=="coin" else 44)
 		if not sprite_bank.paint(self,"pickup_"+kind,"idle",run.ticks-int(drop.get("born",0)),p,size):
-			FlightFX.pickup(self,p,kind,run.ticks)
+			if kind=="coin":
+				var coin:=sprite_bank.texture("coin",Color("#f6c85f"),0)
+				var coin_size:=Vector2(12.0+absf(sin(float(run.ticks)*0.10))*10.0,22.0)
+				if coin!=null:
+					draw_texture_rect(coin,Rect2(p-coin_size*0.5,coin_size),false)
+				else:
+					FlightFX.pickup(self,p,kind,run.ticks)
+			else:
+				FlightFX.pickup(self,p,kind,run.ticks)
 	for zone in combat.zones:
 		var pos: Vector2=zone["pos"]
 		var r:=float(zone["radius"])
@@ -1141,6 +1197,8 @@ func _show_training() -> void:
 	training_dialog.popup_centered(Vector2i(400,310))
 
 func _process(_delta: float) -> void:
+	if perf_enabled and Time.get_ticks_msec()-perf_since>=5000:
+		_report_perf()
 	if run.phase==RunState.Phase.DEFEAT_PENDING:
 		_poll_continuation()
 	if is_instance_valid(quest_dialog) and quest_dialog.visible and is_instance_valid(quest_timer) and is_instance_valid(quest_claim):
@@ -1148,6 +1206,19 @@ func _process(_delta: float) -> void:
 		if now!=quest_refresh_at:
 			quest_refresh_at=now
 			_update_quest_timer(now)
+
+func _report_perf() -> void:
+	print("PERF fps=%d physics_ms_avg=%.2f physics_ms_max=%.2f draw_cpu_ms_avg=%.2f draw_cpu_ms_max=%.2f physics_steps=%d draws=%d phase=%d ticks=%d enemies=%d shots=%d hostile=%d drops=%d textures=%d" % [
+		Engine.get_frames_per_second(),float(perf_step_sum)/maxi(1,perf_steps)/1000.0,float(perf_step_max)/1000.0,
+		float(perf_draw_sum)/maxi(1,perf_draws)/1000.0,float(perf_draw_max)/1000.0,perf_steps,perf_draws,
+		run.phase,combat.ticks,combat.enemies.size(),combat.shots.size(),combat.hostile.size(),combat.drops.size(),sprite_bank.cache.size()])
+	perf_since=Time.get_ticks_msec()
+	perf_step_sum=0
+	perf_draw_sum=0
+	perf_step_max=0
+	perf_draw_max=0
+	perf_steps=0
+	perf_draws=0
 
 func _update_quest_timer(now: int) -> void:
 	var remaining:=maxi(0,int(profile.data["quest"].get("due",now))-now)
