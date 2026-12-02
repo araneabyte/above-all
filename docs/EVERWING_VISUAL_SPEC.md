@@ -45,3 +45,5 @@ Historical 2017 gameplay screenshots show a compact coin count, sometimes a last
 
 ### Owner HUD clarification
 The normal flight header is profile emblem + previous high score on the left, earned coins on the right, no visible pause button. The local emblem is original and works offline. The previous high-score reference is taken from the local Free Flight or Assist record, not live score; no network profile lookup. Keyboard and focus-loss pause and the paused resume menu remain functional. Timed-mode clock remains an exception. This supersedes the earlier coins-and-pause layout.
+
+For source-backed combat timing, obstacle, boost, scoring and boss-pattern comparisons, see [EverWing gameplay reference](EVERWING_GAMEPLAY_REFERENCE.md).
