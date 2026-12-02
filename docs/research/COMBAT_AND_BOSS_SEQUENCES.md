@@ -44,3 +44,7 @@ At baseline, Guardian 7.5 shots/s, companions 3/5 shots/s, default shot 780 logi
 [2017-06-01 gameplay recording](https://www.youtube.com/watch?v=ersXc5JMO_o) was located with date/title metadata. No playable frame sequence was retrieved, so it has no verified timestamps or numerical observations here. Previously listed videos remain candidates, not observations. The 2018 analysis PDF could not be opened in this session; no measurements or claims derived from it. Historical AppSpy part three was not retrievable at the candidate URL. No video frame rates, sample coordinates, or timings were fabricated.
 
 Use measurements.csv to register an actual accessible sample. Record several contiguous baseline segments before averaging; separate gear and speed effects. Distinguish projectile emission cadence from multiple simultaneous projectiles, world speed from sprite motion, warning start from lane lock, and stage index from row index. If frames remain inaccessible, implement a documented original approximation rather than labeling it recovered EverWing behavior.
+
+## Batch 1 candidate implementation
+
+See [Batch 1 gameplay candidate](BATCH_1_GAMEPLAY_CANDIDATE.md). Implementation targets are provisional and require consolidated validation; this does not close unknown historical timing measurements.

@@ -6,8 +6,8 @@ const Replay = preload("res://scripts/intelligence/run_replay.gd")
 static func choose(world: RefCounted, player: Vector2) -> Vector2:
 	var best := player
 	var best_value := -1e20
-	for lane in range(6):
-		var target := Vector2(40+lane*80,700)
+	for lane in range(11):
+		var target := Vector2(40+lane*40,700)
 		var candidate := player.move_toward(target,18)
 		var value := -candidate.distance_to(target)*0.15
 		for group in [world.enemies,world.meteors,world.hostile]:

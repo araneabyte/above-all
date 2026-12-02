@@ -222,3 +222,7 @@ Owner-directed normal flight uses coin counter and pause only, temporary pickup 
 ## Research-first checkpoint (2026-12-02)
 
 The [EverWing Mechanics Master Reference](EVERWING_MECHANICS_MASTER.md) adds 183 reference entries across 16 domains, source keys, confidence distinctions and proposed acceptance criteria. It complements existing tracker IDs, does not mark new gameplay verified, and is research-only. Complete the measurement backlog before tuning combat as historical parity.
+
+## Batch 1 candidate — 2026-12-02
+
+Implemented source changes (not verified): ATK cadence and swept collision, ENC wave/meteor director, PWR localized beam and duration modifier, BOSS independent pattern sequences and stage scaling, three-boss scenery cycle. New deterministic ruleset flight-0.8.1. See [batch scope](research/BATCH_1_GAMEPLAY_CANDIDATE.md). Existing split root and phase protection remain; true recursive split and complete reachability/footage tuning are pending. Economy, RPG, revive and advertising are not part of this change.

@@ -410,8 +410,9 @@ func _sync_hud() -> void:
 func _draw() -> void:
 	var cleared:=combat.bosses_defeated
 	var changing:=combat.boss_recovery>0
-	var stage:=maxi(0,cleared-1) if changing else cleared
-	var blend:=1.0-float(combat.boss_recovery)/Combat.BOSS_RECOVERY_TICKS if changing else 0.0
+	var location_change:=changing and cleared>0 and cleared%3==0
+	var stage:=Combat.Tuning.environment(cleared-1 if location_change else cleared)
+	var blend:=1.0-float(combat.boss_recovery)/Combat.BOSS_RECOVERY_TICKS if location_change else 0.0
 	var motion:=bool(profile.data.get("motion",true))
 	Skies.paint(self,sprite_bank,stars,flight_scroll if motion else flight_scroll*0.24,stage,blend)
 	if run.phase==RunState.Phase.READY or (run.phase==RunState.Phase.DEFEATED and defeat_age>=54):
@@ -468,7 +469,7 @@ func _draw() -> void:
 		if id.is_empty():
 			continue
 		var role:=str(Catalog.pet(id).get("role",""))
-		var shot_age:=posmod(tick-slot*5,12 if role=="rapid" else 20)
+		var shot_age:=posmod(tick-slot*3,Combat.Tuning.companion_interval(role))
 		var companion_state:=("attack" if shot_age<5 else "flight") if flight_state in ["flight","attack"] else flight_state
 		var companion_tick:=shot_age if companion_state=="attack" else elapsed
 		var pos:=Combat.companion_position(player_position,slot)+Vector2(0,flap+(sin(float(tick+slot*12)*0.16)*5.0 if motion else 0.0))
@@ -527,7 +528,7 @@ func _draw_combat() -> void:
 	for warning in combat.warnings:
 		var x: float=warning["x"]
 		var left:=int(warning["remaining"])
-		var locked:=left<=35
+		var locked:=left<=Combat.METEOR_LOCK_TICKS
 		var tint:=Color("#ff8b69") if locked else Color("#ffc18a")
 		draw_rect(Rect2(x-29,105,58,749),Color(tint,0.17 if locked else 0.06))
 		draw_line(Vector2(x,154),Vector2(x,824),Color(tint,0.38 if locked else 0.16),2,true)

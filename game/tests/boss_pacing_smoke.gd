@@ -52,7 +52,24 @@ func _test() -> void:
 	check(c.wave==previous_wave and c.boss_recovery==0,"no wave during recovery")
 	c.reset(42)
 	check(c.boss_entry==0 and c.boss_alert==0 and c.boss_recovery==0,"reset transitions")
-	check(Replay.RULESET=="flight-0.8.0","new deterministic ruleset")
+	# Inspect distinct attack families without movement/collision randomness.
+	c._spawn_boss()
+	c.boss["pos"]=Vector2(240,Combat.BOSS_ARENA_Y)
+	var interval:=Combat.Tuning.boss_interval("spread",1,false,0.0)
+	for i in range(interval):
+		c._update_boss(Vector2(240,700))
+	check(c.hostile.size()==5 and str(c.hostile[0]["kind"])=="spark","first fan attack")
+	c.hostile.clear()
+	for i in range(interval):
+		c._update_boss(Vector2(240,700))
+	check(c.hostile.size()==2 and str(c.hostile[0]["kind"])=="ember","second aimed attack")
+	c.reset(42)
+	c.boss_count=3
+	c._spawn_boss()
+	c._ensure_spirits(Vector2(240,345),0)
+	c._ensure_spirits(Vector2(240,345),1)
+	check(c.enemies.size()==2 and c.enemies[0]["spirit_role"]!=c.enemies[1]["spirit_role"],"persistent distinct spirits")
+	check(Replay.RULESET=="flight-0.8.1","new deterministic ruleset")
 	if failures==0:
 		print("PASS: boss entrance, telegraph and victory pacing tests")
 	quit(0 if failures==0 else 1)

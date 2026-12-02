@@ -130,3 +130,6 @@
 
 ## v0.8.0 profile-score HUD correction
 - Owner clarified that normal flight should show profile, score reference and coins without visible pause. Implemented original local avatar emblem with previous mode-specific high score and earned coins. Hidden pause control; existing keyboard/focus pause and resume menu retained. Updated visual smoke assertions. Source-only change, no combat/save/backend rules changed; runtime and visual acceptance pending.
+
+## Batch 1 gameplay candidate (2026-12-02)
+Source-only changes: stage-aware tuning, five-enemy distributed rows, explicit row deadlines, meteor lock separation, companion cadence, swept shot collision, localized blast, duration modifier, distinct boss attacks, persistent spirits, ice/drone hazards, three-boss environment cycle. New ruleset flight-0.8.1; candidate SQL and replay tests updated together. No production deployment. No Godot runtime available in this editing session; all tests pending. Historical exact timing remains unmeasured. Recursive split/raid aggregate refactor remains open. Prior 11/11 result applies only to c66c5d1.
