@@ -68,9 +68,17 @@ func _track(scene: String) -> AudioStreamWAV:
 	var song:=AudioStreamWAV.new()
 	song.format=AudioStreamWAV.FORMAT_16_BITS
 	song.mix_rate=RATE
+	# Keep a copy of the first PCM frame at the loop boundary. Godot's WAV
+	# mixer can decode the endpoint inclusively (godotengine/godot#119778).
+	# The guard frame preserves the musical loop length and prevents a read
+	# past the allocated buffer at the wrap point.
+	@warning_ignore("integer_division")
+	var loop_frames: int=buffer.size()/2
+	buffer.append_array(buffer.slice(0,2))
 	song.data=buffer
+	song.loop_begin=0
+	song.loop_end=loop_frames
 	song.loop_mode=AudioStreamWAV.LOOP_FORWARD
-	song.loop_end=buffer.size()/2
 	tracks[scene]=song
 	return song
 
