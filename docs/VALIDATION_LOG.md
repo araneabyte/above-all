@@ -143,3 +143,7 @@ Batch 2 raid follow-up: candidate fresh schema adds authoritative one-energy att
 
 ## Batch 3 AIME candidate
 Disabled-by-default local policy engine, signed config/cache candidate, test-only continuation, separate records and durable checkpoint settlement, opt-in in-memory diagnostics. Added 12th smoke suite; not run. No actual ads, provider key, production SQL or difficulty changes.
+
+## Batch 4 source stabilization — 2026-12-02
+
+Fixed profile structure validation/fallback, effective firepower cap, separate collection-score archive for future ruleset changes, retry-safe crew snapshot, continuation receipt order, close/reward synchronization, isolated foundation fixture and worker output checks. App 0.8.2 / Android code 13, clean combat ruleset remains flight-0.8.2. Added source-contract and timeout-bounded consolidated validation runner. Godot, ADB and database executables unavailable in the assistant environment; Above All is not configured in AppDateManager. Runtime and Android evidence pending. No production deployment. Prior 11/11 evidence pertains to old c66c5d1 only.

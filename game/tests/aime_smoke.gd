@@ -19,18 +19,18 @@ func check(ok: bool,label: String) -> void:
 
 func _test() -> void:
 	var now:=10000
-	var config: Dictionary={"schema_version":1,"config_id":"fixture","min_app":12,"max_app":12,"issued_at":now-1,"expires_at":now+600,"disabled":false,"traits":{"provider":"mock","revive_limit":1,"intro_runs":0,"intro_seconds":0,"session_cap":1,"cooldown_seconds":60},"experiment":{"id":"test","arms":[{"id":"control","weight":5000,"traits":{"revive_limit":0}},{"id":"variant","weight":5000,"traits":{}}]}}
-	check(Policy.validate(config,now,12),"allowlisted config")
-	check(not Policy.validate(config,now+601,12),"expired config rejected")
-	check(not Policy.validate(config,now,13),"app compatibility")
+	var config: Dictionary={"schema_version":1,"config_id":"fixture","min_app":Store.APP_CODE,"max_app":Store.APP_CODE,"issued_at":now-1,"expires_at":now+600,"disabled":false,"traits":{"provider":"mock","revive_limit":1,"intro_runs":0,"intro_seconds":0,"session_cap":1,"cooldown_seconds":60},"experiment":{"id":"test","arms":[{"id":"control","weight":5000,"traits":{"revive_limit":0}},{"id":"variant","weight":5000,"traits":{}}]}}
+	check(Policy.validate(config,now,Store.APP_CODE),"allowlisted config")
+	check(not Policy.validate(config,now+601,Store.APP_CODE),"expired config rejected")
+	check(not Policy.validate(config,now,Store.APP_CODE+1),"app compatibility")
 	var bad:=config.duplicate(true)
 	bad["traits"]["difficulty_multiplier"]=2
-	check(not Policy.validate(bad,now,12),"commercial config cannot set combat difficulty")
+	check(not Policy.validate(bad,now,Store.APP_CODE),"commercial config cannot set combat difficulty")
 	bad=config.duplicate(true)
 	bad["experiment"]["arms"][0]["weight"]=4999
-	check(not Policy.validate(bad,now,12),"invalid weights")
-	check(Policy.resolve(config,"stable-install",false,now,12)["provider"]=="disabled","no consent holdout")
-	check(Policy.resolve(config,"stable-install",true,now,12)==Policy.resolve(config,"stable-install",true,now,12),"stable assignment")
+	check(not Policy.validate(bad,now,Store.APP_CODE),"invalid weights")
+	check(Policy.resolve(config,"stable-install",false,now,Store.APP_CODE)["provider"]=="disabled","no consent holdout")
+	check(Policy.resolve(config,"stable-install",true,now,Store.APP_CODE)==Policy.resolve(config,"stable-install",true,now,Store.APP_CODE),"stable assignment")
 	var store:=Store.new()
 	store.path="user://aime_fixture_%s.json" % Time.get_ticks_usec()
 	check(not store.configured() and store.snapshot("",false,now)["provider"]=="disabled","default key absent")

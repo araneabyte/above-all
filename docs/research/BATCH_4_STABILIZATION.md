@@ -1,0 +1,33 @@
+# Batch 4 — Stabilization checkpoint
+
+Date: 2026-12-02. Candidate app 0.8.2, Android code 13, clean combat ruleset flight-0.8.2. Parent 13ddcba. Source fixes committed; release not approved.
+
+## Source fixes
+
+- Validate nested migrated crew state and pending defeat snapshot before accepting primary/backup. Malformed primary can recover prior valid backup; corrupt journals preserved. Add test for nested stage corruption.
+- Do not charge for an upgrade above effective firepower cap, including XP contribution. Preserve old wallet/ownership and distinguish prior collection-scale bests from older kill-score bests. Recover known collection-score checkpoints without submitting obsolete replays to the current worker.
+- Freeze companion instance IDs at flight start. Prevent another flight/crew menu while final settlement or crash recovery has failed. Validate unique continuation receipt sequence; wait for both reward and close before resuming mock continuation. Isolate continued records. No real ads enabled.
+- Isolate foundation fixture from owner's actual profile. Worker checks both stdout and stderr for script errors. Preserve clean deterministic combat behavior and ruleset.
+- Align application/export version and policy compatibility code; exclude mock provider from APK. Update stale staging documentation.
+
+## Consolidated gate
+
+From the repository: `git pull --ff-only origin main`, then `python3 tools/validate_release.py --android`. The runner records exact SHA, Godot version, source contract (preload paths, app code, version, ruleset), import, all twelve smoke suites with timeouts, extended seeded flight/Assist/eight-raid simulations, and one APK export only after success. Logs and manifest in build/validation/. `--static-only` is structural checks only; `bash tools/test_all.sh` runs smoke-only. No installation or live deployment by the runner. Do not infer device validation from export.
+
+## Required physical acceptance (not executed)
+
+| Gate | Expected evidence |
+| --- | --- |
+| Fresh offline Android | Install without sign-in; airplane mode; normal flight, collect rewards, hatch, evolve, quest and restart |
+| Existing save upgrade | Preserve coins, inventory, instances, owned characters and legacy scores; no uninstall or data clear |
+| Controls and rendering | Portrait/safe areas, drag, release, focus pause/resume, compact HUD, sprite fallback |
+| Combat | All eight boss trials, Fracture aggregate damage and all descendants, late waves, boost/meteor overlaps and fairness |
+| Stability | No parser/runtime errors, leaks, crashes, runaway entity growth, duplicate settlement; lower-end frame pacing |
+| Crash/recovery | Interrupted writes, pending defeat checkpoint, replay privacy and backup fallback |
+| Online staging | Disposable SQL and Edge/worker verification, energy ledger concurrency, old ruleset drain, Keystore and receipt isolation |
+
+On one authorized test device after successful export: adb devices -l; adb install -r build/above-all-debug.apk. If signing mismatch, do not uninstall the existing app or clear data; use matching signing or a separate test device.
+
+## Limits
+
+Godot/ADB/PostgreSQL executables not available in assistant container, network download unavailable, AppDateManager has no Above All project. No current runtime/SQL/device result or APK. The earlier 11/11 pass predates Batches 1–3. Historical timing/drop probabilities and balance are still provisional; actual gameplay feedback is necessary before changing tuning. Native ads SDK, signed production keys, final ad policies, server publishing/receipt verification and production migration remain separate launch blockers. All live ads stay disabled. Do not treat this checkpoint as release-ready.

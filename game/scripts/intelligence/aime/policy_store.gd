@@ -2,7 +2,7 @@ extends RefCounted
 const Policy=preload("res://scripts/intelligence/aime/policy_registry.gd")
 # Release blockers: no trusted signing key, live provider or approved offer caps.
 const BUNDLED_PUBLIC_KEY=""
-const APP_CODE: int=12
+const APP_CODE: int=13
 const MAX_BYTES: int=40000
 var path: String="user://above_all_aime_policy.json"
 var registry:=Policy.new()

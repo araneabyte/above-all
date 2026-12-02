@@ -1,6 +1,6 @@
 # Above All
 
-Above All is an offline-first portrait arcade RPG for Godot 4.7. Development candidate uses combat ruleset `flight-0.8.2` (Batch 2; validation pending). The game uses original procedural art and sound.
+Above All is an offline-first portrait arcade RPG for Godot 4.7. Development candidate uses combat ruleset `flight-0.8.2` (v0.8.2 candidate; Batch 4 validation pending). The game uses original procedural art and sound.
 
 ## Play locally
 
@@ -25,7 +25,7 @@ GODOT="$(command -v godot)" bash tools/test_all.sh
 
 The simulator compares two flight policies and reports replay agreement, survival, defeat causes, and peak entity count. Use `assist` to sample the assisted rules or `raids` to isolate the eight bosses.
 
-The Android debug export is `bash tools/build_android.sh` with the matching export templates and Android SDK configured.
+Run `python3 tools/validate_release.py --android` for the consolidated source contract, import, 12 smoke suites, three simulation groups and one gated Android debug export. The manifest and logs are written under `build/validation/`. Use `bash tools/test_all.sh` for smoke-only validation or `python3 tools/validate_release.py --static-only` for source checks only. Export requires matching Godot templates and Android SDK; a successful export is not physical-device QA. Ads remain disabled.
 
 - [Gameplay parity tracker](docs/GAMEPLAY_PARITY_TRACKER.md)
 - [Sprite attachment guide](docs/SPRITE_ATTACHMENT_GUIDE.md)

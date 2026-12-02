@@ -238,3 +238,7 @@ Batch 2 follow-up: raid energy policy implemented in fresh candidate SQL with se
 ## Batch 3 candidate
 
 [AIME implementation checkpoint](research/BATCH_3_AIME_CANDIDATE.md): policy/experiment core, disabled provider and mock lifecycle, durable defeat settlement, signed config transport candidate and local diagnostic counters. Source only; native SDK, real reward verification, launch policy and stabilization pending. No commercial influence on difficulty.
+
+## Batch 4 stabilization checkpoint
+
+[Release candidate validation](research/BATCH_4_STABILIZATION.md): source repairs and a consolidated local validation gate. Do not mark mechanics or release verified until exact-commit runtime evidence and physical acceptance are recorded. Ads and proposed +2% difficulty remain disabled/unapproved.
