@@ -1,6 +1,8 @@
 extends SceneTree
 const Profile = preload("res://scripts/progression/profile.gd")
 const Bot = preload("res://scripts/intelligence/player_bot.gd")
+const Combat = preload("res://scripts/combat/combat_world.gd")
+const Replay = preload("res://scripts/intelligence/run_replay.gd")
 const Verifier = preload("res://scripts/intelligence/server_verify.gd")
 const OnlinePanelScript = preload("res://scripts/online/online_panel.gd")
 var failures: int=0
@@ -22,11 +24,33 @@ func _test() -> void:
 	check(p.data["outbox"]["p1"]["status"]=="pending","foreign scope cannot acknowledge")
 	check(p.store_sync_receipts("project#alice",batch,[{"id":"p1","status":"practice_only"}]),"receipt persisted")
 	check(p.prepare_sync("project#alice").is_empty() and int(p.data["coins"])==5,"no practice credit duplication")
-	var sample:=Bot.run(42,false,1800)
-	var record: Dictionary=sample["record"]
-	var spec: Dictionary=record["config"].duplicate(true)
-	check(bool(record["result"]["defeated"]),"sample completes")
-	check(bool(Verifier.verify_attempt(spec,record)["ok"]),"trusted starter replay")
+	# Reproduce the independently issued server Challenge spec and its actual time cap.
+	# A practice bot surviving 1800 ticks is valid, not a completed ranked run.
+	var spec: Dictionary={"ruleset":Replay.RULESET,"seed":42,"character":"fairy","pets":["spark","wisp"],"stages":{},"damage":0,"assist":false,"relief":0.0,"ranked":true}
+	var world:=Combat.new()
+	world.configure("fairy",["spark","wisp"],{},0,false,0.0,-1,true)
+	world.reset(42)
+	var replay:=Replay.new()
+	replay.begin(42,world)
+	var player:=Replay.START
+	world.step(player)
+	replay.append_frame(player,false)
+	var partial:=replay.export_run(world)
+	check(bool(Replay.verify(partial)["ok"]),"partial simulation valid")
+	check(not bool(Verifier.verify_attempt(spec,partial)["ok"]),"actual unfinished ranked replay rejected")
+	for i in range(1,Combat.RANKED_TICKS):
+		if world.defeated:
+			break
+		player=Bot.choose(world,player)
+		replay.append_frame(player,false)
+		world.step(player)
+	var record:=replay.export_run(world)
+	check(not record.is_empty(),"ranked recording within frame limit")
+	check(record["config"]==spec,"record matches server-issued ranked spec")
+	check(bool(record["result"]["defeated"]),"ranked sample completes by defeat or time cap")
+	var verified:=Verifier.verify_attempt(spec,record)
+	check(bool(verified["ok"]),"trusted starter replay: "+str(verified.get("reason","ok")))
+	print("RANKED SAMPLE: ",record["result"]," verification=",verified.get("ok",false))
 	var altered:=record.duplicate(true)
 	altered["config"]["damage"]=100
 	check(not bool(Verifier.verify_attempt(spec,altered)["ok"]),"client loadout override rejected")
