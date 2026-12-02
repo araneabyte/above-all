@@ -147,8 +147,8 @@ func _refresh() -> void:
 	pin.editable=url.editable
 	recovery.editable=url.editable
 	remember_session.disabled=not url.editable
-	if is_instance_valid(policy_button) and not policy_refresh_enabled:
-		policy_button.hide()
+	if is_instance_valid(policy_button):
+		policy_button.visible=policy_refresh_enabled
 
 func _auth(action: String) -> void:
 	if not client.configure(url.text.strip_edges(),key.text.strip_edges()):
