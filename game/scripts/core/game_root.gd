@@ -386,7 +386,7 @@ func _sync_hud() -> void:
 				results_label.text="%s  ·  %s\n%s\n%d boss damage" % ["BOSS TRIAL" if trial_slot>=0 else "RAID REPORT",opponent,reason,combat.boss_damage]
 			else:
 				results_label.text="%s\n%s\n%d points  ·  %d coins\nWave %d  ·  %d bosses  ·  %d cleared rows" % [heading,reason,combat.score,combat.coins,combat.wave,combat.bosses_defeated,combat.formations_cleared]
-		pause_button.visible=run.phase==RunState.Phase.RUNNING or run.phase==RunState.Phase.PAUSED
+		pause_button.visible=false
 		$HUD/Title.visible=menu.visible
 		if not menu.visible:
 			state_label.position=Vector2(20,23)
@@ -400,7 +400,8 @@ func _sync_hud() -> void:
 		state_label.visible=not in_flight
 		flight_hud.visible=in_flight
 		var remaining_seconds:=maxi(0,ceili(float(Combat.RAID_TICKS-combat.ticks)/60.0)) if combat.raid_boss>=0 else -1
-		flight_hud.sync(combat,remaining_seconds)
+		var previous_best:=int(profile.data["assist_best"] if combat.assisted else profile.data["best"])
+		flight_hud.sync(combat,previous_best,remaining_seconds)
 		boost_label.visible=false
 
 		if menu.visible:

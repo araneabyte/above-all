@@ -1,21 +1,39 @@
 extends Control
-# Minimal arcade HUD: only earned coins during normal flight. Pause is a separate button.
+# Minimal arcade HUD: local profile, previous best score, earned coins. No in-flight pause button.
 # Timed raids/trials retain the essential clock, not a dashboard.
+var best: int=0
 var coins: int=0
 var remaining_seconds: int=-1
 
 func reset() -> void:
+	best=0
 	coins=0
 	remaining_seconds=-1
 	queue_redraw()
 
-func sync(world: RefCounted, seconds: int=-1) -> void:
+func sync(world: RefCounted, previous_best: int, seconds: int=-1) -> void:
+	best=maxi(0,previous_best)
 	coins=world.coins
 	remaining_seconds=seconds
 	queue_redraw()
 
 func _draw() -> void:
 	var font:=ThemeDB.fallback_font
+	# Original local profile emblem, no network image or account required.
+	var avatar:=Vector2(24,23)
+	draw_circle(avatar,21,Color("#25364c"))
+	draw_circle(avatar,19,Color("#7292a3"))
+	draw_circle(avatar+Vector2(0,-6),6,Color("#f2e1c2"))
+	draw_arc(avatar+Vector2(0,12),11,PI,TAU,24,Color("#f2e1c2"),8,true)
+	draw_arc(avatar,20,0,TAU,32,Color("#d9bc79"),2,true)
+	draw_string_outline(font,Vector2(52,15),"LAST HIGH SCORE",HORIZONTAL_ALIGNMENT_LEFT,-1,11,3,Color("#241b12"))
+	draw_string(font,Vector2(52,15),"LAST HIGH SCORE",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#fff0d2"))
+	var score_text:=str(best)
+	var score_size:=24
+	while score_size>12 and font.get_string_size(score_text,HORIZONTAL_ALIGNMENT_LEFT,-1,score_size).x>145.0:
+		score_size-=1
+	draw_string_outline(font,Vector2(52,38),score_text,HORIZONTAL_ALIGNMENT_LEFT,-1,score_size,4,Color("#241b12"))
+	draw_string(font,Vector2(52,38),score_text,HORIZONTAL_ALIGNMENT_LEFT,-1,score_size,Color("#fff0d2"))
 	var value:=str(coins)
 	var width:=font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,28).x
 	var at:=Vector2(414-width,32)

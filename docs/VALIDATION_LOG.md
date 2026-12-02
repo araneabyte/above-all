@@ -127,3 +127,6 @@
 
 ## v0.8.0 minimal flight HUD correction
 - Owner requested EverWing-style unobstructed flight. Removed persistent dashboard counters, boost timer bars and top panel; coin counter top-right, small pause top-left, boss-attached HP bar. Normal flight retains transient pickup effects, short coin feedback and visual tells; special timed encounter clock and ready-only active skill control preserve playability. Hidden score and wave values still persist and appear in results. Source-only update; no ruleset, save, backend or balance changes; visual smoke updated, execution pending.
+
+## v0.8.0 profile-score HUD correction
+- Owner clarified that normal flight should show profile, score reference and coins without visible pause. Implemented original local avatar emblem with previous mode-specific high score and earned coins. Hidden pause control; existing keyboard/focus pause and resume menu retained. Updated visual smoke assertions. Source-only change, no combat/save/backend rules changed; runtime and visual acceptance pending.
