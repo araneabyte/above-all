@@ -102,3 +102,8 @@
 
 ## v0.7.4 flight and asset checkpoint
 - Added Rush/Speed Rush mechanics, double-shot, magnet, beam blast, separate post-hit grace, pickup event and deterministic ruleset flight-0.7.4. Added original visual effects and state-based sprite attachments with fallbacks and 1–16 frame importer. Eleven Godot suites pending; no device/runtime/backend deployment. Previous replay versions incompatible. See SPRITE_ATTACHMENT_GUIDE.md.
+
+## 2026-12-02 — v0.8.0 owner validation and fixture repair
+- Owner terminal shows fast-forward to 0217d89 and Godot 4.7.2 on macOS. Foundation, combat, progression and advanced suites passed. systems_smoke failed at `split cleared`; six later suites not reached. Seed 42 sample: score 765, coins 60, wave 6, ticks 1200, not defeated, peak entities 31. Hatch counts 1967/2296/737.
+- Source review: phase-two transition now protects the boss for BOSS_PHASE_TICKS; ordinary field clear preserves fragments. Replaced stale synthetic HP fixture with damage-driven phase change, explicit invulnerability/fragment-lock assertions, actual projectile kills, and exact cumulative damage check. No gameplay/ruleset/backend edits. Consolidated runner now continues through all eleven suites and reports failed suite names while retaining nonzero failure status.
+- GUI launched with Apple M1 Max Compatibility renderer; owner observed warning `2 ObjectDB instances were leaked at exit`. Cause not identified; verbose shutdown diagnostic needed. New test fixture and runner pending owner execution; no Android validation.

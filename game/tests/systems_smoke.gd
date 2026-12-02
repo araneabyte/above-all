@@ -23,13 +23,30 @@ func _test() -> void:
 	c.reset(1)
 	c.boss_count=2
 	c._spawn_boss()
-	c.boss["hp"]=1
-	c._update_boss(Vector2(240,700))
+	# Reach phase two through damage instead of manufacturing an impossible HP state.
+	c.boss["pos"]=Vector2(240,Combat.BOSS_ARENA_Y)
+	var initial_hp:=int(c.boss["hp"])
+	c._damage_boss(ceili(float(initial_hp)*0.5))
+	check(int(c.boss["phase"])==2 and c.boss_phase_shift==Combat.BOSS_PHASE_TICKS and c.enemies.size()==2,"split phase and fragments")
+	var protected_hp:=int(c.boss["hp"])
+	var protected_damage:=c.boss_damage
 	c._damage_boss(1000)
-	check(not c.boss.is_empty() and c.enemies.size()==2,"split fragments protect boss")
+	check(int(c.boss["hp"])==protected_hp and c.boss_damage==protected_damage,"phase transition invulnerable")
+	for i in range(Combat.BOSS_PHASE_TICKS):
+		c._update_boss(Vector2(240,700))
+	check(c.boss_phase_shift==0,"phase transition completes")
 	c._clear_field()
+	check(c.enemies.size()==2,"ordinary clear preserves fragments")
 	c._damage_boss(1000)
-	check(c.boss.is_empty(),"split cleared")
+	check(not c.boss.is_empty() and int(c.boss["hp"])==1,"fragments prevent finishing blow")
+	# Shoot both real fragments rather than bypassing their protection.
+	for fragment in c.enemies.duplicate():
+		var pos: Vector2=fragment["pos"]
+		c.fire(pos+Vector2(0,13),1000)
+		c._resolve_shots()
+	check(c.enemies.is_empty(),"fragments defeated by projectiles")
+	c._damage_boss(1000)
+	check(c.boss.is_empty() and c.bosses_defeated==1 and c.boss_damage==initial_hp,"split cleared with exact damage accounting")
 	var first := Bot.run(42,false,1200)
 	var again := Bot.run(42,false,1200)
 	check(first["record"]==again["record"],"seeded bot deterministic")
