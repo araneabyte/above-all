@@ -1036,3 +1036,20 @@ func _update_blade(player: Vector2) -> void:
 		return
 	blade["pos"] = p
 	blade["age"] = age+1
+
+# Only called after a durable local continuation receipt. No reward-producing clear.
+func resume_after_reward() -> bool:
+	if not defeated or ranked or raid_boss>=0 or defeat_cause in ["time","victory"]:
+		return false
+	defeated=false
+	defeat_cause=""
+	hostile.clear()
+	meteors.clear()
+	warnings.clear()
+	zones.clear()
+	shots.clear()
+	blade.clear()
+	effects["grace"]=120
+	next_meteor_tick=maxi(next_meteor_tick,ticks+WARNING_TICKS+120)
+	last_player=Vector2(240,700)
+	return true

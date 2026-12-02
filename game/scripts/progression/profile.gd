@@ -31,7 +31,7 @@ const MILESTONES := [
 ]
 
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"motion":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0}
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"motion":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false}
 
 func _read_snapshot(location: String) -> Dictionary:
 	if not FileAccess.file_exists(location):
@@ -104,26 +104,33 @@ func commit(previous: Dictionary) -> bool:
 
 func settle(id: String, score: int, coins: int, energy: int, assisted: bool, character_id: String, pets: Array, wave: int = 0, ticks: int = 0, evidence: Dictionary = {}, stats: Dictionary = {}) -> bool:
 	if data["settled"].has(id):
+		if data["pending_continuation"].get("id","")==id:
+			var before:=data.duplicate(true)
+			data["pending_continuation"]={}
+			return commit(before)
 		return true
 	var previous := data.duplicate(true)
 	data["settled"][id] = true
 	# A local receipt is provisional. Never treat it as a server credit.
-	data["outbox"][id]={"id":id,"kind":"run_summary","ruleset":Replay.RULESET,"score":score,"coins":coins,"energy":energy,"assist":assisted,"character":character_id,"pets":pets.duplicate(),"wave":wave,"ticks":ticks,"status":"pending"}
-	if bool(data["record_replay"]) and not evidence.is_empty():
+	var revived:=int(stats.get("revives",0))>0
+	if not revived:
+		data["outbox"][id]={"id":id,"kind":"run_summary","ruleset":Replay.RULESET,"score":score,"coins":coins,"energy":energy,"assist":assisted,"character":character_id,"pets":pets.duplicate(),"wave":wave,"ticks":ticks,"status":"pending"}
+	if not revived and bool(data["record_replay"]) and not evidence.is_empty():
 		data["last_replay"]=evidence.duplicate(true)
 	data["coins"] = int(data["coins"]) + maxi(0, coins)
 	data["energy"] = int(data["energy"]) + maxi(0, energy)
-	var best_key := "assist_best" if assisted else "best"
+	var best_key:="revived_assist_best" if revived and assisted else ("revived_best" if revived else ("assist_best" if assisted else "best"))
 	data[best_key] = maxi(int(data[best_key]), score)
 	data["runs"] = int(data["runs"]) + 1
-	data["history"] = Intelligence.summarize(data["history"],wave,score,ticks,assisted,stats)
+	if not revived:
+		data["history"]=Intelligence.summarize(data["history"],wave,score,ticks,assisted,stats)
 	var records: Array=data["records"]
-	records.append({"score":score,"coins":coins,"wave":wave,"ticks":ticks,"character":character_id,"assist":assisted,"ruleset":Replay.RULESET})
+	records.append({"score":score,"coins":coins,"wave":wave,"ticks":ticks,"character":character_id,"assist":assisted,"ruleset":Replay.RULESET,"revived":revived})
 	records.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return int(a["score"])>int(b["score"]))
 	var retained: Array=[]
 	var groups: Dictionary={}
 	for record in records:
-		var group:=str(record.get("ruleset","legacy"))+":"+str(bool(record["assist"]))
+		var group:=str(record.get("ruleset","legacy"))+":"+str(bool(record["assist"]))+":"+str(bool(record.get("revived",false)))
 		if int(groups.get(group,0))<8:
 			groups[group]=int(groups.get(group,0))+1
 			retained.append(record)
@@ -140,6 +147,8 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 			_award_instance_xp(str(uid),earned_xp*(2 if character_id=="mentor" else 1))
 	if score >= 60:
 		data["eggs"] = int(data["eggs"]) + 1
+	if data["pending_continuation"].get("id","")==id:
+		data["pending_continuation"]={}
 	return commit(previous)
 
 func select_loadout(character_id: String,pet_ids: Array,assisted: bool) -> bool:
@@ -550,9 +559,59 @@ func _ensure_score_version() -> void:
 	for record in data["records"]:
 		if not record.has("ruleset"):
 			record["ruleset"]="legacy"
+	data["legacy_revived_best"]=maxi(int(data["legacy_revived_best"]),int(data["revived_best"]))
+	data["legacy_revived_assist_best"]=maxi(int(data["legacy_revived_assist_best"]),int(data["revived_assist_best"]))
+	data["revived_best"]=0
+	data["revived_assist_best"]=0
 	data["best"]=0
 	data["assist_best"]=0
 	data["score_ruleset"]=Replay.RULESET
 
 func guardian_gate_met(item: Dictionary) -> bool:
 	return int(data["best"])>=Catalog.score_gate(item) or int(data["legacy_best"])>=int(item["gate"])
+
+# Crash recovery settles the last durable defeat summary, not the combat state.
+func checkpoint_defeat(summary: Dictionary) -> bool:
+	var id:=str(summary.get("id",""))
+	if id.is_empty() or data["settled"].has(id):
+		return false
+	var old: Dictionary=data["pending_continuation"]
+	if not old.is_empty() and old.get("id")!=id:
+		return false
+	var previous:=data.duplicate(true)
+	data["pending_continuation"]=summary.duplicate(true)
+	return commit(previous)
+
+func checkpoint_reward(id: String,attempt: String,revives: int) -> bool:
+	var pending: Dictionary=data["pending_continuation"]
+	if pending.get("id")!=id or attempt.is_empty() or data["settled"].has(id) or pending.get("receipt","")==attempt:
+		return false
+	var previous:=data.duplicate(true)
+	pending["receipt"]=attempt
+	pending["stats"]["revives"]=revives
+	return commit(previous)
+
+func recover_pending_defeat() -> bool:
+	var pending: Dictionary=data["pending_continuation"]
+	if pending.is_empty():
+		return true
+	if pending.get("ruleset")!=Replay.RULESET:
+		return false
+	var id:=str(pending.get("id",""))
+	if id.is_empty() or not pending.get("pets") is Array or not pending.get("stats") is Dictionary:
+		return false
+	return settle(id,int(pending.get("score",0)),int(pending.get("coins",0)),int(pending.get("energy",0)),bool(pending.get("assist",false)),str(pending.get("character","fairy")),pending["pets"],int(pending.get("wave",0)),int(pending.get("ticks",0)),{},pending["stats"])
+
+func discard_continuation(id: String) -> bool:
+	if data["pending_continuation"].is_empty():
+		return true
+	if data["pending_continuation"].get("id")!=id:
+		return false
+	var previous:=data.duplicate(true)
+	data["pending_continuation"]={}
+	return commit(previous)
+
+func set_aime_metrics(enabled: bool) -> bool:
+	var previous:=data.duplicate(true)
+	data["aime_metrics"]=enabled
+	return commit(previous)

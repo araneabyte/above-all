@@ -8,6 +8,9 @@ const Intelligence = preload("res://scripts/intelligence/player_model.gd")
 const Art = preload("res://scripts/presentation/prototype_art.gd")
 const Audio = preload("res://scripts/presentation/prototype_audio.gd")
 const Replay = preload("res://scripts/intelligence/run_replay.gd")
+const Policy = preload("res://scripts/intelligence/aime/policy_registry.gd")
+const ReviveDirector = preload("res://scripts/intelligence/aime/revive_director.gd")
+const AimeMetrics = preload("res://scripts/intelligence/aime/telemetry.gd")
 const OnlinePanel = preload("res://scripts/online/online_panel.gd")
 const VisualTheme = preload("res://scripts/presentation/mobile_theme.gd")
 const SpriteBank = preload("res://scripts/presentation/sprite_bank.gd")
@@ -83,6 +86,16 @@ var sfx_toggle: CheckButton
 var music_toggle: CheckButton
 var profile := Profile.new()
 var run_id: String = ""
+var policy_registry:=Policy.new()
+var revive:=ReviveDirector.new()
+var aime_metrics:=AimeMetrics.new()
+var test_policy: Dictionary={}
+var session_started_ms: int=0
+var continuation_panel: PanelContainer
+var continuation_label: Label
+var continuation_accept: Button
+var continuation_finish: Button
+var recovery_blocked: bool=false
 var settlement_ok: bool = true
 var menu: VBoxContainer
 var character_picker: OptionButton
@@ -111,6 +124,12 @@ func _ready() -> void:
 	action_button.pressed.connect(_on_action)
 	pause_button.pressed.connect(_toggle_pause)
 	profile.load_profile()
+	var had_checkpoint:=not profile.data["pending_continuation"].is_empty()
+	recovery_blocked=not profile.recover_pending_defeat()
+	session_started_ms=Time.get_ticks_msec()
+	aime_metrics.set_consent(bool(profile.data["aime_metrics"]))
+	if had_checkpoint:
+		hud_notice="Previous defeat rewards recovered; unfinished flight ended." if not recovery_blocked else "Pending flight recovery failed. Journal preserved."
 	audio.sfx_enabled = bool(profile.data["sfx"])
 	audio.music_enabled = bool(profile.data["music"])
 	add_child(audio)
@@ -131,10 +150,17 @@ func _generate_stars(seed_value: int) -> void:
 		stars.append(Vector2(rng.randf_range(0.0, WORLD_SIZE.x), rng.randf_range(0.0, WORLD_SIZE.y)))
 
 func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1) -> void:
+	if recovery_blocked or run.phase==RunState.Phase.DEFEAT_PENDING or not profile.data["pending_continuation"].is_empty():
+		hud_notice="Finish or recover the previous flight first."
+		return
 	online_run=false
 	trial_slot=boss_trial
 	run.start(seed_value)
 	run_id=Crypto.new().generate_random_bytes(16).hex_encode()
+	var selected:=Policy.safe() if test_policy.is_empty() else test_policy.duplicate(true)
+	revive.begin(run_id,selected)
+	aime_metrics.record("policy_assigned")
+	revive.provider.preload_reward()
 	settlement_ok = true
 	var id := str(profile.data.get("character","fairy"))
 	combat.configure(id, profile.data["equipped"], profile.equipped_combat_stages(), profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])),trial_slot)
@@ -180,7 +206,7 @@ func _physics_process(delta: float) -> void:
 	var old_grace:=combat.active("grace")
 	var old_warnings:=combat.warnings.size()
 	var previous_boss_pos: Vector2= combat.boss.get("pos",Vector2(240,185))
-	if online_run or (trial_slot<0 and bool(profile.data["record_replay"])):
+	if online_run or (trial_slot<0 and revive.revived==0 and bool(profile.data["record_replay"])):
 		recorder.append_frame(player_position,pending_skill)
 	if pending_skill:
 		var charge_before:=combat.charge
@@ -256,21 +282,9 @@ func _physics_process(delta: float) -> void:
 		audio.cue("hit")
 	audio.set_scene("boss" if not combat.boss.is_empty() else ("rush" if combat.rushing() else "flight"))
 	if combat.defeated:
-		defeat_age=0
-		audio.cue("victory" if combat.defeat_cause=="victory" else "defeat")
-		audio.set_scene("home")
-		run.defeat()
-		if online_run:
-			online_panel.finish_challenge(recorder.export_run(combat))
-		elif trial_slot>=0:
-			_settle_run()
-		else:
-			var best_key:="assist_best" if combat.assisted else "best"
-			new_record=combat.score>int(profile.data[best_key])
-			_settle_run()
-		best_score = int(profile.data["best"])
-		_clear_input()
-	if run.phase==RunState.Phase.DEFEATED or combat.ticks%3==0:
+		_on_combat_defeat()
+
+	if run.phase in [RunState.Phase.DEFEATED,RunState.Phase.DEFEAT_PENDING] or combat.ticks%3==0:
 		_sync_hud()
 	queue_redraw()
 
@@ -284,7 +298,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			pending_skill=true
 		return
 	if event.is_action_pressed("ui_cancel"):
-		_toggle_pause()
+		if run.phase==RunState.Phase.DEFEAT_PENDING:
+			_finish_continuation("declined")
+		else:
+			_toggle_pause()
 		get_viewport().set_input_as_handled()
 		return
 	if run.phase != RunState.Phase.RUNNING:
@@ -319,6 +336,14 @@ func _toggle_pause() -> void:
 	_sync_hud()
 
 func _on_action() -> void:
+	if recovery_blocked:
+		recovery_blocked=not profile.recover_pending_defeat()
+		if recovery_blocked:
+			hud_notice="Pending flight recovery failed; journal preserved."
+			_sync_hud()
+			return
+		hud_notice="Previous defeat rewards recovered."
+		_refresh_wallet()
 	if run.phase == RunState.Phase.PAUSED:
 		_toggle_pause()
 	elif run.phase in [RunState.Phase.READY,RunState.Phase.DEFEATED]:
@@ -348,6 +373,8 @@ func _sync_hud() -> void:
 		RunState.Phase.PAUSED:
 			state_label.text = "Paused"
 			action_button.text = "Resume"
+		RunState.Phase.DEFEAT_PENDING:
+			state_label.text="Flight ended"
 		RunState.Phase.DEFEATED:
 			state_label.text = "Score %d   Coins %d   Best %d" % [combat.score, combat.coins, best_score]
 			action_button.text = "FLY" if trial_slot>=0 else "FLY AGAIN"
@@ -379,7 +406,7 @@ func _sync_hud() -> void:
 		for portrait in companion_portraits:
 			portrait.visible=crew_preview.visible
 		if results_label.visible:
-			var heading:="PERSONAL BEST" if new_record and settlement_ok else ("RAID REPORT" if online_run and online_mode=="raid" else "FLIGHT REPORT")
+			var heading:="CONTINUED FLIGHT" if not online_run and revive.revived>0 else ("PERSONAL BEST" if new_record and settlement_ok else ("RAID REPORT" if online_run and online_mode=="raid" else "FLIGHT REPORT"))
 			var reason:=str(PAST_TENSE.get(combat.defeat_cause,"Flight ended"))
 			if combat.raid_boss>=0:
 				var opponent:=str(Catalog.BOSSES[combat.raid_boss]["name"])
@@ -396,14 +423,16 @@ func _sync_hud() -> void:
 		skill_button.visible = run.phase == RunState.Phase.RUNNING and combat.charge>=10 and combat.character_id in ["ascendant","echo","glacier","rebound"]
 		skill_button.disabled = combat.charge < 10
 		skill_button.text = "%d/10" % combat.charge if combat.charge < 10 else "Skill"
-		var in_flight:=run.phase in [RunState.Phase.RUNNING,RunState.Phase.PAUSED]
+		var in_flight:=run.phase in [RunState.Phase.RUNNING,RunState.Phase.PAUSED,RunState.Phase.DEFEAT_PENDING]
 		state_label.visible=not in_flight
 		flight_hud.visible=in_flight
 		var remaining_seconds:=maxi(0,ceili(float(Combat.RAID_TICKS-combat.ticks)/60.0)) if combat.raid_boss>=0 else -1
-		var previous_best:=int(profile.data["assist_best"] if combat.assisted else profile.data["best"])
+		var previous_best:=int(profile.data[_local_best_key()])
 		flight_hud.sync(combat,previous_best,remaining_seconds)
 		boost_label.visible=false
 
+		if is_instance_valid(continuation_panel):
+			continuation_panel.visible=run.phase==RunState.Phase.DEFEAT_PENDING
 		if menu.visible:
 			_refresh_wallet()
 
@@ -661,8 +690,9 @@ func _settle_run() -> void:
 	if trial_slot>=0:
 		settlement_ok=profile.record_trial(trial_slot,combat.boss_damage,combat.bosses_defeated>0)
 		return
-	settlement_ok = profile.settle(run_id,combat.score,combat.coins,combat.energy,combat.assisted,combat.character_id,combat.pet_ids,combat.wave,combat.ticks,recorder.export_run(combat) if bool(profile.data["record_replay"]) else {},
-		{"bosses":combat.bosses_defeated,"formations":combat.formations_cleared,"cause":combat.defeat_cause,"kills":combat.enemy_kills,"instances":profile.data["equipped_instances"].duplicate()})
+	settlement_ok = profile.settle(run_id,combat.score,combat.coins,combat.energy,combat.assisted,combat.character_id,combat.pet_ids,combat.wave,combat.ticks,recorder.export_run(combat) if revive.revived==0 and bool(profile.data["record_replay"]) else {},_flight_stats())
+	if settlement_ok:
+		aime_metrics.record("settlement_completed")
 	_refresh_wallet()
 
 func _build_menu() -> void:
@@ -676,6 +706,7 @@ func _build_menu() -> void:
 	hud_back.add_theme_stylebox_override("panel",VisualTheme.style(Color(0.045,0.075,0.14,0.92),Color("#415c78"),6))
 	hud_back.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	$HUD.add_child(hud_back)
+	_build_continuation_panel()
 	$HUD.move_child(hud_back,0)
 	hud_back.visible=false
 	pause_button.position=Vector2(14,12)
@@ -832,6 +863,16 @@ func _build_menu() -> void:
 			motion.set_pressed_no_signal(bool(profile.data["motion"]))
 	)
 	settings.add_child(motion)
+	var metrics_toggle:=CheckButton.new()
+	metrics_toggle.text="Local diagnostic counters (no upload)"
+	metrics_toggle.button_pressed=bool(profile.data["aime_metrics"])
+	metrics_toggle.toggled.connect(func(enabled: bool) -> void:
+		if profile.set_aime_metrics(enabled):
+			aime_metrics.set_consent(enabled)
+		else:
+			metrics_toggle.set_pressed_no_signal(bool(profile.data["aime_metrics"]))
+	)
+	settings.add_child(metrics_toggle)
 	var guide:=Button.new()
 	guide.text="How to fly"
 	guide.pressed.connect(_show_training)
@@ -949,6 +990,10 @@ func _ask_leave() -> void:
 	leave_dialog.popup_centered(Vector2i(396,189))
 
 func _leave_flight() -> void:
+	if not profile.discard_continuation(run_id):
+		_notice("Could not close the flight journal. Retry leaving.")
+		return
+	revive.finish("declined")
 	run.reset()
 	online_run=false
 	trial_slot=-1
@@ -1077,6 +1122,8 @@ func _show_training() -> void:
 	training_dialog.popup_centered(Vector2i(400,310))
 
 func _process(_delta: float) -> void:
+	if run.phase==RunState.Phase.DEFEAT_PENDING:
+		_poll_continuation()
 	if is_instance_valid(quest_dialog) and quest_dialog.visible and is_instance_valid(quest_timer) and is_instance_valid(quest_claim):
 		var now:=int(Time.get_unix_time_from_system())
 		if now!=quest_refresh_at:
@@ -1347,12 +1394,13 @@ func _show_records() -> void:
 	for assisted in [false,true]:
 		var shown:=0
 		for record in profile.data["records"]:
-			if bool(record["assist"])!=assisted or str(record.get("ruleset","legacy"))!=Replay.RULESET or shown>=3:
+			if bool(record["assist"])!=assisted or bool(record.get("revived",false)) or str(record.get("ruleset","legacy"))!=Replay.RULESET or shown>=3:
 				continue
 			if shown==0:
 				detail+="\n\n"+"Assist records" if assisted else "\n\nFree flight records"
 			shown+=1
 			detail+="\n%d.  %d pts  ·  Wave %d  ·  %s" % [shown,record["score"],record["wave"],Catalog.character(str(record["character"]))["name"]]
+	detail+="\n\nContinued flight best: %d · Continued Assist: %d" % [int(profile.data["revived_best"]),int(profile.data["revived_assist_best"])]
 	detail+="\n\nLegacy best: %d · Legacy Assist: %d (prior scoring)" % [int(profile.data["legacy_best"]),int(profile.data["legacy_assist_best"])]
 	detail += "\n\nLocal replay capture: "+("ON" if bool(profile.data["record_replay"]) else "OFF")
 	detail += "\nPractice summaries upload only by explicit Online action. Turning capture off deletes the last saved practice replay. Online Challenge requires replay submission."
@@ -1367,7 +1415,7 @@ func _open_online() -> void:
 	online_panel.popup_centered(Vector2i(438,740))
 
 func _start_online(spec: Dictionary) -> void:
-	if run.phase==RunState.Phase.RUNNING or run.phase==RunState.Phase.PAUSED:
+	if recovery_blocked or not profile.data["pending_continuation"].is_empty() or run.phase in [RunState.Phase.RUNNING,RunState.Phase.PAUSED,RunState.Phase.DEFEAT_PENDING]:
 		return
 	if spec.get("ruleset","")!=Replay.RULESET or str(spec.get("character",""))!="fairy" or spec.get("pets",[])!=["spark","wisp"] or int(spec.get("damage",-1))!=0 or bool(spec.get("assist",true)):
 		menu_message.text="Unsupported online ruleset."
@@ -1376,6 +1424,7 @@ func _start_online(spec: Dictionary) -> void:
 	run.start(seed_value)
 	trial_slot=-1
 	online_run=true
+	revive.begin("",Policy.safe())
 	online_mode=str(spec.get("mode","challenge"))
 	settlement_ok=true
 	combat.configure("fairy",["spark","wisp"],{},0,false,0.0,int(spec.get("raid_boss",-1)),bool(spec.get("ranked",false)))
@@ -1403,3 +1452,122 @@ func _reset_flight_fx() -> void:
 	defeat_age=0
 	training_ticks=0
 	new_record=false
+
+# Mock injection is headless debug only; no release setting enables it.
+func install_test_continuation(provider: RefCounted,snapshot: Dictionary) -> bool:
+	if not OS.is_debug_build() or DisplayServer.get_name()!="headless" or run.phase!=RunState.Phase.READY:
+		return false
+	revive.provider=provider
+	test_policy=snapshot.duplicate(true)
+	return true
+
+func _test_continuation_allowed() -> bool:
+	return OS.is_debug_build() and DisplayServer.get_name()=="headless" and not test_policy.is_empty()
+
+func _flight_stats() -> Dictionary:
+	return {"bosses":combat.bosses_defeated,"formations":combat.formations_cleared,"cause":combat.defeat_cause,"kills":combat.enemy_kills,"instances":profile.data["equipped_instances"].duplicate(),"revives":revive.revived}
+
+func _local_best_key() -> String:
+	if revive.revived>0 and not online_run:
+		return "revived_assist_best" if combat.assisted else "revived_best"
+	return "assist_best" if combat.assisted else "best"
+
+func _on_combat_defeat() -> void:
+	_clear_input()
+	var allowed_mode:=not online_run and trial_slot<0 and not combat.ranked and not combat.defeat_cause in ["time","victory"]
+	var now:=Time.get_ticks_msec()
+	if revive.offer(now,int(profile.data["runs"]),now-session_started_ms,allowed_mode,_test_continuation_allowed()):
+		var checkpoint: Dictionary={"id":run_id,"ruleset":Replay.RULESET,"score":combat.score,"coins":combat.coins,"energy":combat.energy,"assist":combat.assisted,"character":combat.character_id,"pets":combat.pet_ids.duplicate(),"wave":combat.wave,"ticks":combat.ticks,"stats":_flight_stats()}
+		if profile.checkpoint_defeat(checkpoint) and run.suspend_defeat():
+			aime_metrics.record("offer_shown")
+			audio.set_scene("home")
+			continuation_label.text="Test continuation available. No real advertisement."
+			continuation_accept.disabled=false
+			continuation_panel.visible=true
+			return
+		revive.finish("error")
+	_finalize_defeat()
+
+func _finalize_defeat() -> void:
+	defeat_age=0
+	audio.cue("victory" if combat.defeat_cause=="victory" else "defeat")
+	audio.set_scene("home")
+	run.defeat()
+	if online_run:
+		online_panel.finish_challenge(recorder.export_run(combat))
+	else:
+		if trial_slot<0:
+			new_record=combat.score>int(profile.data[_local_best_key()])
+		_settle_run()
+	best_score=int(profile.data["best"])
+	_clear_input()
+	_sync_hud()
+	queue_redraw()
+
+func _build_continuation_panel() -> void:
+	continuation_panel=PanelContainer.new()
+	continuation_panel.theme=mobile_theme
+	continuation_panel.position=Vector2(24,310)
+	continuation_panel.size=Vector2(432,180)
+	continuation_panel.visible=false
+	var body:=VBoxContainer.new()
+	continuation_panel.add_child(body)
+	continuation_label=Label.new()
+	continuation_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	continuation_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(continuation_label)
+	continuation_accept=Button.new()
+	continuation_accept.text="Continue (test only)"
+	continuation_accept.custom_minimum_size.y=46
+	continuation_accept.pressed.connect(_accept_continuation)
+	body.add_child(continuation_accept)
+	continuation_finish=Button.new()
+	continuation_finish.text="Finish flight"
+	continuation_finish.custom_minimum_size.y=46
+	continuation_finish.pressed.connect(_finish_continuation.bind("declined"))
+	body.add_child(continuation_finish)
+	$HUD.add_child(continuation_panel)
+
+func _accept_continuation() -> void:
+	if run.phase!=RunState.Phase.DEFEAT_PENDING or revive.state!=ReviveDirector.State.OFFER:
+		return
+	if revive.accept(Time.get_ticks_msec(),_test_continuation_allowed()):
+		aime_metrics.record("accepted")
+		aime_metrics.record("show_started")
+		continuation_accept.disabled=true
+		continuation_label.text="Waiting for test reward."
+	else:
+		_finish_continuation(revive.reason)
+
+func _poll_continuation() -> void:
+	revive.poll(Time.get_ticks_msec())
+	if revive.state==ReviveDirector.State.FINISHED:
+		_finish_continuation(revive.reason)
+	elif revive.state==ReviveDirector.State.REWARDED:
+		if not profile.checkpoint_reward(run_id,revive.attempt,revive.revived+1):
+			_finish_continuation("error")
+			return
+		if not revive.consume_reward() or not combat.resume_after_reward() or not run.resume_defeat():
+			_finish_continuation("error")
+			return
+		aime_metrics.record("reward_received")
+		aime_metrics.record("revive_applied")
+		recorder.frames.clear()
+		recorder.overflow=true
+		player_position=PLAYER_START
+		target_position=PLAYER_START
+		_clear_input()
+		pending_skill=false
+		effects.reset()
+		feedback.reset()
+		defeat_age=0
+		audio.set_scene("flight")
+		_sync_hud()
+		queue_redraw()
+
+func _finish_continuation(reason: String) -> void:
+	if run.phase!=RunState.Phase.DEFEAT_PENDING:
+		return
+	revive.finish(reason)
+	aime_metrics.record(reason)
+	_finalize_defeat()
