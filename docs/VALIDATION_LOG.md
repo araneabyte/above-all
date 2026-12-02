@@ -115,3 +115,9 @@
 
 ## 2026-12-02 — sprite renderer compatibility repair
 - Source review found that the shared sprite layer painter accepted Node2D although the hangar SpriteView extends Control. Both extend CanvasItem. Generalized painter argument to CanvasItem, guarded failed atlas loading, and return false for missing base frames so procedural fallback remains visible. No changes to combat, imported clip metadata or replay rules. Runtime check with actual art and GUI shutdown remains pending; this is not a confirmed ObjectDB leak fix.
+
+## 2026-12-02 — v0.8.0 consolidated validation passed
+- Owner-provided macOS Godot 4.7.2 terminal output confirms fast-forward to c66c5d17687b0ca2da70564013efc2c0087ee21e and all 11 consolidated smoke suites passing. No independent assistant execution.
+- Ranked replay sample: score 27631, coins 966, energy 6, wave 42, bosses 6, ticks 8478, defeated true, verification true. Six-seed simulation total score 5820, max entities 42. Three-seed benchmark baseline 2649 vs candidate 2695, both 3600 ticks, verified true, peak entities 39. Smoke samples only, not proof of balance or device performance.
+- The supplied verbose GUI shutdown ends with accessibility teardown and no reported ObjectDB leak; earlier intermittent warning remains unresolved rather than conclusively fixed. Actual sprite rendering, physical Android touch/offline persistence, production signing, staging SQL/Edge/worker and live network verification remain open.
+- Documentation-only checkpoint; no combat, save, replay, or backend changes.

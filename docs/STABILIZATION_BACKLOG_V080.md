@@ -11,6 +11,10 @@
 - The sprite fixture exercised two atlas cells, an overlay and metadata for frame duration, pivot, scale, and one-shot behavior. Art and music in the game are still original procedural assets.
 - No hosted Supabase project was modified. The SQL fixtures, Edge requests, live replay worker and Android debug export were deferred. The execution environment reported missing Android build-tools.
 
+## 2026-12-02 consolidated checkpoint
+
+Owner reports all 11 smoke suites passed at c66c5d1 on macOS Godot 4.7.2. Ranked flight replay verified after 8478 ticks and six boss defeats. Automated smoke gate is complete for that source checkpoint; remaining acceptance work below is still open. The earlier intermittent ObjectDB warning did not appear in the supplied verbose shutdown. No cause established. See VALIDATION_LOG.md.
+
 ## P0 — device and saves
 
 | Check | Evidence to collect |

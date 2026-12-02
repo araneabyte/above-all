@@ -206,3 +206,7 @@ Rush/Speed Rush, accelerated waves and scenery, wide magnet, double-shot, blast,
 - Sprite sheets, sequences, duration lists, pivots, layers and animation transitions render through the existing art bank. Procedural art fills missing clips.
 - Source for timed cooperative raid flights, ranked replay limits, ruleset-specific leaderboard, and Android remembered sessions is present. SQL, Edge, device and multi-device behavior remain open.
 - Targeted Godot checks cover selected paths. Full acceptance evidence, current known limitations, and external dependencies are in the [stabilization backlog](STABILIZATION_BACKLOG_V080.md).
+
+## v0.8.0 consolidated validation
+
+Owner-provided terminal output confirms 11/11 suites passed at c66c5d1. Ranked replay verification succeeded with six boss defeats. This is a macOS headless smoke milestone, not complete gameplay parity, physical-device acceptance, final art, or hosted backend validation. See the stabilization backlog for remaining acceptance checks.
