@@ -551,7 +551,7 @@ func evolution_pair(family: String) -> Array:
 				var partner: Dictionary=data["crew_instances"][other]
 				if other==uid or partner["family"]!=family or int(partner["stage"])!=stage or int(partner["xp"])<int(XP_CAPS[stage-1]) or _instance_dispatched(str(other)):
 					continue
-				var rating:=100*stage+(30 if int(unit["trait"])==int(partner["trait"]) else 0)+(20 if int(unit.get("trait_bonus",0))==25 else 0)+(5 if data["equipped_instances"].has(uid) else 0)
+				var rating: int=100*int(stage)+(30 if int(unit["trait"])==int(partner["trait"]) else 0)+(20 if int(unit.get("trait_bonus",0))==25 else 0)+(5 if data["equipped_instances"].has(uid) else 0)
 				if rating>best_rating:
 					best_rating=rating
 					best=[uid,other]

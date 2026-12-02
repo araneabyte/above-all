@@ -126,7 +126,7 @@ func _ready() -> void:
 	action_button.pressed.connect(_on_action)
 	pause_button.pressed.connect(_toggle_pause)
 	profile.load_profile()
-	var had_checkpoint:=not profile.data["pending_continuation"].is_empty()
+	var had_checkpoint: bool=not profile.data["pending_continuation"].is_empty()
 	recovery_blocked=not profile.recover_pending_defeat()
 	session_started_ms=Time.get_ticks_msec()
 	policy_store.restore(int(Time.get_unix_time_from_system()))
