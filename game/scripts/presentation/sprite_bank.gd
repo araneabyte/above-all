@@ -32,9 +32,9 @@ func _clip(folder: String) -> Dictionary:
 	var has_sheet:=ResourceLoader.exists(folder+"/sheet.png","Texture2D") and region.x>0 and region.y>0
 	if has_sheet:
 		var sheet:=_load_texture(folder+"/sheet.png")
-		var rows:=sheet.get_height()/region.y
-		columns=maxi(1,sheet.get_width()/region.x)
-		if region.x<=sheet.get_width() and region.y<=sheet.get_height():
+		if sheet!=null and region.x<=sheet.get_width() and region.y<=sheet.get_height():
+			var rows:=sheet.get_height()/region.y
+			columns=maxi(1,sheet.get_width()/region.x)
 			count=clampi(int(config.get_value("clip","frames",columns*rows)),1,mini(MAX_CLIP_FRAMES,columns*rows))
 	else:
 		for i in range(MAX_CLIP_FRAMES):
@@ -153,19 +153,22 @@ func _paint_clip(canvas: CanvasItem,id: String,folder: String,elapsed: int,p: Ve
 			folder=next_folder
 			clip=next_clip
 	var index:=_animated_frame(clip,elapsed)
+	var base_texture:=_frame(folder,clip,index)
+	if base_texture==null:
+		return false
 	var draw_size:=size*float(clip["scale"])
 	var pivot: Vector2=clip["pivot"]
 	canvas.draw_set_transform(p,rotation)
 	var rect:=Rect2(-draw_size*pivot,draw_size)
 	if bool(clip["underlay"]):
 		_paint_layer(canvas,_frame(folder,clip,index,"underlay"),rect,modulate)
-	_paint_layer(canvas,_frame(folder,clip,index),rect,modulate)
+	_paint_layer(canvas,base_texture,rect,modulate)
 	if bool(clip["overlay"]):
 		_paint_layer(canvas,_frame(folder,clip,index,"overlay"),rect,modulate)
 	canvas.draw_set_transform(Vector2.ZERO)
 	return true
 
-func _paint_layer(canvas: Node2D,value: Texture2D,rect: Rect2,modulate: Color) -> void:
+func _paint_layer(canvas: CanvasItem,value: Texture2D,rect: Rect2,modulate: Color) -> void:
 	if value!=null:
 		canvas.draw_texture_rect(value,rect,false,modulate)
 
