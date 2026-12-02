@@ -12,6 +12,8 @@ const OnlinePanel = preload("res://scripts/online/online_panel.gd")
 const VisualTheme = preload("res://scripts/presentation/mobile_theme.gd")
 const SpriteBank = preload("res://scripts/presentation/sprite_bank.gd")
 const FlightFX = preload("res://scripts/presentation/flight_fx.gd")
+const FlightHUD = preload("res://scripts/presentation/flight_hud.gd")
+const Feedback = preload("res://scripts/presentation/flight_feedback.gd")
 const Effects = preload("res://scripts/presentation/combat_fx.gd")
 const Skies = preload("res://scripts/presentation/sky_layers.gd")
 const SpriteView = preload("res://scripts/presentation/sprite_view.gd")
@@ -36,6 +38,8 @@ var flight_scroll: float=0.0
 var boost_banner: String=""
 var boost_banner_ticks: int=0
 var effects:=Effects.new()
+var feedback:=Feedback.new()
+var flight_hud: FlightHUD
 var mobile_theme: Theme
 var home_scroll: ScrollContainer
 var crew_preview: SpriteView
@@ -159,12 +163,14 @@ func _physics_process(delta: float) -> void:
 	run.advance()
 	if training_ticks>0:
 		training_ticks-=1
+	var previous_player:=player_position
 	player_position = player_position.move_toward(target_position, combat.steering_speed() * delta)
 	var old_pickup:=combat.pickup_serial
 	var was_rushing:=combat.rushing()
 	var was_blast:=combat.active("blast")
 	var old_coins := combat.coins
 	var old_score := combat.score
+	var old_damage:=combat.boss_damage
 	var old_boss := combat.boss_count
 	var old_alert := combat.boss_alert
 	var old_entry := combat.boss_entry
@@ -184,6 +190,15 @@ func _physics_process(delta: float) -> void:
 			effects.emit(player_position,Color("#f3bcff"),90,"skill")
 	pending_skill=false
 	combat.step(player_position)
+	feedback.advance(player_position,player_position-previous_player,combat.rushing(),bool(profile.data.get("motion",true)))
+	if combat.coins>old_coins:
+		feedback.reward(combat.coins-old_coins)
+	if not combat.boss.is_empty():
+		feedback.observe_boss(str(combat.boss_count),float(combat.boss["hp"])/maxf(1.0,float(combat.boss["max_hp"])))
+		if combat.boss_damage>old_damage:
+			feedback.damage(combat.boss_damage-old_damage,combat.boss["pos"])
+	else:
+		feedback.observe_boss("",0.0)
 	flight_scroll+=3.2 if combat.rushing() else (0.45 if combat.active("slow") else 1.0)
 	boost_banner_ticks=maxi(0,boost_banner_ticks-1)
 	effects.advance()
@@ -195,6 +210,7 @@ func _physics_process(delta: float) -> void:
 	formation_banner=maxi(0,formation_banner-1)
 	if combat.formations_cleared>old_formations and not combat.rushing():
 		formation_banner=65
+		feedback.notice("ROW BONUS",Vector2(240,244),Color("#f5d28a"))
 	if not old_grace and combat.active("grace"):
 		hit_at=combat.ticks
 		effects.emit(player_position,Color("#9defff"),90,"shield_break")
@@ -380,22 +396,21 @@ func _sync_hud() -> void:
 		skill_button.visible = run.phase == RunState.Phase.RUNNING and combat.character_id in ["ascendant","echo","glacier","rebound"]
 		skill_button.disabled = combat.charge < 10
 		skill_button.text = "%d/10" % combat.charge if combat.charge < 10 else "Skill"
-		boost_label.visible = run.phase == RunState.Phase.RUNNING or run.phase == RunState.Phase.PAUSED
-		var parts: PackedStringArray = ["ATK %d" % combat.attack_level]
-		if combat.assisted:
-			parts.append("ASSIST")
+		var in_flight:=run.phase in [RunState.Phase.RUNNING,RunState.Phase.PAUSED]
+		state_label.visible=not in_flight
+		flight_hud.visible=in_flight
+		var flight_mode: String=("RAID" if online_mode=="raid" else "RANKED") if online_run else ("TRIAL" if trial_slot>=0 else ("ASSIST" if combat.assisted else "FREE FLIGHT"))
+		if run.phase==RunState.Phase.PAUSED:
+			flight_mode="PAUSED · "+flight_mode
 		if combat.raid_boss>=0:
-			parts.append("%s %ds  ·  %d DMG" % ["TRIAL" if trial_slot>=0 else "RAID",maxi(0,ceili(float(Combat.RAID_TICKS-combat.ticks)/60)),combat.boss_damage])
+			flight_mode+="  ·  %ds  ·  %d DMG" % [maxi(0,ceili(float(Combat.RAID_TICKS-combat.ticks)/60)),combat.boss_damage]
+		else:
+			flight_mode+="  ·  WAVE %02d" % combat.wave
 		if combat.character_id=="festival":
-			parts.append("STARS %d/5" % combat.festival_stars)
-		for k in combat.effects:
-			if combat.active(k):
-				parts.append("%s %.1fs" % [str(k).to_upper(),float(combat.effects[k])/60])
-		if combat.boss_alert>0 or combat.boss_entry>0:
-			parts.append("INCOMING")
-		elif combat.boss_recovery>0:
-			parts.append("CLEAR")
-		boost_label.text = "  ".join(parts)
+			flight_mode+="  ·  %d/5 STARS" % combat.festival_stars
+		flight_hud.sync(combat,flight_mode)
+		boost_label.visible=false
+
 		if menu.visible:
 			_refresh_wallet()
 
@@ -415,13 +430,15 @@ func _draw() -> void:
 			var y:=fposmod(float(i*131)+flight_scroll*9.0,960.0)-60.0
 			draw_line(Vector2(x,y),Vector2(x,y+64.0+float(i%3)*22.0),Color(1.0,0.82,0.47,0.16),2,true)
 	_draw_combat()
+	if combat.rushing() and motion:
+		feedback.paint_trail(self,FlightFX.tint("speed_rush" if combat.active("speed_rush") else "rush"))
 	for effect_id in ["magnet","slow","shield","grace","blast","rush","speed_rush","echo"]:
 		if combat.active(effect_id):
 			if not sprite_bank.paint(self,"fx_"+effect_id,"active",combat.ticks,player_position,Vector2(154,154)):
 				FlightFX.aura(self,player_position,effect_id,run.ticks)
 	effects.paint(self,sprite_bank)
 	var spec := Catalog.character(combat.character_id)
-	var flap := sin(float(run.ticks)*0.15)*3.0
+	var flap := sin(float(run.ticks)*0.15)*3.0 if motion else 0.0
 	var tick:=combat.ticks
 	var cadence:=4 if combat.rushing() else Combat.FIRE_INTERVAL
 	var attack_age:=posmod(tick-1,cadence)
@@ -452,7 +469,7 @@ func _draw() -> void:
 		flight_state="attack"
 		elapsed=attack_age
 	draw_circle(player_position,35.0,Color(0.2,0.6,1.0,0.12*opacity))
-	_draw_object("guardian_"+str(spec["id"]),flight_state,str(spec["id"]),Color(spec["color"]),player_position+Vector2(0,flap),Combat.GUARDIAN_SIZE*scale_factor,elapsed,Color(1,1,1,opacity))
+	_draw_object("guardian_"+str(spec["id"]),flight_state,str(spec["id"]),Color(spec["color"]),player_position+Vector2(0,flap),Combat.GUARDIAN_SIZE*scale_factor,elapsed,Color(1,1,1,opacity),feedback.bank_angle if motion and run.phase==RunState.Phase.RUNNING else 0.0)
 	for slot in range(combat.pet_ids.size()):
 		var id:=str(combat.pet_ids[slot])
 		if id.is_empty():
@@ -461,12 +478,13 @@ func _draw() -> void:
 		var shot_age:=posmod(tick-slot*5,12 if role=="rapid" else 20)
 		var companion_state:=("attack" if shot_age<5 else "flight") if flight_state in ["flight","attack"] else flight_state
 		var companion_tick:=shot_age if companion_state=="attack" else elapsed
-		var pos:=Combat.companion_position(player_position,slot)+Vector2(0,flap+sin(float(tick+slot*12)*0.16)*5.0)
+		var pos:=Combat.companion_position(player_position,slot)+Vector2(0,flap+(sin(float(tick+slot*12)*0.16)*5.0 if motion else 0.0))
 		var stage_id:="companion_"+id
 		var evolution:=int(combat.pet_stages.get(id,1))
 		if evolution>1 and sprite_bank.paint(self,stage_id+"_s"+str(evolution),companion_state,companion_tick,pos,Combat.COMPANION_SIZE*scale_factor,Color(1,1,1,opacity)):
 			continue
 		_draw_object(stage_id,companion_state,"pet",Color("#eac981") if slot==0 else Color("#94ddff"),pos,Combat.COMPANION_SIZE*scale_factor,companion_tick,Color(1,1,1,opacity))
+	feedback.paint(self,player_position,motion)
 	if training_ticks>0 and boost_banner_ticks==0:
 		_center_text("Drag anywhere to steer",566,23,Color("#f3e9d8"))
 		_center_text("Your crew fires automatically",592,15,Color("#c2d7df"))
@@ -602,12 +620,14 @@ func _draw_combat() -> void:
 			draw_rect(Rect2(40,104,400,42),Color(0.04,0.07,0.11,0.90))
 			_center_text(str(b["name"]).to_upper()+"   ·   "+str(b["weakness"]).capitalize()+" weakness",125,15,Color("#f5e6cb"))
 			draw_rect(Rect2(55,133,370,7),Color("#394660"))
+			draw_rect(Rect2(55,133,370*maxf(ratio,feedback.boss_display_hp),7),Color("#ba765d"))
 			draw_rect(Rect2(55,133,370*ratio,7),tint)
 			draw_line(Vector2(240,133),Vector2(240,140),Color("#f5e6cb"),1,true)
 			if state=="phase_transition":
 				_center_text("SECOND PHASE",551,21,Color("#ffdfad"))
 				draw_arc(p,142+elapsed*2,0,TAU,54,Color(tint,1.0-float(elapsed)/Combat.BOSS_PHASE_TICKS),3,true)
 			elif bool(b["warning"]):
+				_center_text("ATTACK INCOMING",560,16,Color("#ffd2a0"))
 				draw_arc(p,Combat.BOSS_SIZE*0.53,-PI,0,48,Color("#ffab83"),3,true)
 				if pattern=="labyrinth":
 					for lane in range(6):
@@ -899,6 +919,12 @@ func _build_menu() -> void:
 	boost_label.add_theme_font_size_override("font_size",12)
 	boost_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	$HUD.add_child(boost_label)
+	flight_hud=FlightHUD.new()
+	flight_hud.position=Vector2(12,9)
+	flight_hud.size=Vector2(456,89)
+	flight_hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	flight_hud.visible=false
+	$HUD.add_child(flight_hud)
 	skill_button=Button.new()
 	skill_button.theme=mobile_theme
 	skill_button.position=Vector2(376,754)
@@ -1163,12 +1189,14 @@ func _notice(message: String) -> void:
 	status_dialog.dialog_text=message
 	status_dialog.popup_centered(Vector2i(390,180))
 
-func _draw_object(id: String,state: String,fallback: String,tint: Color,p: Vector2,dimensions: Vector2,elapsed: int=0,modulate: Color=Color.WHITE) -> void:
-	if sprite_bank.paint(self,id,state,elapsed,p,dimensions,modulate):
+func _draw_object(id: String,state: String,fallback: String,tint: Color,p: Vector2,dimensions: Vector2,elapsed: int=0,modulate: Color=Color.WHITE,rotation: float=0.0) -> void:
+	if sprite_bank.paint(self,id,state,elapsed,p,dimensions,modulate,rotation):
 		return
 	var texture_value:=sprite_bank.texture(fallback,tint,elapsed/7)
 	if texture_value!=null:
-		draw_texture_rect(texture_value,Rect2(p-dimensions*0.5,dimensions),false,modulate)
+		draw_set_transform(p,rotation)
+		draw_texture_rect(texture_value,Rect2(-dimensions*0.5,dimensions),false,modulate)
+		draw_set_transform(Vector2.ZERO)
 
 func _audio_change(_enabled: bool) -> void:
 	if profile.set_audio(sfx_toggle.button_pressed,music_toggle.button_pressed):
@@ -1359,6 +1387,9 @@ func _start_online(spec: Dictionary) -> void:
 
 func _reset_flight_fx() -> void:
 	effects.reset()
+	feedback.reset()
+	if is_instance_valid(flight_hud):
+		flight_hud.reset()
 	formation_banner=0
 	skill_at=-120
 	hit_at=-120

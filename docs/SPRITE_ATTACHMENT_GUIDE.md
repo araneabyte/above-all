@@ -33,3 +33,7 @@ The importer writes metadata to `clip.cfg`. One duration applies to all frames. 
 The renderer looks for the requested state, then `idle`, then the legacy frames in the object root, followed by procedural art. Enemy death checks for its dedicated clip before using procedural particles. Legacy character art folders such as `fairy/00.png` still work. Existing fallback art remains available during incremental replacement.
 
 The sheet import, atlas region, overlay, pivot, and one-shot timing passed a small headless fixture. Confirm alpha bounds, scale, readability, performance, and transitions on a portrait device as you attach production art.
+
+## Presentation feedback
+
+The flight HUD, damage/coin feedback and boss trailing health bar are procedural UI, independent of imported artwork. Guardian steering lean applies the same rotation to imported and fallback sprites. Existing object IDs and state clips remain unchanged; no combat/replay settings are embedded in these effects.

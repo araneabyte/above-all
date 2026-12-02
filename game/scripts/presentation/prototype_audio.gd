@@ -4,6 +4,10 @@ var sfx_enabled: bool = true
 var music_enabled: bool = true
 var cues: Dictionary = {}
 var voice: AudioStreamPlayer
+var coin_voice: AudioStreamPlayer
+var impact_voice: AudioStreamPlayer
+var coin_at: int=-1000
+var impact_at: int=-1000
 var music: AudioStreamPlayer
 var music_fade: Tween
 var current_scene: String="home"
@@ -22,6 +26,12 @@ func _ready() -> void:
 	voice = AudioStreamPlayer.new()
 	voice.volume_db = -15
 	add_child(voice)
+	coin_voice=AudioStreamPlayer.new()
+	coin_voice.volume_db=-19
+	add_child(coin_voice)
+	impact_voice=AudioStreamPlayer.new()
+	impact_voice.volume_db=-22
+	add_child(impact_voice)
 	music = AudioStreamPlayer.new()
 	music.volume_db = -25
 	add_child(music)
@@ -106,13 +116,41 @@ func cue(id: String,fallback: String="") -> void:
 	if not sfx_enabled or not is_instance_valid(voice):
 		return
 	var clip: AudioStream=cues.get(id,cues.get(fallback))
-	if clip!=null:
-		voice.stream=clip
-		voice.play()
+	if clip==null:
+		return
+	var now:=Time.get_ticks_msec()
+	var channel:=voice
+	if id=="coin":
+		if now-coin_at<85:
+			return
+		coin_at=now
+		channel=coin_voice
+	elif id=="hit":
+		if now-impact_at<75:
+			return
+		impact_at=now
+		channel=impact_voice
+	channel.stream=clip
+	channel.play()
+
+func _exit_tree() -> void:
+	if music_fade!=null and music_fade.is_valid():
+		music_fade.kill()
+	music_fade=null
+	for channel in [voice,coin_voice,impact_voice,music]:
+		if is_instance_valid(channel):
+			channel.stop()
+			channel.stream=null
+	cues.clear()
+	tracks.clear()
 
 func settings(sfx: bool, play_music: bool) -> void:
 	sfx_enabled = sfx
 	music_enabled = play_music
+	if not sfx:
+		for channel in [voice,coin_voice,impact_voice]:
+			if is_instance_valid(channel):
+				channel.stop()
 	if is_instance_valid(music):
 		if play_music and not music.playing:
 			music.volume_db=-25

@@ -210,3 +210,7 @@ Rush/Speed Rush, accelerated waves and scenery, wide magnet, double-shot, blast,
 ## v0.8.0 consolidated validation
 
 Owner-provided terminal output confirms 11/11 suites passed at c66c5d1. Ranked replay verification succeeded with six boss defeats. This is a macOS headless smoke milestone, not complete gameplay parity, physical-device acceptance, final art, or hosted backend validation. See the stabilization backlog for remaining acceptance checks.
+
+## v0.8.0 presentation enhancement
+
+Flight HUD and boost bars, bounded rewards/damage feedback, boss health trailing bar, motion-aware banking and rush trail, split audio channels. All effects remain independent of replay and combat logic. New source awaits visual and consolidated validation.
