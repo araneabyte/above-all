@@ -162,3 +162,6 @@ Android export FAILED: matching 4.7.2.stable android_debug.apk and android_relea
 
 ## Android export configuration repair — 2026-12-02
 Owner retry at 96b5173 progressed past missing Android templates. Godot export now rejects disabled ETC2/ASTC texture compression. Enabled `textures/vram_compression/import_etc2_astc=true` in project.godot; existing Compatibility renderer, gameplay, ruleset and save data unchanged. Android export must be retried on owner Mac; no APK confirmed yet.
+
+## Android debug export success — 2026-12-02
+Owner terminal log confirms successful stash of local project settings, fast-forward to d4932f8, Godot 4.7.2 Android export, debug signing and export verification completion. APK path: build/above-all-debug.apk. Reported SHA-256: 9ee570e5c69b20c0a0483cae7fc6db3318774a70d8ddefc72b539558f6b0dfde. Missing project icon emitted an error message but did not block export; final icon/artwork pending. Runtime gate previously passed 12/12 at 9027470; subsequent code change enabled ETC2/ASTC import only. No independent APK inspection, installation, physical QA or production deployment confirmed. Preserve the local Git stash until its contents are reviewed. Next: device installation and offline gameplay/save acceptance.
