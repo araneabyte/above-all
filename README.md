@@ -1,6 +1,6 @@
 # Above All
 
-Above All is an offline-first portrait arcade RPG for Godot 4.7. Development candidate uses combat ruleset `flight-0.8.1` (Batch 1; validation pending). The game uses original procedural art and sound.
+Above All is an offline-first portrait arcade RPG for Godot 4.7. Development candidate uses combat ruleset `flight-0.8.2` (Batch 2; validation pending). The game uses original procedural art and sound.
 
 ## Play locally
 

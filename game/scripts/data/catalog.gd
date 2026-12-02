@@ -36,7 +36,12 @@ const PETS = [
 	{"id":"harvest","name":"Harvest","role":"spawn","element":"nature","rarity":"Epic"},
 	{"id":"comet","name":"Comet","role":"homing","element":"prismatic","rarity":"Epic"},
 	{"id":"quill","name":"Quill","role":"pierce","element":"light","rarity":"Rare"},
-	{"id":"onyx","name":"Onyx","role":"boss","element":"shadow","rarity":"Epic"}
+	{"id":"onyx","name":"Onyx","role":"boss","element":"shadow","rarity":"Epic"},
+	{"id":"rime","name":"Rime","role":"chill","element":"water","rarity":"Rare"},
+	{"id":"siren","name":"Siren","role":"charm","element":"light","rarity":"Epic"},
+	{"id":"moss","name":"Moss","role":"aura","element":"nature","rarity":"Rare"},
+	{"id":"bolt","name":"Bolt","role":"power","element":"fire","rarity":"Epic"},
+	{"id":"trine","name":"Trine","role":"triple","element":"shadow","rarity":"Epic"}
 ]
 const BOSSES = [
 	{"name":"Storm Crown","pattern":"spread","weakness":"shadow"},
@@ -85,3 +90,20 @@ static func passive(pets: Array, role: String) -> float:
 		if not item.is_empty() and item["role"] == role:
 			count += 1
 	return 0.0 if count==0 else (1.0 if count==1 else 1.5)
+
+# Candidate weights, not recovered EverWing drop probabilities. One marked drop.
+static func marked_drop(rng: RandomNumberGenerator) -> String:
+	var roll:=rng.randi_range(1,100)
+	if roll<=30: return "attack"
+	if roll<=45: return "multi"
+	if roll<=57: return "magnet"
+	if roll<=67: return "rush"
+	if roll<=75: return "slow"
+	if roll<=81: return "blast"
+	if roll<=86: return "shield"
+	if roll<=95: return "gem"
+	if roll<=99: return "gem20"
+	return "gem40"
+
+static func score_gate(item: Dictionary) -> int:
+	return ceili(float(item.get("gate",0))/10.0)

@@ -55,7 +55,7 @@ func _test() -> void:
 	game._open_collection()
 	check(game.shop_items.get_child_count()==13,"character index")
 	game._switch_collection(1)
-	check(game.shop_items.get_child_count()==20,"companion index")
+	check(game.shop_items.get_child_count()==25,"companion index")
 	game.shop_dialog.hide()
 	game._open_trials()
 	check(game.trial_items.get_child_count()==8,"all offline trial opponents available")

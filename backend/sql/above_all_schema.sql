@@ -166,7 +166,7 @@ end $$;
 -- hashed opaque token, never from the client-supplied account ID.
 create function public.aa_game(p_token_hash text,p_action text,p_payload jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
-declare uid uuid; target uuid; rid uuid; active_ruleset constant text := 'flight-0.8.1'; attempt aa_private.run_attempts%rowtype; r aa_private.raids%rowtype; run_mode text; deadline timestamptz; ev jsonb; eid text; old_payload jsonb; old_status text; receipts jsonb:='[]'::jsonb; rowcount integer; w aa_private.wallet%rowtype;
+declare uid uuid; target uuid; rid uuid; active_ruleset constant text := 'flight-0.8.2'; attempt aa_private.run_attempts%rowtype; r aa_private.raids%rowtype; run_mode text; deadline timestamptz; ev jsonb; eid text; old_payload jsonb; old_status text; receipts jsonb:='[]'::jsonb; rowcount integer; w aa_private.wallet%rowtype;
 begin
  select s.account_id into uid from aa_private.sessions s join aa_private.accounts a on a.id=s.account_id and a.epoch=s.epoch where s.token_hash=p_token_hash and s.expires_at>now() for share of a;
  if uid is null then return jsonb_build_object('ok',false,'code','unauthorized'); end if;
@@ -197,7 +197,7 @@ begin
   if p_action='issue_raid' then
    if coalesce(p_payload->>'raid_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then return jsonb_build_object('ok',false,'code','invalid_raid'); end if;
    rid:=(p_payload->>'raid_id')::uuid;
-   select * into r from aa_private.raids where id=rid and starts_at<=now() and ends_at>now()+interval '110 seconds' and hp>0;
+   select * into r from aa_private.raids where id=rid and starts_at<=now() and ends_at>now()+interval '80 seconds' and hp>0;
    if not found then return jsonb_build_object('ok',false,'code','raid_unavailable'); end if;
    run_mode:='raid'; deadline:=least(deadline,r.ends_at);
   end if;
@@ -248,7 +248,7 @@ begin
   return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(to_jsonb(r2) order by r2.ends_at),'[]'::jsonb) from (select r.id,r.title,r.boss_slot,r.hp,r.max_hp,r.ends_at,r.reward_coins,
     coalesce((select sum(c.damage) from aa_private.raid_contributions c where c.raid_id=r.id and c.account_id=uid),0) as your_damage,
     exists(select 1 from aa_private.raid_claims c where c.raid_id=r.id and c.account_id=uid) as claimed,
-    r.ends_at>now()+interval '110 seconds' and r.hp>0 as open
+    r.ends_at>now()+interval '80 seconds' and r.hp>0 as open
     from aa_private.raids r where r.starts_at<=now() and
     (r.ends_at>now() or (r.hp=0 and exists(select 1 from aa_private.raid_contributions c where c.raid_id=r.id and c.account_id=uid))) order by r.ends_at desc limit 50) r2));
  elsif p_action='raid_claim' then

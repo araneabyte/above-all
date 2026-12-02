@@ -21,12 +21,12 @@ func _run_tests() -> void:
 	c.spawn_enemy(Vector2(240, 666), 1, 0.0, true)
 	c.step(player)
 	check(c.enemies.is_empty(), "shot defeats enemy")
-	check(c.score == 10 and c.drops.size() == 1, "kill scores and drops once")
-	c.drops[0]["pos"] = player
+	check(c.score == 0 and c.enemy_kills==1 and c.drops.size()==2, "kill counts XP and marked loot, not score")
+	c.drops[1]["pos"]=player
 	c.step(player)
-	check(c.coins == 5 and c.score == 15 and c.drops.is_empty(), "bonus pickup collected once")
+	check(c.coins==1 and c.score==1 and c.drops.size()==1,"coin pickup scores once")
 	c.step(player)
-	check(c.coins == 5, "no duplicated pickup")
+	check(c.coins==1,"no duplicated pickup")
 	c.reset(42)
 	c.spawn_enemy(player, 10, 0.0)
 	c.step(player)
@@ -71,6 +71,19 @@ func _run_tests() -> void:
 	var locked_x:=float(c.warnings[1]["x"])
 	c._move_entities(Vector2(24,700))
 	check(is_equal_approx(float(c.warnings[1]["x"]),locked_x),"locked meteor no longer follows")
+	c.reset(42)
+	c.spawn_row()
+	for i in range(c.enemies.size()-1,-1,-1):
+		c._kill_enemy(i,true)
+	check(c.score==2 and c.coins==2 and c.formations_cleared==1,"direct row bonus")
+	c.reset(42)
+	c.spawn_enemy(Vector2(240,300),50,0.0)
+	var poisoned: Dictionary=c.enemies[0]
+	poisoned["poison"]=120
+	poisoned["poison_rate"]=5
+	for i in range(120):
+		c._poison_tick(poisoned)
+	check(int(poisoned["hp"])==45,"poison exact cumulative damage")
 	if failures == 0:
 		print("PASS: combat smoke tests")
 	quit(0 if failures == 0 else 1)

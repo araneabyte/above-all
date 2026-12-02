@@ -19,7 +19,7 @@ const BOSS_RECOVERY_TICKS: int = 190
 const BOSS_DEATH_TICKS: int = 46
 const BOSS_PHASE_TICKS: int = 54
 const RANKED_TICKS: int = 18000
-const RAID_TICKS: int = 5400
+const RAID_TICKS: int = 3600
 const STEER_SPEED: float = 1740.0
 const RUSH_STEER_SPEED: float = 2200.0
 const FORMATIONS = [
@@ -86,6 +86,7 @@ var rng := RandomNumberGenerator.new()
 var ticks: int = 0
 var wave: int = 0
 var score: int = 0
+var enemy_kills: int=0
 var coins: int = 0
 var defeated: bool = false
 var shots: Array[Dictionary] = []
@@ -102,7 +103,7 @@ func reset(seed_value: int) -> void:
 	next_entity_id = 0
 	blade.clear()
 	zones.clear()
-	attack_level = 1
+	attack_level=clampi(1+permanent_damage,1,50)
 	effects.clear()
 	pickup_serial=0
 	last_pickup=""
@@ -133,6 +134,7 @@ func reset(seed_value: int) -> void:
 	ticks = 0
 	wave = 0
 	score = 0
+	enemy_kills=0
 	coins = 0
 	defeated = false
 	shots.clear()
@@ -317,7 +319,7 @@ func step(player: Vector2) -> void:
 		_step_boss_transition(player)
 		return
 	if ticks % (4 if rushing() else FIRE_INTERVAL) == 1:
-		var damage := attack_level + permanent_damage + (1 if character_id == "mech" else 0)
+		var damage:=attack_level+(1 if character_id=="mech" else 0)
 		var role: String="pierce" if character_id=="glacier" else ""
 		var element: String="prismatic" if character_id=="spectrum" else ("water" if character_id=="glacier" else "")
 		if active("multi"):
@@ -337,14 +339,19 @@ func step(player: Vector2) -> void:
 		var interval:=Tuning.companion_interval(role)
 		if ticks % interval == posmod(slot*3,interval):
 			var origin := companion_position(player,slot)
-			var d := int(pet_stages.get(id,1))
+			var d:=clampi(int(pet_stages.get("power:"+id,pet_stages.get(id,1))),1,50)
 			fire(origin,d,role,str(pet["element"]))
-			if role == "multi" or active("echo"):
+			if role=="multi" or active("echo"):
 				fire(origin,d,role,str(pet["element"]),Vector2(80,-780))
+			if role=="triple":
+				for side in [-1,1]:
+					fire(origin,maxi(1,roundi(float(d)*0.5)),role,str(pet["element"]),Vector2(side*130,-780))
 		if role == "spawn" and ticks % 540 == slot*90 and ticks>=450 and boss.is_empty():
 			spawn_enemy(Vector2(rng.randf_range(50,430),-25),3,90,true,"lantern")
-		if role == "clear" and ticks % 180 == 0 and not hostile.is_empty():
-			hostile.pop_back()
+		if role=="power" and ticks%300==slot*30:
+			fire(companion_position(player,slot),10*clampi(int(pet_stages.get("power:"+id,pet_stages.get(id,1))),1,50),"power",str(pet["element"]))
+		if role=="clear" and ticks%300==slot*30:
+			_clear_companion_cone(companion_position(player,slot))
 	if boss.is_empty() and row_due:
 		spawn_row()
 	if ticks>=next_meteor_tick and boss.is_empty():
@@ -352,13 +359,6 @@ func step(player: Vector2) -> void:
 		if bosses_defeated>=2 and wave%2==0:
 			warn_meteor(70.0 if player.x>WIDTH*0.5 else WIDTH-70.0,false,Tuning.meteor_speed(bosses_defeated))
 		next_meteor_tick=ticks+Tuning.meteor_interval(bosses_defeated)
-	if ticks % 210 == 0:
-		spawn_drop(Vector2(rng.randf_range(45,435),110),1,Catalog.BOOSTS[rng.randi_range(0,Catalog.BOOSTS.size()-1)])
-	if ticks % 630 == 0:
-		var gems := ["gem","gem","gem20","gem40"]
-		spawn_drop(Vector2(rng.randf_range(45,435),110),1,gems[rng.randi_range(0,gems.size()-1)])
-	if character_id=="festival" and ticks % 120 == 0:
-		spawn_drop(Vector2(rng.randf_range(45,435),110),1,"star")
 	_move_entities(player)
 	_update_boss(player)
 	_update_zones()
@@ -395,9 +395,14 @@ func _move_entities(player: Vector2) -> void:
 			p=p.move_toward(anchor+Vector2(side*115.0,100.0),4.0*rate)
 			e["pos"]=p
 			e["flash"]=maxi(0,int(e["flash"])-1)
+			if _poison_tick(e) and int(e["hp"])<=0:
+				_kill_enemy(i,true)
+				continue
 			_spirit_attack(e,player)
 			continue
-		p.y += float(e["speed"]) * DT * rate * (0.5 if int(e.get("frozen",0))>0 else 1.0)
+		var slow_factor:=minf(0.5 if int(e.get("frozen",0))>0 else 1.0,0.65 if int(e.get("chill",0))>0 else 1.0)
+		p.y+=float(e["speed"])*DT*rate*slow_factor*(1.0-0.10*Catalog.passive(pet_ids,"aura"))
+		e["chill"]=maxi(0,int(e.get("chill",0))-1)
 		e["frozen"] = maxi(0,int(e.get("frozen",0))-1)
 		if e["kind"] in ["shadow","lantern"]:
 			p.x=clampf(float(e.get("home_x",p.x))+sin(float(ticks-int(e.get("born",0)))*0.07)*17.0,25,455)
@@ -407,14 +412,10 @@ func _move_entities(player: Vector2) -> void:
 			p.y += (-float(e["speed"]) if windup<38 else 240.0)*DT*rate
 		e["pos"] = p
 		e["flash"] = maxi(0,int(e["flash"])-1)
-		if int(e.get("poison",0)) > 0:
-			e["poison"] = int(e["poison"])-1
-			if ticks % 30 == 0:
-				e["hp"] = int(e["hp"])-1
-				if int(e["hp"]) <= 0:
-					# Poison clears the bomb without detonating its row during iteration.
-					_kill_enemy(i,e["kind"]=="bomb")
-					continue
+		if _poison_tick(e):
+			if int(e["hp"])<=0:
+				_kill_enemy(i,e["kind"]=="bomb")
+				continue
 		if e["kind"] in ["fire","toxic","ice"] and ticks % 150 == 0 and p.y > 110 and p.y < player.y-100:
 			var direction := (player-p).normalized()
 			if e["kind"] == "fire":
@@ -797,7 +798,6 @@ func _finish_boss() -> void:
 	for i in range(enemies.size()-1,-1,-1):
 		if enemies[i].has("spirit_slot"):
 			enemies.remove_at(i)
-	score+=int(boss["max_hp"])*10
 	fallen_boss=boss.duplicate()
 	boss.clear()
 	hostile.clear()
@@ -825,25 +825,27 @@ func _kill_enemy(index: int, cleared: bool = false) -> void:
 		return
 	if capture_visuals and defeated_enemies.size()<48:
 		defeated_enemies.append({"kind":kind,"pos":p,"radius":e["radius"],"reward":e["reward"]})
-	score += (5 if cleared else 10)*int(e["max_hp"])
-	var value := 1 if cleared else (5 if bool(e["reward"]) else 1)
-	if kind=="chest":
-		value+=10
-	value+=roundi(Catalog.passive(pet_ids,"loot"))
+	enemy_kills+=1
+	var value:=1+roundi(Catalog.passive(pet_ids,"loot"))
 	match kind:
 		"lantern":
 			spawn_drop(p,1,"star")
 		"armored":
 			spawn_drop(p,1,"gem20",Vector2(-110,-90))
 		"chest":
-			spawn_drop(p,1,"attack",Vector2(135,-80))
+			spawn_drop(p,1,"gem",Vector2(135,-80))
 	spawn_drop(p,value)
+	if bool(e["reward"]) and not kind in ["chest","armored","lantern"]:
+		spawn_drop(p,1,Catalog.marked_drop(rng),Vector2(0,-85))
+		if character_id=="festival":
+			spawn_drop(p,1,"star",Vector2(80,-65))
 	var row:=int(e.get("row",0))
 	if formation_kills.has(row):
 		formation_kills[row]=int(formation_kills[row])+1
 		if formation_kills[row]==5:
 			formations_cleared+=1
-			spawn_drop(p,3,"coin",Vector2(0,-95))
+			coins+=2*(2 if character_id=="treasurer" else 1)
+			score+=2
 	enemies.remove_at(index)
 	if kind=="bomb" and not cleared and row>0:
 		for j in range(enemies.size()-1,-1,-1):
@@ -875,6 +877,11 @@ func _resolve_shots() -> void:
 		s["pos"] = p
 		s["vel"] = v
 		var hit := false
+		if role=="power":
+			for j in range(meteors.size()-1,-1,-1):
+				var m: Dictionary=meteors[j]
+				if Geometry2D.get_closest_point_to_segment(m["pos"],previous,p).distance_squared_to(m["pos"])<=pow(float(m["radius"])+16.0,2):
+					meteors.remove_at(j)
 		for j in range(enemies.size()-1,-1,-1):
 			var e: Dictionary = enemies[j]
 			var ep: Vector2 = e["pos"]
@@ -890,8 +897,13 @@ func _resolve_shots() -> void:
 				break
 			e["hp"] = int(e["hp"])-int(s["damage"])
 			e["flash"] = 4
-			if role == "poison":
-				e["poison"] = 90
+			if role=="poison":
+				e["poison"]=120
+				e["poison_rate"]=maxi(int(e.get("poison_rate",0)),5*int(s["damage"]))
+			if role=="chill":
+				e["chill"]=120
+			if role=="charm":
+				e["frozen"]=180
 			if e["kind"]=="armored" and int(e["hp"])>0 and ticks>=int(e.get("loot_tick",0)):
 				e["loot_tick"]=ticks+20
 				spawn_drop(ep,1,"coin",Vector2(0,-65))
@@ -911,10 +923,33 @@ func _resolve_shots() -> void:
 		if hit or p.y < -25 or p.x < -30 or p.x > WIDTH+30:
 			shots.remove_at(i)
 
+func _poison_tick(e: Dictionary) -> bool:
+	if int(e.get("poison",0))<=0:
+		return false
+	e["poison"]=int(e["poison"])-1
+	var units:=int(e.get("poison_remainder",0))+int(e.get("poison_rate",0))
+	var damage:=floori(float(units)/120.0)
+	e["poison_remainder"]=units%120
+	e["hp"]=int(e["hp"])-damage
+	if int(e["poison"])==0:
+		e["poison_rate"]=0
+		e["poison_remainder"]=0
+	return damage>0
+
+func _clear_companion_cone(origin: Vector2) -> void:
+	for i in range(hostile.size()-1,-1,-1):
+		var p: Vector2=hostile[i]["pos"]
+		if p.y<=origin.y and p.y>=origin.y-260 and absf(p.x-origin.x)<=85:
+			hostile.remove_at(i)
+	for i in range(meteors.size()-1,-1,-1):
+		var p: Vector2=meteors[i]["pos"]
+		if p.y<=origin.y and p.y>=origin.y-260 and absf(p.x-origin.x)<=85:
+			meteors.remove_at(i)
+
 func _boss_shot_damage(s: Dictionary) -> int:
 	var damage:=int(s["damage"])
 	if str(s.get("role",""))=="boss":
-		damage*=2
+		damage=ceili(float(damage)*1.5)
 	if s.get("element","")==boss["weakness"] or s.get("element","")=="prismatic":
 		damage=ceili(float(damage)*1.5)
 	return damage
