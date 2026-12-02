@@ -382,3 +382,7 @@ This supplements the original 183-entry inventory without inflating its count. R
 ## Difficulty discussion draft
 
 [Progressive difficulty and revive response](research/PROGRESSIVE_DIFFICULTY_DRAFT.md) records the owner's tentative endless-flight progression and +2% repeated-revive idea. This is not final or approved for implementation; thresholds, affected parameters and duration remain open. No historical exact scaling is claimed.
+
+## Advertising discussion draft
+
+[Block Blast-inspired advertising and continuation](research/AD_REVIVE_FLOW_DRAFT.md) separates optional rewarded revival placement from combat difficulty. Owner clarified this is the intended Block Blast reference. Not final; no implementation.

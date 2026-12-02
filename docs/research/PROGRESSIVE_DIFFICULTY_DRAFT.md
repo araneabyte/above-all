@@ -40,3 +40,7 @@ Illustration only: if a stage's calibrated enemy speed is 200 logical units/s, b
 - No network requirement, forced ad, purchase or hidden persistent difficulty penalty.
 
 Implementation requires explicit later approval, measured or explicitly chosen original baseline tuning, a deterministic test plan, and a new combat ruleset if rules change.
+
+## Reference clarification
+
+Owner clarified that Block Blast refers to advertising/revive placement, not difficulty. See [separate advertising draft](AD_REVIVE_FLOW_DRAFT.md). EverWing remains the gameplay baseline; both drafts are unapproved.
