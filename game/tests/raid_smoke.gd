@@ -19,6 +19,9 @@ func _test() -> void:
 	c._damage_boss(5)
 	check(c.boss_damage==5,"actual boss damage")
 	c._damage_boss(99999)
+	check(not c.boss.is_empty() and c.boss_damage<hp,"overkill cannot skip phase")
+	c.boss_phase_shift=0
+	c._damage_boss(99999)
 	check(c.boss_damage==hp,"overkill excluded")
 	c.reset(43)
 	check(c.boss_damage==0,"damage reset")

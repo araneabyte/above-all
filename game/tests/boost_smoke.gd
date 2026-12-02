@@ -21,6 +21,20 @@ func _test() -> void:
 		c.step(player)
 	check(c.wave>=2,"rush advances waves")
 	check(not c.defeated,"rush survives")
+	check(c.shots.is_empty(),"rush does not fire guardian projectiles")
+	c.configure("steampunk",["spark","wisp"],{},0,false)
+	c.reset(10)
+	c.fire(player,1)
+	c.apply_boost("rush")
+	check(c.shots.is_empty(),"rush clears existing shots")
+	for i in range(60):
+		c.step(player)
+	check(c.shots.is_empty(),"rush suppresses guardian and companion attacks")
+	c.effects["rush"]=1
+	for i in range(8):
+		c.step(player)
+	check(not c.rushing() and not c.shots.is_empty(),"shooting resumes after rush")
+	c.configure("fairy",[],{},0,false)
 	c.reset(10)
 	c.apply_boost("speed_rush")
 	check(int(c.effects["speed_rush"])>Combat.RUSH_TICKS,"extended rush")
@@ -49,7 +63,7 @@ func _test() -> void:
 	c.spawn_drop(player,1,"rush")
 	c.step(player)
 	check(c.pickup_serial==1 and c.last_pickup=="rush" and c.rushing(),"pickup event")
-	check(Replay.RULESET=="flight-0.8.2","updated replay version")
+	check(Replay.RULESET=="flight-0.8.3","updated replay version")
 	if failures==0:
 		print("PASS: rush, blast and power-up mechanics tests")
 	quit(0 if failures==0 else 1)

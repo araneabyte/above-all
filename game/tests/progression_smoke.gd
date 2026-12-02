@@ -33,6 +33,9 @@ func _test() -> void:
 			for generation in range(3):
 				for j in range(c.enemies.size()-1,-1,-1):
 					c._hit_fragment(j,99999)
+		else:
+			c.boss_phase_shift=0
+			c._damage_boss(99999)
 		check(c.boss.is_empty(),"boss defeated")
 	check(c.boss_count==7,"boss rotation")
 	c.configure("crossbreed",[],{},0,false)

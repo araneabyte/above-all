@@ -16,7 +16,7 @@ const METEOR_LOCK_TICKS: int = Tuning.LOCK_TICKS
 const BOSS_ALERT_TICKS: int = 90
 const BOSS_ENTRY_TICKS: int = 90
 const BOSS_RECOVERY_TICKS: int = 190
-const BOSS_DEATH_TICKS: int = 46
+const BOSS_DEATH_TICKS: int = 66
 const BOSS_PHASE_TICKS: int = 54
 const RANKED_TICKS: int = 18000
 const RAID_TICKS: int = 3600
@@ -220,10 +220,13 @@ func apply_boost(kind: String) -> void:
 		"rush","speed_rush":
 			var duration:=RUSH_TICKS if kind=="rush" else SPEED_RUSH_TICKS
 			effects[kind]=maxi(int(effects.get(kind,0)),roundi(float(duration)*(1.0+0.40*Catalog.passive(pet_ids,"duration"))))
+			shots.clear()
+			blade.clear()
 			_clear_field()
 		"blast":
 			effects["blast"]=BLAST_TICKS
-			_blast_sweep(last_player,15)
+			if not rushing():
+				_blast_sweep(last_player,15)
 		"energy":
 			energy += 1
 		"gem","gem20","gem40":
@@ -248,7 +251,8 @@ func _clear_field() -> void:
 		meteors.clear()
 		return
 	for i in range(enemies.size()-1,-1,-1):
-		if enemies[i]["kind"]=="fragment" and not active("blast") and not rushing():
+		# Dash clears formations, not boss fragments or their reserved HP.
+		if enemies[i]["kind"]=="fragment" or (rushing() and enemies[i].has("spirit_slot")):
 			continue
 		_kill_enemy(i,true)
 	meteors.clear()
@@ -265,7 +269,10 @@ func _blast_sweep(player: Vector2,boss_hit: int) -> void:
 	for i in range(enemies.size()-1,-1,-1):
 		var e: Dictionary=enemies[i]
 		if _beam_hits(e["pos"],float(e["radius"]),player):
-			_kill_enemy(i,true)
+			if e["kind"]=="fragment":
+				_hit_fragment(i,boss_hit)
+			else:
+				_kill_enemy(i,true)
 	for i in range(meteors.size()-1,-1,-1):
 		if _beam_hits(meteors[i]["pos"],float(meteors[i]["radius"]),player):
 			meteors.remove_at(i)
@@ -297,6 +304,8 @@ static func companion_position(player: Vector2,slot: int) -> Vector2:
 	return Vector2(clampf(player.x+(-COMPANION_OFFSET if slot==0 else COMPANION_OFFSET),COMPANION_SIZE.x*0.5,WIDTH-COMPANION_SIZE.x*0.5),player.y+4)
 
 func fire(p: Vector2, damage: int, role: String = "", element: String = "", velocity: Vector2 = Vector2(0,-780)) -> void:
+	if rushing():
+		return
 	shots.append({"pos":p,"damage":damage,"role":role,"element":element,"vel":velocity,"hits":[]})
 
 func step(player: Vector2) -> void:
@@ -318,40 +327,42 @@ func step(player: Vector2) -> void:
 		_begin_boss_alert()
 		_step_boss_transition(player)
 		return
-	if ticks % (4 if rushing() else FIRE_INTERVAL) == 1:
-		var damage:=attack_level+(1 if character_id=="mech" else 0)
-		var role: String="pierce" if character_id=="glacier" else ""
-		var element: String="prismatic" if character_id=="spectrum" else ("water" if character_id=="glacier" else "")
-		if active("multi"):
-			fire(player+Vector2(-19,-21),damage,role,element)
-			fire(player+Vector2(19,-21),damage,role,element)
-		else:
-			fire(player+Vector2(0,-21),damage,role,element)
-		if character_id=="steampunk":
-			fire(player+Vector2(-28,-10),damage,"","",Vector2(-55,-780))
-			fire(player+Vector2(28,-10),damage,"","",Vector2(55,-780))
-	for slot in range(pet_ids.size()):
-		var id := str(pet_ids[slot])
-		var pet := Catalog.pet(id)
-		if pet.is_empty():
-			continue
-		var role := str(pet["role"])
-		var interval:=Tuning.companion_interval(role)
-		if ticks % interval == posmod(slot*3,interval):
-			var origin := companion_position(player,slot)
-			var d:=clampi(int(pet_stages.get("power:"+id,pet_stages.get(id,1))),1,50)
-			fire(origin,d,role,str(pet["element"]))
-			if role=="multi" or active("echo"):
-				fire(origin,d,role,str(pet["element"]),Vector2(80,-780))
-			if role=="triple":
-				for side in [-1,1]:
-					fire(origin,maxi(1,roundi(float(d)*0.5)),role,str(pet["element"]),Vector2(side*130,-780))
-		if role == "spawn" and ticks % 540 == slot*90 and ticks>=450 and boss.is_empty():
-			spawn_enemy(Vector2(rng.randf_range(50,430),-25),3,90,true,"lantern")
-		if role=="power" and ticks%300==slot*30:
-			fire(companion_position(player,slot),10*clampi(int(pet_stages.get("power:"+id,pet_stages.get(id,1))),1,50),"power",str(pet["element"]))
-		if role=="clear" and ticks%300==slot*30:
-			_clear_companion_cone(companion_position(player,slot))
+	# No normal guardian or companion attacks during dash.
+	if not rushing():
+		if ticks % FIRE_INTERVAL == 1:
+			var damage:=attack_level+(1 if character_id=="mech" else 0)
+			var role: String="pierce" if character_id=="glacier" else ""
+			var element: String="prismatic" if character_id=="spectrum" else ("water" if character_id=="glacier" else "")
+			if active("multi"):
+				fire(player+Vector2(-19,-21),damage,role,element)
+				fire(player+Vector2(19,-21),damage,role,element)
+			else:
+				fire(player+Vector2(0,-21),damage,role,element)
+			if character_id=="steampunk":
+				fire(player+Vector2(-28,-10),damage,"","",Vector2(-55,-780))
+				fire(player+Vector2(28,-10),damage,"","",Vector2(55,-780))
+		for slot in range(pet_ids.size()):
+			var id := str(pet_ids[slot])
+			var pet := Catalog.pet(id)
+			if pet.is_empty():
+				continue
+			var role := str(pet["role"])
+			var interval:=Tuning.companion_interval(role)
+			if ticks % interval == posmod(slot*3,interval):
+				var origin := companion_position(player,slot)
+				var d:=clampi(int(pet_stages.get("power:"+id,pet_stages.get(id,1))),1,50)
+				fire(origin,d,role,str(pet["element"]))
+				if role=="multi" or active("echo"):
+					fire(origin,d,role,str(pet["element"]),Vector2(80,-780))
+				if role=="triple":
+					for side in [-1,1]:
+						fire(origin,maxi(1,roundi(float(d)*0.5)),role,str(pet["element"]),Vector2(side*130,-780))
+			if role == "spawn" and ticks % 540 == slot*90 and ticks>=450 and boss.is_empty():
+				spawn_enemy(Vector2(rng.randf_range(50,430),-25),3,90,true,"lantern")
+			if role=="power" and ticks%300==slot*30:
+				fire(companion_position(player,slot),10*clampi(int(pet_stages.get("power:"+id,pet_stages.get(id,1))),1,50),"power",str(pet["element"]))
+			if role=="clear" and ticks%300==slot*30:
+				_clear_companion_cone(companion_position(player,slot))
 	if boss.is_empty() and row_due:
 		spawn_row()
 	if ticks>=next_meteor_tick and boss.is_empty():
@@ -483,7 +494,7 @@ func _move_drops(player: Vector2) -> void:
 	var wide:=active("magnet") or rushing()
 	var radius:=1600.0 if wide else (115.0 if character_id=="fairy" else 0.0)
 	radius=maxf(radius,100.0*Catalog.passive(pet_ids,"magnet"))
-	if boss_recovery>0 and boss_recovery<BOSS_RECOVERY_TICKS-BOSS_DEATH_TICKS:
+	if boss_recovery>0 and boss_recovery<BOSS_RECOVERY_TICKS-BOSS_DEATH_TICKS-12:
 		radius=1600.0
 	var attraction:=1100.0 if rushing() else (720.0 if wide or boss_recovery>0 else 360.0)
 	for i in range(drops.size()-1,-1,-1):
@@ -766,7 +777,7 @@ func _damage_boss(damage: int) -> void:
 	var previous_hp:=int(boss["hp"])
 	var next_hp:=maxi(0,previous_hp-damage)
 	var change_phase:=int(boss["phase"])==1 and next_hp*2<=int(boss["max_hp"])
-	if change_phase and (next_hp>0 or boss["pattern"]=="split"):
+	if change_phase:
 		next_hp=ceili(float(boss["max_hp"])*0.5)
 		boss["phase"]=2
 		boss["warning"]=false

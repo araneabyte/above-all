@@ -26,7 +26,8 @@ static func enemy_speed(tier: int, cleared: int) -> float:
 
 static func boss_hp(count: int) -> int:
 	var n:=clampi(count,1,100)
-	return mini(12000,112+39*n+4*maxi(0,n-4)*mini(50,maxi(0,n-4)))
+	# Candidate endurance curve, not measured original game values.
+	return mini(16000,260+65*n+6*maxi(0,n-4)*mini(50,maxi(0,n-4)))
 
 static func boss_interval(pattern: String,count: int,phase_two: bool,relief: float) -> int:
 	var base: int=int({"spread":108,"arc":102,"split":110,"summon":126,"ice":118,"freeze":108,"mechanical":114,"labyrinth":108}.get(pattern,108))

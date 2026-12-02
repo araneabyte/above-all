@@ -460,14 +460,14 @@ func _draw() -> void:
 	if combat.rushing() and motion:
 		feedback.paint_trail(self,FlightFX.tint("speed_rush" if combat.active("speed_rush") else "rush"))
 	for effect_id in ["magnet","slow","shield","grace","blast","rush","speed_rush","echo"]:
-		if combat.active(effect_id):
+		if combat.active(effect_id) and not (combat.rushing() and effect_id=="blast"):
 			if not sprite_bank.paint(self,"fx_"+effect_id,"active",combat.ticks,player_position,Vector2(154,154)):
 				FlightFX.aura(self,player_position,effect_id,run.ticks)
 	effects.paint(self,sprite_bank)
 	var spec := Catalog.character(combat.character_id)
 	var flap := sin(float(run.ticks)*0.15)*3.0 if motion else 0.0
 	var tick:=combat.ticks
-	var cadence:=4 if combat.rushing() else Combat.FIRE_INTERVAL
+	var cadence:=Combat.FIRE_INTERVAL
 	var attack_age:=posmod(tick-1,cadence)
 	var flight_state:="flight"
 	var elapsed:=tick
@@ -485,11 +485,11 @@ func _draw() -> void:
 	elif combat.ticks-hit_at<20:
 		flight_state="hit"
 		elapsed=combat.ticks-hit_at
+	elif combat.rushing():
+		flight_state="rush"
 	elif combat.ticks-skill_at<36:
 		flight_state="skill"
 		elapsed=combat.ticks-skill_at
-	elif combat.rushing():
-		flight_state="rush"
 	elif combat.active("blast"):
 		flight_state="blast"
 	elif attack_age<4:
@@ -672,10 +672,13 @@ func _draw_combat() -> void:
 			var t:=float(elapsed)/Combat.BOSS_DEATH_TICKS
 			var p: Vector2=fallen["pos"]
 			var id:="boss_"+str(fallen["pattern"])
-			_draw_object(id,"death",id,Color("#ffe1a4"),p+Vector2(sin(elapsed*2.0)*8*(1-t),-t*22),Vector2.ONE*Combat.BOSS_SIZE*(1.0+t*0.17),elapsed,Color(1,1,1,1-t))
-			draw_arc(p,35+t*205,0,TAU,54,Color(1.0,0.81,0.48,1-t),3,true)
+			var motion:=bool(profile.data.get("motion",true))
+			var shake:=Vector2(sin(elapsed*2.0)*8*(1-t),-t*22) if motion else Vector2.ZERO
+			var tint:=FlightFX.boss_victory_tint(str(fallen["pattern"]))
+			_draw_object(id,"death",id,tint,p+shake,Vector2.ONE*Combat.BOSS_SIZE*(1.0+t*0.17),elapsed,Color(1,1,1,1-t))
+			FlightFX.boss_destruction(self,p,str(fallen["pattern"]),elapsed,Combat.BOSS_DEATH_TICKS,motion)
 		else:
-			_boss_banner("BOSS DEFEATED",combat.last_boss_name,250.0,Color("#a2e3c2"))
+			_boss_banner("BOSS DEFEATED",combat.last_boss_name,250.0,Color("#f8d375"))
 
 func _center_text(value: String, y: float, size: int, color: Color) -> void:
 	var font:=ThemeDB.fallback_font

@@ -70,3 +70,31 @@ static func aura(canvas: Node2D,p: Vector2,kind: String,ticks: int) -> void:
 		for i in range(4):
 			var a:=TAU*float(i)/4.0+float(ticks)*0.025
 			canvas.draw_circle(p+Vector2(cos(a),sin(a))*58,4,Color(color,0.75))
+
+# Bounded presentation-only choreography; no combat RNG or time scaling.
+static func boss_victory_tint(pattern: String) -> Color:
+	return Color({"spread":"#ffd477","arc":"#f5acff","split":"#b9a4ff","summon":"#9ee5ac","ice":"#bceeff","freeze":"#8ecbff","mechanical":"#ffb482","labyrinth":"#e6c6ff"}.get(pattern,"#ffe1a4"))
+
+static func boss_destruction(canvas: Node2D,p: Vector2,pattern: String,elapsed: int,duration: int,motion: bool) -> void:
+	var t:=clampf(float(elapsed)/maxf(1.0,float(duration)),0.0,1.0)
+	var color:=boss_victory_tint(pattern)
+	var slot:=maxi(0,["spread","arc","split","summon","ice","freeze","mechanical","labyrinth"].find(pattern))
+	canvas.draw_circle(p,lerpf(38.0,125.0,t),Color(color,0.16*(1.0-t)))
+	canvas.draw_arc(p,35.0+t*205.0,0,TAU,32,Color(color,1.0-t),3,true)
+	if not motion:
+		return
+	for pulse in range(3):
+		var age:=float(elapsed-pulse*12)
+		if age<0.0 or age>30.0:
+			continue
+		var f:=age/30.0
+		var angle:=float(slot)*0.71+float(pulse)*2.1
+		var origin:=p+Vector2.from_angle(angle)*float(pulse)*34.0
+		canvas.draw_circle(origin,12.0+f*58.0,Color(color,0.34*(1.0-f)))
+		canvas.draw_arc(origin,18.0+f*78.0,0,TAU,24,Color(color,0.8*(1.0-f)),3,true)
+	for i in range(12):
+		var angle:=TAU*float(i)/12.0+float(slot)*0.23
+		var direction:=Vector2.from_angle(angle)
+		var distance:=18.0+t*(100.0+float((i+slot)%4)*22.0)
+		var start:=p+direction*distance
+		canvas.draw_line(start,start+direction*(8.0+18.0*(1.0-t)),Color(color,1.0-t),3,true)

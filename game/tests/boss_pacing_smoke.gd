@@ -45,6 +45,9 @@ func _test() -> void:
 		c.step(Vector2(240,700))
 	check(not c.hostile.is_empty(),"attack after warning")
 	c._damage_boss(99999)
+	check(not c.boss.is_empty() and int(c.boss["phase"])==2,"lethal hit cannot skip second phase")
+	c.boss_phase_shift=0
+	c._damage_boss(99999)
 	check(c.boss.is_empty() and c.boss_recovery==Combat.BOSS_RECOVERY_TICKS and c.bosses_defeated==1,"victory recovery")
 	var previous_wave:=c.wave
 	for i in range(Combat.BOSS_RECOVERY_TICKS):
@@ -69,7 +72,7 @@ func _test() -> void:
 	c._ensure_spirits(Vector2(240,345),0)
 	c._ensure_spirits(Vector2(240,345),1)
 	check(c.enemies.size()==2 and c.enemies[0]["spirit_role"]!=c.enemies[1]["spirit_role"],"persistent distinct spirits")
-	check(Replay.RULESET=="flight-0.8.2","new deterministic ruleset")
+	check(Replay.RULESET=="flight-0.8.3","new deterministic ruleset")
 	if failures==0:
 		print("PASS: boss entrance, telegraph and victory pacing tests")
 	quit(0 if failures==0 else 1)

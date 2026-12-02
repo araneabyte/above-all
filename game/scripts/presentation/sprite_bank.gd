@@ -8,6 +8,7 @@ const FRAME_COUNT := 4
 
 var cache: Dictionary={}
 var clips: Dictionary={}
+var resolved_clips: Dictionary={}
 
 func _valid(value: String) -> bool:
 	if value.is_empty():
@@ -98,10 +99,15 @@ func _frame(folder: String, clip: Dictionary, index: int, layer: String = "") ->
 func _find(id: String, state: String) -> String:
 	if not _valid(id) or not _valid(state):
 		return ""
+	var key:=id+":"+state
+	if resolved_clips.has(key):
+		return str(resolved_clips[key])
 	var root:=ROOT+id
 	for folder in [root+"/"+state,root+"/idle",root]:
 		if int(_clip(folder)["count"])>0:
+			resolved_clips[key]=folder
 			return folder
+	resolved_clips[key]=""
 	return ""
 
 func _animated_frame(clip: Dictionary, elapsed: int) -> int:
@@ -175,3 +181,4 @@ func _paint_layer(canvas: CanvasItem,value: Texture2D,rect: Rect2,modulate: Colo
 func invalidate() -> void:
 	cache.clear()
 	clips.clear()
+	resolved_clips.clear()
