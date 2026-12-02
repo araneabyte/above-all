@@ -38,15 +38,27 @@ func _test() -> void:
 	c._clear_field()
 	check(c.enemies.size()==2,"ordinary clear preserves fragments")
 	c._damage_boss(1000)
-	check(not c.boss.is_empty() and int(c.boss["hp"])==1,"fragments prevent finishing blow")
-	# Shoot both real fragments rather than bypassing their protection.
-	for fragment in c.enemies.duplicate():
-		var pos: Vector2=fragment["pos"]
-		c.fire(pos+Vector2(0,13),1000)
-		c._resolve_shots()
-	check(c.enemies.is_empty(),"fragments defeated by projectiles")
-	c._damage_boss(1000)
-	check(c.boss.is_empty() and c.bosses_defeated==1 and c.boss_damage==initial_hp,"split cleared with exact damage accounting")
+	check(not c.boss.is_empty() and int(c.boss["hp"])==protected_hp,"invisible root no longer takes damage")
+	for generation in range(1,4):
+		check(c.enemies.size()==1<<generation,"binary split generation "+str(generation))
+		var bodies: Array=c.enemies.duplicate()
+		for body in bodies:
+			# Isolate the current fixture body; new descendants remain live, but
+			# aren't accidentally hit while checking this generation's budget.
+			var original: Dictionary={}
+			for other in c.enemies:
+				if int(other["id"])!=int(body["id"]):
+					original[other["id"]]=other["pos"]
+					other["pos"]=Vector2(-1000,-1000)
+			var pos: Vector2=body["pos"]
+			c.fire(pos+Vector2(0,13),1000)
+			c._resolve_shots()
+			for other in c.enemies:
+				if original.has(other["id"]):
+					other["pos"]=original[other["id"]]
+		if generation<3:
+			check(not c.boss.is_empty(),"no victory before leaf generation")
+	check(c.enemies.is_empty() and c.boss.is_empty() and c.bosses_defeated==1 and c.boss_damage==initial_hp,"recursive split clears with exact aggregate damage")
 	var first := Bot.run(42,false,1200)
 	var again := Bot.run(42,false,1200)
 	check(first["record"]==again["record"],"seeded bot deterministic")

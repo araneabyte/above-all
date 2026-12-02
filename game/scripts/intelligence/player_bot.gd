@@ -29,6 +29,14 @@ static func choose(world: RefCounted, player: Vector2) -> Vector2:
 				value+=maxf(0,170-candidate.distance_to(p))
 		if not world.boss.is_empty():
 			var bp: Vector2=world.boss["pos"]
+			if bool(world.boss.get("split_active",false)):
+				var nearest:=1e20
+				for e in world.enemies:
+					if e.get("kind","")=="fragment":
+						var ep: Vector2=e["pos"]
+						if absf(ep.x-candidate.x)<nearest:
+							nearest=absf(ep.x-candidate.x)
+							bp=ep
 			value-=absf(candidate.x-bp.x)*0.7
 		if value>best_value:
 			best_value=value

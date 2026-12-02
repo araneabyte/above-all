@@ -604,9 +604,10 @@ func _draw_combat() -> void:
 			state="hit"
 			elapsed=5-int(b["flash"])
 		var punch:=sin(clampf(float(elapsed),0,20)/20*PI)*0.06 if state in ["attack","phase_transition"] else 0.0
-		draw_circle(p,Combat.BOSS_SIZE*0.52,Color(tint,0.11))
-		draw_arc(p,float(b["radius"])+18.0,0,TAU,48,Color(tint,0.60),2,true)
-		_draw_object("boss_"+pattern,state,"boss_"+pattern,tint,p,Vector2.ONE*Combat.BOSS_SIZE*(1.0+punch),elapsed)
+		if not bool(b.get("split_active",false)):
+			draw_circle(p,Combat.BOSS_SIZE*0.52,Color(tint,0.11))
+			draw_arc(p,float(b["radius"])+18.0,0,TAU,48,Color(tint,0.60),2,true)
+			_draw_object("boss_"+pattern,state,"boss_"+pattern,tint,p,Vector2.ONE*Combat.BOSS_SIZE*(1.0+punch),elapsed)
 		if entering:
 			_boss_banner(str(b["name"]),"Approaching",580.0,tint)
 		else:

@@ -226,3 +226,5 @@ The [EverWing Mechanics Master Reference](EVERWING_MECHANICS_MASTER.md) adds 183
 ## Batch 1 candidate — 2026-12-02
 
 Implemented source changes (not verified): ATK cadence and swept collision, ENC wave/meteor director, PWR localized beam and duration modifier, BOSS independent pattern sequences and stage scaling, three-boss scenery cycle. New deterministic ruleset flight-0.8.1. See [batch scope](research/BATCH_1_GAMEPLAY_CANDIDATE.md). Existing split root and phase protection remain; true recursive split and complete reachability/footage tuning are pending. Economy, RPG, revive and advertising are not part of this change.
+
+Batch 1 follow-up: recursive split hierarchy is now implemented in source (not verified), with separate fragment bodies, aggregate HP accounting, bounded generation depth, and no root collision after division. Remaining: runtime, raid, balance and historical visual/sequence acceptance.

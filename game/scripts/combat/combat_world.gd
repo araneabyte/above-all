@@ -380,6 +380,15 @@ func _move_entities(player: Vector2) -> void:
 	for i in range(enemies.size()-1,-1,-1):
 		var e: Dictionary = enemies[i]
 		var p: Vector2 = e["pos"]
+		if e.get("kind","")=="fragment" and e.has("branch_budget") and not boss.is_empty():
+			var depth:=int(e["split_depth"])
+			var slot:=int(e["split_slot"])
+			var target:=_fragment_anchor(depth,slot)
+			target.y+=sin(float(ticks-int(e.get("born",ticks)))*0.036)*35.0
+			target.x+=sin(float(ticks)*0.025+slot)*8.0
+			e["pos"]=p.move_toward(target,3.0*rate)
+			e["flash"]=maxi(0,int(e["flash"])-1)
+			continue
 		if e.has("spirit_slot") and not boss.is_empty():
 			var anchor: Vector2=boss["pos"]
 			var side: float=-1.0 if int(e["spirit_slot"])==0 else 1.0
@@ -621,11 +630,12 @@ func _update_boss(player: Vector2) -> void:
 				for j in range(count):
 					emit_hostile(origin,Vector2.DOWN.rotated((float(j)-float(count-1)*0.5)*0.26)*190.0,false,8.0,"arc")
 		"split":
-			for j in range(-1,2):
-				emit_hostile(origin,direction.rotated(float(j)*0.37)*197,false,8.0,"arc")
-			if phase_two:
+			if not bool(boss.get("split_active",false)):
+				for j in range(-1,2):
+					emit_hostile(origin,direction.rotated(float(j)*0.37)*197,false,8.0,"arc")
+			else:
 				for enemy in enemies:
-					if enemy["kind"]=="fragment":
+					if enemy["kind"]=="fragment" and (int(enemy["split_slot"])+index)%2==0:
 						var fragment_pos: Vector2=enemy["pos"]
 						emit_hostile(fragment_pos,(target-fragment_pos).normalized()*170,false,7.0,"spark")
 		"summon":
@@ -707,12 +717,54 @@ func _zone(target: Vector2, radius: float, delay: int, life: int, kind: String) 
 	var p:=target.clamp(Vector2(radius,190),Vector2(WIDTH-radius,HEIGHT-radius))
 	zones.append({"pos":p,"radius":radius,"delay":delay,"total_delay":delay,"life":life,"kind":kind})
 
-func _damage_boss(damage: int) -> void:
-	if boss.is_empty() or boss_entry>0 or boss_phase_shift>0:
+func _fragment_anchor(depth: int,slot: int) -> Vector2:
+	var count:=1<<depth
+	return Vector2(32.0+416.0*(float(slot)+0.5)/float(count),BOSS_ARENA_Y+35.0+float(depth-1)*45.0)
+
+func _spawn_fragment(budget: int,depth: int,slot: int) -> void:
+	if budget<=0:
 		return
-	var previous_hp := int(boss["hp"])
-	var next_hp := maxi(0,previous_hp-damage)
-	var change_phase := int(boss["phase"])==1 and next_hp*2<=int(boss["max_hp"])
+	# Budget includes this body and all its descendants. A node spends roughly
+	# half on itself; its remaining budget is split between two children.
+	var node_hp:=budget if depth>=3 or budget<3 else maxi(1,floori(float(budget)*0.5))
+	spawn_enemy(_fragment_anchor(depth,slot),node_hp,0.0,false,"fragment")
+	var e: Dictionary=enemies.back()
+	e["branch_budget"]=budget
+	e["split_depth"]=depth
+	e["split_slot"]=slot
+	e["born"]=ticks
+	e["radius"]=47.0 if depth==1 else (31.0 if depth==2 else 19.0)
+
+func _hit_fragment(index: int,damage: int) -> void:
+	if boss.is_empty() or boss_phase_shift>0 or not bool(boss.get("split_active",false)) or damage<=0:
+		return
+	var e: Dictionary=enemies[index]
+	var actual:=mini(int(e["hp"]),damage)
+	e["hp"]=int(e["hp"])-actual
+	e["flash"]=4
+	boss["hp"]=maxi(0,int(boss["hp"])-actual)
+	boss_damage+=actual
+	if int(e["hp"])>0:
+		return
+	if capture_visuals and defeated_enemies.size()<48:
+		defeated_enemies.append({"kind":"fragment","pos":e["pos"],"radius":e["radius"],"reward":false})
+	var remainder:=int(e["branch_budget"])-int(e["max_hp"])
+	var depth:=int(e["split_depth"])
+	var slot:=int(e["split_slot"])
+	enemies.remove_at(index)
+	if remainder>0 and depth<3:
+		var left:=floori(float(remainder)*0.5)
+		_spawn_fragment(left,depth+1,slot*2)
+		_spawn_fragment(remainder-left,depth+1,slot*2+1)
+	if int(boss["hp"])==0:
+		_finish_boss()
+
+func _damage_boss(damage: int) -> void:
+	if boss.is_empty() or boss_entry>0 or boss_phase_shift>0 or damage<=0 or bool(boss.get("split_active",false)):
+		return
+	var previous_hp:=int(boss["hp"])
+	var next_hp:=maxi(0,previous_hp-damage)
+	var change_phase:=int(boss["phase"])==1 and next_hp*2<=int(boss["max_hp"])
 	if change_phase and (next_hp>0 or boss["pattern"]=="split"):
 		next_hp=ceili(float(boss["max_hp"])*0.5)
 		boss["phase"]=2
@@ -725,17 +777,18 @@ func _damage_boss(damage: int) -> void:
 		warnings.clear()
 		meteors.clear()
 		if boss["pattern"]=="split":
-			for side in [-1,1]:
-				spawn_enemy(boss["pos"]+Vector2(side*145,95),12+boss_count*2,0,false,"fragment")
-	elif boss["pattern"]=="split" and next_hp==0:
-		for enemy in enemies:
-			if enemy["kind"]=="fragment":
-				next_hp=1
-				break
+			boss["split_active"]=true
+			var left:=floori(float(next_hp)*0.5)
+			_spawn_fragment(left,1,0)
+			_spawn_fragment(next_hp-left,1,1)
 	boss["hp"]=next_hp
 	boss["flash"]=5
 	boss_damage+=previous_hp-next_hp
-	if next_hp>0:
+	if next_hp==0:
+		_finish_boss()
+
+func _finish_boss() -> void:
+	if boss.is_empty():
 		return
 	bosses_defeated+=1
 	if assisted:
@@ -767,6 +820,9 @@ func _kill_enemy(index: int, cleared: bool = false) -> void:
 	var e: Dictionary = enemies[index]
 	var p: Vector2 = e["pos"]
 	var kind := str(e["kind"])
+	if kind=="fragment" and e.has("branch_budget"):
+		_hit_fragment(index,int(e["hp"]))
+		return
 	if capture_visuals and defeated_enemies.size()<48:
 		defeated_enemies.append({"kind":kind,"pos":p,"radius":e["radius"],"reward":e["reward"]})
 	score += (5 if cleared else 10)*int(e["max_hp"])
@@ -810,7 +866,7 @@ func _resolve_shots() -> void:
 				if ep.y < p.y and p.distance_squared_to(ep) < distance:
 					target = ep
 					distance = p.distance_squared_to(ep)
-			if not boss.is_empty() and boss_entry==0 and distance == 999999.0:
+			if not boss.is_empty() and boss_entry==0 and not bool(boss.get("split_active",false)) and distance == 999999.0:
 				target = boss["pos"]
 			if target.x >= 0 and target.y < p.y:
 				v = v.move_toward((target-p).normalized()*780,100)
@@ -826,6 +882,12 @@ func _resolve_shots() -> void:
 				continue
 			if role == "pierce" and s["hits"].has(e["id"]):
 				continue
+			if e.get("kind","")=="fragment" and e.has("branch_budget"):
+				if role=="pierce":
+					s["hits"].append(e["id"])
+				_hit_fragment(j,_boss_shot_damage(s))
+				hit=role!="pierce"
+				break
 			e["hp"] = int(e["hp"])-int(s["damage"])
 			e["flash"] = 4
 			if role == "poison":
@@ -841,18 +903,21 @@ func _resolve_shots() -> void:
 				_kill_enemy(j)
 			hit = role != "pierce"
 			break
-		if not hit and not boss.is_empty() and boss_entry==0:
+		if not hit and not boss.is_empty() and boss_entry==0 and not bool(boss.get("split_active",false)):
 			var bp: Vector2 = boss["pos"]
 			if Geometry2D.get_closest_point_to_segment(bp,previous,p).distance_squared_to(bp)<=pow(float(boss["radius"])+3,2):
-				var d := int(s["damage"])
-				if role == "boss":
-					d *= 2
-				if s.get("element","") == boss["weakness"] or s.get("element","") == "prismatic":
-					d = ceili(float(d)*1.5)
-				_damage_boss(d)
+				_damage_boss(_boss_shot_damage(s))
 				hit = true
 		if hit or p.y < -25 or p.x < -30 or p.x > WIDTH+30:
 			shots.remove_at(i)
+
+func _boss_shot_damage(s: Dictionary) -> int:
+	var damage:=int(s["damage"])
+	if str(s.get("role",""))=="boss":
+		damage*=2
+	if s.get("element","")==boss["weakness"] or s.get("element","")=="prismatic":
+		damage=ceili(float(damage)*1.5)
+	return damage
 
 func _take_hit(cause: String = "collision") -> void:
 	if invulnerable():
@@ -874,7 +939,7 @@ func _resolve_hazards(player: Vector2) -> void:
 		if int(z["delay"]) <= 0 and player.distance_to(z["pos"]) <= float(z["radius"])+PLAYER_RADIUS:
 			_take_hit(str(z.get("kind","hazard")))
 			return
-	if not boss.is_empty() and boss_entry==0:
+	if not boss.is_empty() and boss_entry==0 and not bool(boss.get("split_active",false)):
 		var p: Vector2 = boss["pos"]
 		if p.distance_squared_to(player) <= pow(float(boss["radius"])+PLAYER_RADIUS,2):
 			_take_hit("boss")
