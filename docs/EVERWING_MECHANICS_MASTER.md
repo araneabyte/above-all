@@ -386,3 +386,7 @@ This supplements the original 183-entry inventory without inflating its count. R
 ## Advertising discussion draft
 
 [Block Blast-inspired advertising and continuation](research/AD_REVIVE_FLOW_DRAFT.md) separates optional rewarded revival placement from combat difficulty. Owner clarified this is the intended Block Blast reference. Not final; no implementation.
+
+## Proposed intelligence and monetization architecture
+
+[AIME architecture draft](research/AIME_ARCHITECTURE_DRAFT.md) adds an implementation plan for optional ad/revive, traits/arms, configuration, analytics and validation. It distinguishes historical EverWing ad formats from the Block Blast teardown. Draft only, no implementation approval or code changes.
