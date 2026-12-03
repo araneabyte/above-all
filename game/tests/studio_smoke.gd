@@ -102,7 +102,7 @@ func _check_flight() -> void:
 	public_world.bosses_defeated=2
 	public_world.spawn_row()
 	check(public_world.enemies==formation,"mixed formation is seed deterministic")
-	check(Replay.RULESET=="flight-0.9.0","new formation ruleset")
+	check(Replay.RULESET=="flight-0.9.1","new formation ruleset")
 
 func _check_progress(profile: Profile) -> void:
 	var now := 1796169600

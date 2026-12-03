@@ -43,3 +43,7 @@ python3 tools/admin.py put_event --data event.json
 Set `AA_PROJECT_URL` and `AA_PUBLISHABLE_KEY` for the dedicated environment. The CLI prompts for a current operator session, or accepts `AA_OPERATOR_SESSION` from the environment. Use an input file containing the operation fields, as shown in `backend/sql/admin_smoke.sql`.
 
 App-open notices have independent switches for expeditions, rewards, raids, events and announcements. Android notifications check OS permission. Sign-out or account deactivation clears online categories. Closed-app scheduling and remote push registration and delivery remain open. No hosted database or Edge function was deployed for this validation.
+
+
+### Off-screen enemy entrance hotfix
+For existing 0.9.0 staging, drain outstanding replay jobs using their matching worker, then apply `backend/sql/above_all_v091_staging.sql` and deploy the matching `flight-0.9.1` client and verifier. For older staging, apply the previous required migrations first. Fresh schema issues the new ruleset directly. No hosted deployment is performed by this change.

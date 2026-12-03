@@ -86,7 +86,7 @@ func _test() -> void:
 	c._ensure_spirits(Vector2(240,345),0)
 	c._ensure_spirits(Vector2(240,345),1)
 	check(c.enemies.size()==2 and c.enemies[0]["spirit_role"]!=c.enemies[1]["spirit_role"],"persistent distinct spirits")
-	check(Replay.RULESET=="flight-0.9.0","new deterministic ruleset")
+	check(Replay.RULESET=="flight-0.9.1","new deterministic ruleset")
 	_all_boss_sequences()
 	if failures==0:
 		print("PASS: boss entrance, telegraph and victory pacing tests")

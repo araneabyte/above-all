@@ -229,3 +229,7 @@ By day 90 the profiles spent 3,970 / 17,950 / 61,840 coins, reached Guardian lev
 ```sh
 godot --headless --path game --script res://scripts/dev/simulate_economy.gd
 ```
+
+
+## Enemy entrance hotfix (flight-0.9.1)
+Unified enemy eligibility across direct/homing/piercing projectiles, Rush, Blast, chain explosions, Dog splash, poison and fragment damage. Uses canonical enemy draw-box half-height plus six units of clearance. Old practice records and pending continuation receipts remain accepted. Regression cases added to combat smoke. Runtime validation pending; no APK rebuild or hosted database changes.

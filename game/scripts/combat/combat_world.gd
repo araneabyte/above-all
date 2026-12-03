@@ -295,7 +295,7 @@ func _clear_field() -> void:
 		return
 	for i in range(enemies.size()-1,-1,-1):
 		# Dash clears formations, not boss fragments or their reserved HP.
-		if enemies[i]["kind"]=="fragment" or (rushing() and enemies[i].has("spirit_slot")):
+		if not _enemy_targetable(enemies[i]) or enemies[i]["kind"]=="fragment" or (rushing() and enemies[i].has("spirit_slot")):
 			continue
 		_kill_enemy(i,true)
 	meteors.clear()
@@ -311,7 +311,7 @@ func _blast_sweep(player: Vector2,boss_hit: int) -> void:
 		return
 	for i in range(enemies.size()-1,-1,-1):
 		var e: Dictionary=enemies[i]
-		if _beam_hits(e["pos"],float(e["radius"]),player):
+		if _enemy_targetable(e) and _beam_hits(e["pos"],float(e["radius"]),player):
 			if e["kind"]=="fragment":
 				_hit_fragment(i,boss_hit)
 			else:
@@ -1016,6 +1016,8 @@ func _hit_fragment(index: int,damage: int) -> void:
 	if boss.is_empty() or boss_phase_shift>0 or not bool(boss.get("split_active",false)) or damage<=0:
 		return
 	var e: Dictionary=enemies[index]
+	if not _enemy_targetable(e):
+		return
 	var actual:=mini(int(e["hp"]),damage)
 	if _boss_opening_protected():
 		actual=mini(actual,maxi(0,int(e["hp"])-1))
@@ -1107,6 +1109,9 @@ func _release_boss_rewards(p: Vector2) -> void:
 
 func _kill_enemy(index: int, cleared: bool = false) -> void:
 	var e: Dictionary = enemies[index]
+	# Keep all reward-producing kill paths behind the same entrance gate.
+	if not _enemy_targetable(e):
+		return
 	var p: Vector2 = e["pos"]
 	var kind := str(e["kind"])
 	if kind=="fragment" and e.has("branch_budget"):
@@ -1138,13 +1143,19 @@ func _kill_enemy(index: int, cleared: bool = false) -> void:
 	enemies.remove_at(index)
 	if kind=="bomb" and not cleared and row>0:
 		for j in range(enemies.size()-1,-1,-1):
-			if int(enemies[j].get("row",-1))==row and enemies[j]["kind"]!="armored":
+			if _enemy_targetable(enemies[j]) and int(enemies[j].get("row",-1))==row and enemies[j]["kind"]!="armored":
 				_kill_enemy(j,true)
 
 # A target's center must enter the visible playfield before projectiles
 # acquire it or deal damage. Spawned rows above the screen are not targets.
 static func _visible_target(p: Vector2) -> bool:
 	return p.x>=0.0 and p.x<=WIDTH and p.y>=0.0 and p.y<=HEIGHT
+
+# The rendered enemy box is radius * 2.35. Require its top edge to
+# enter the canonical arena, plus a small deterministic entrance margin.
+static func _enemy_targetable(enemy: Dictionary) -> bool:
+	var p: Vector2 = enemy["pos"]
+	return _visible_target(p) and p.y >= float(enemy["radius"])*1.175+6.0
 
 func collision_center(item: Dictionary) -> Vector2:
 	var position: Vector2 = item["pos"]
@@ -1168,7 +1179,7 @@ func _resolve_shots() -> void:
 			var distance := pow(float(s["homing_range"]),2) if s.has("homing_range") else 999999.0
 			for e in enemies:
 				var ep: Vector2 = e["pos"]
-				if _visible_target(ep) and ep.y < p.y and p.distance_squared_to(ep) < distance:
+				if _enemy_targetable(e) and ep.y < p.y and p.distance_squared_to(ep) < distance:
 					target = ep
 					distance = p.distance_squared_to(ep)
 			if not boss.is_empty() and boss_entry==0 and not bool(boss.get("split_active",false)) and target.x < 0 and _visible_target(boss["pos"]) and (not s.has("homing_range") or p.distance_squared_to(boss["pos"]) < distance):
@@ -1190,7 +1201,7 @@ func _resolve_shots() -> void:
 		for j in range(enemies.size()-1,-1,-1):
 			var e: Dictionary = enemies[j]
 			var ep := collision_center(e)
-			if not _visible_target(e["pos"]):
+			if not _enemy_targetable(e):
 				continue
 			if Geometry2D.get_closest_point_to_segment(ep,previous,p).distance_squared_to(ep)>pow(float(e["radius"])+shot_radius(s),2):
 				continue
@@ -1237,7 +1248,7 @@ func _dog_splash(origin: Vector2,damage: int,source_id: int) -> void:
 		var target := enemies[i]
 		if int(target["id"]) == source_id or target["kind"] == "fragment":
 			continue
-		if _visible_target(target["pos"]) and origin.distance_squared_to(target["pos"]) <= pow(float(lab_tuning.get("dog_radius",40)),2):
+		if _enemy_targetable(target) and origin.distance_squared_to(target["pos"]) <= pow(float(lab_tuning.get("dog_radius",40)),2):
 			target["hp"] = int(target["hp"]) - maxi(1,damage / 2)
 			target["flash"] = 4
 			if int(target["hp"]) <= 0:
@@ -1245,7 +1256,7 @@ func _dog_splash(origin: Vector2,damage: int,source_id: int) -> void:
 			return
 
 func _poison_tick(e: Dictionary) -> bool:
-	if int(e.get("poison",0))<=0:
+	if not _enemy_targetable(e) or int(e.get("poison",0))<=0:
 		return false
 	e["poison"]=int(e["poison"])-1
 	var units:=int(e.get("poison_remainder",0))+int(e.get("poison_rate",0))
