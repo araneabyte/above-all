@@ -13,6 +13,21 @@ const usernamePattern = /^[A-Za-z0-9]{3,6}$/;
 const pinPattern = /^[0-9]{7}$/;
 type Obj = Record<string, unknown>;
 function obj(x:unknown): x is Obj { return typeof x==="object" && x!==null && !Array.isArray(x); }
+function validProfile(payload: Obj): boolean {
+ const name = payload.display_name, avatar = payload.avatar_png;
+ if (typeof name !== "string" || !name.trim() || [...name.trim()].length > 24 || /[\u0000-\u001f\u007f]/.test(name))
+  return false;
+ if (typeof avatar !== "string" || avatar.length > 100000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(avatar)) return false;
+ if (!avatar) return true;
+ try {
+  const header = Uint8Array.from(atob(avatar.slice(0, 44)), char => char.charCodeAt(0));
+  if (header.length < 29 || ![137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82].every((byte,i) => header[i] === byte))
+   return false;
+  const view = new DataView(header.buffer);
+  return view.getUint32(16) === 128 && view.getUint32(20) === 128;
+ } catch { return false; }
+}
+
 function timingEqual(a:string,b:string):boolean {
  if(a.length!==b.length)return false;
  let diff=0; for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
@@ -78,9 +93,10 @@ Deno.serve(async(req:Request)=>{
    if(result.inactive===true)return reply(200,{ok:true,username:result.username,inactive:true,recovery});
    return reply(200,{ok:true,username:result.username,token,expires_in:result.expires_in,...(["register","recover"].includes(action)?{recovery}: {})});
   }
-  const allowed=["deactivate","logout","aime_policy","snapshot","sync","friend_request","friend_accept","friends","leaderboard","raids","raid_claim","events","revive","issue_run","issue_raid","submit_run","run_status","abandon_run"];
+  const allowed=["deactivate","logout","aime_policy","snapshot","profile_get","profile_put","backup_get","backup_put","sync","friend_request","friend_accept","friends","leaderboard","raids","raid_claim","events","revive","issue_run","issue_raid","submit_run","run_status","abandon_run"];
   if(!allowed.includes(action))return bad();
   if(!bearer)return fail();
+  if(action==="profile_put"&&!validProfile(payload))return bad();
   const result=await rpc("aa_game",{p_token_hash:await sha(bearer),p_action:action,p_payload:payload});
   return reply(result.code==="unauthorized"?401:result.ok===true?200:409,result);
  }catch{ // Never log credentials, request bodies or privileged responses.

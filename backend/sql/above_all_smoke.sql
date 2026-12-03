@@ -13,6 +13,26 @@ begin
  if x->>'code'<>'policy_unavailable' then raise exception 'default policy must remain unpublished'; end if;
  b:=public.aa_auth_finish('register','qat01',null,null,salt,h,null,rec,repeat('e',64));
  if b->>'ok'<>'false' then raise exception 'duplicate account'; end if;
+ x:=public.aa_game(t,'profile_put','{"display_name":"Sky Pilot","emblem":"mech","avatar_png":""}');
+ if x->>'ok' is distinct from 'true' then raise exception 'identity insert'; end if;
+ if public.aa_game(t,'profile_get','{}')#>>'{profile,display_name}' is distinct from 'Sky Pilot'
+  then raise exception 'identity read'; end if;
+ x:=public.aa_game(t,'backup_put','{"expected_revision":0,"journal":{"version":1,"coins":1234}}');
+ if x->>'revision' is distinct from '1' then raise exception 'backup insert'; end if;
+ x:=public.aa_game(t,'backup_put','{"expected_revision":0,"journal":{"version":1,"coins":456}}');
+ if x->>'code' is distinct from 'backup_conflict' then raise exception 'stale backup write accepted'; end if;
+ x:=public.aa_game(t,'backup_put','{"expected_revision":1,"journal":{"version":1,"coins":2345}}');
+ if x->>'revision' is distinct from '2' then raise exception 'backup revision'; end if;
+ if public.aa_game(t,'backup_get','{}')#>>'{backup,journal,coins}' is distinct from '2345'
+  then raise exception 'wrong backup version'; end if;
+ if has_table_privilege('authenticated','aa_private.player_profiles','SELECT')
+  or has_table_privilege('anon','aa_private.practice_backups','SELECT')
+  then raise exception 'private profile or backup table exposed'; end if;
+ b:=public.aa_auth_finish('register','qat02',null,null,salt,h,null,repeat('1',64),repeat('2',64));
+ if b->>'ok' is distinct from 'true' then raise exception 'second account registration'; end if;
+ if public.aa_game(repeat('2',64),'profile_get',jsonb_build_object('player_id',a->>'id'))->'profile' is distinct from '{}'::jsonb
+  or public.aa_game(repeat('2',64),'backup_get','{}')->'backup' is distinct from '{}'::jsonb
+  then raise exception 'cross-account data access'; end if;
  x:=public.aa_game(t,'sync','{"events":[{"id":"run1","kind":"run_summary","coins":999999}]}');
  if x#>>'{receipts,0,status}'<>'practice_only' then raise exception 'practice receipt'; end if;
  x:=public.aa_game(t,'sync','{"events":[{"id":"run1","kind":"run_summary","coins":999998}]}');
@@ -47,6 +67,8 @@ begin
  if exists(select 1 from aa_private.accounts where username='qat01')
   or exists(select 1 from aa_private.sessions where token_hash=t)
   or exists(select 1 from aa_private.sync_events where event_id='run1')
+  or exists(select 1 from aa_private.player_profiles)
+  or exists(select 1 from aa_private.practice_backups)
   then raise exception 'account data survived deletion'; end if;
 end $$;
 rollback;

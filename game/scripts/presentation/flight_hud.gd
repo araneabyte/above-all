@@ -1,6 +1,7 @@
 extends Control
 # Minimal arcade HUD: local profile, previous best score, earned coins. No in-flight pause button.
 # Timed raids/trials retain the essential clock, not a dashboard.
+var avatar_texture: Texture2D
 var best: int=0
 var coins: int=0
 var remaining_seconds: int=-1
@@ -29,9 +30,11 @@ func _draw() -> void:
 	draw_circle(avatar,19,Color("#7292a3"))
 	draw_circle(avatar+Vector2(0,-6),6,Color("#f2e1c2"))
 	draw_arc(avatar+Vector2(0,12),11,PI,TAU,24,Color("#f2e1c2"),8,true)
+	if avatar_texture!=null:
+		draw_texture_rect(avatar_texture,Rect2(avatar-Vector2(17,17),Vector2(34,34)),false)
 	draw_arc(avatar,20,0,TAU,32,Color("#d9bc79"),2,true)
-	draw_string_outline(font,Vector2(52,15),"LAST HIGH SCORE",HORIZONTAL_ALIGNMENT_LEFT,-1,11,3,Color("#241b12"))
-	draw_string(font,Vector2(52,15),"LAST HIGH SCORE",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#fff0d2"))
+	draw_string_outline(font,Vector2(52,15),"BEST",HORIZONTAL_ALIGNMENT_LEFT,-1,11,3,Color("#241b12"))
+	draw_string(font,Vector2(52,15),"BEST",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#fff0d2"))
 	var score_text:=str(best)
 	var score_size:=24
 	while score_size>12 and font.get_string_size(score_text,HORIZONTAL_ALIGNMENT_LEFT,-1,score_size).x>145.0:

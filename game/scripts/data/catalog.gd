@@ -16,6 +16,14 @@ const CHARACTERS = [
 	{"id":"rebound","name":"Rebound","role":"Returning blade","price":280,"gate":1700,"color":"#f4a7bc"},
 	{"id":"festival","name":"Festival","role":"Five star drops trigger rush","price":200,"gate":1100,"color":"#ffc780"}
 ]
+const ANIMALS := {
+	"mouse":"Charges a three-shot homing burst and briefly speeds up Guardian fire.",
+	"cat":"Widens Guardian shots by 8% and grants a 5% chance for a critical hit.",
+	"dog":"Basic strikes hit a nearby enemy. Its bark briefly boosts Guardian damage.",
+	"bird":"Improves steering by 5% and reduces the Guardian hit radius by 8%.",
+	"capybara":"Fires bubbles while asleep. An extra heart and a one-use emergency shield protect the Guardian."
+}
+const ANIMAL_COLORS := {"mouse":"#B39ACF","cat":"#EAAC69","dog":"#CC916F","bird":"#7FBCA8","capybara":"#BB9274"}
 const PETS = [
 	{"id":"spark","name":"Spark","role":"rapid","element":"fire","rarity":"Common"},
 	{"id":"wisp","name":"Wisp","role":"homing","element":"light","rarity":"Common"},
@@ -41,7 +49,12 @@ const PETS = [
 	{"id":"siren","name":"Siren","role":"charm","element":"light","rarity":"Epic"},
 	{"id":"moss","name":"Moss","role":"aura","element":"nature","rarity":"Rare"},
 	{"id":"bolt","name":"Bolt","role":"power","element":"fire","rarity":"Epic"},
-	{"id":"trine","name":"Trine","role":"triple","element":"shadow","rarity":"Epic"}
+	{"id":"trine","name":"Trine","role":"triple","element":"shadow","rarity":"Epic"},
+	{"id":"mouse","name":"Mouse","role":"mouse","element":"light","rarity":"Common"},
+	{"id":"cat","name":"Cat","role":"cat","element":"nature","rarity":"Common"},
+	{"id":"dog","name":"Dog","role":"dog","element":"fire","rarity":"Rare"},
+	{"id":"bird","name":"Bird","role":"bird","element":"nature","rarity":"Rare"},
+	{"id":"capybara","name":"Capybara","role":"capybara","element":"water","rarity":"Epic"}
 ]
 const BOSSES = [
 	{"name":"Storm Crown","pattern":"spread","weakness":"shadow"},
@@ -71,6 +84,19 @@ static func pet(id: String) -> Dictionary:
 		if item["id"] == id:
 			return item
 	return {}
+
+static func companion_description(spec: Dictionary) -> String:
+	return str(ANIMALS.get(spec["id"],{
+		"rapid":"Fires at a faster cadence.", "homing":"Shots steer toward visible enemies.",
+		"pierce":"Shots pass through multiple enemies.", "poison":"Hits apply damage over time.",
+		"boss":"Deals extra damage to bosses.", "multi":"Fires another angled shot.",
+		"loot":"Improves loot drops.", "clear":"Occasionally clears nearby hostile shots.",
+		"duration":"Extends timed boosts.", "magnet":"Improves pickup attraction.",
+		"quest":"Speeds up expeditions.", "spawn":"Draws out a reward-bearing enemy.",
+		"chill":"Shots slow enemies.", "charm":"Shots briefly immobilize enemies.",
+		"aura":"Slows nearby enemies.", "power":"Periodically fires a heavy meteor-breaking shot.",
+		"triple":"Fires two angled side shots."
+	}.get(spec["role"],"Fires alongside the Guardian.")))
 
 # Probability by rarity: Common 40%, Rare 45%, Epic 15%. Uniform within a tier.
 static func hatch_id(rng: RandomNumberGenerator) -> String:

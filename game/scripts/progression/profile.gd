@@ -4,6 +4,11 @@ const Catalog = preload("res://scripts/data/catalog.gd")
 const Receipts = preload("res://scripts/online/sync_receipts.gd")
 const Replay = preload("res://scripts/intelligence/run_replay.gd")
 const Intelligence = preload("res://scripts/intelligence/player_model.gd")
+const BACKUP_FIELDS := ["version","coins","energy","eggs","best","assist_best","legacy_best",
+	"legacy_assist_best","prior_collection_best","prior_collection_assist_best","revived_best","revived_assist_best",
+	"legacy_revived_best","legacy_revived_assist_best","score_ruleset","xp","owned","pets","settled","equipped",
+	"equipped_instances","character","quest","runs","history","records","totals","milestones","upgrades",
+	"seen_training","trials","crew_instances","crew_serial","crew_migrated"]
 const SAVE_PATH := "user://above_all_profile_v1.json"
 var path: String = SAVE_PATH
 var data: Dictionary = {}
@@ -31,7 +36,7 @@ const MILESTONES := [
 ]
 
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"master_volume":100,"music_volume":100,"sfx_volume":100,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"entry_seen":false,"local_name":"Player","local_avatar":"","local_emblem":"fairy","motion":true,"visual_effects":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"prior_collection_best":0,"prior_collection_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false,"aime_experiments":false,"aime_install_id":""}
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"master_volume":100,"music_volume":100,"sfx_volume":100,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"entry_seen":false,"local_name":"Player","local_avatar":"","local_emblem":"fairy","motion":true,"visual_effects":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"prior_collection_best":0,"prior_collection_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false,"aime_experiments":false,"aime_install_id":"","backup_scope":"","backup_revision":0,"reminders":true,"notice_keys":[]}
 
 func _read_snapshot(location: String) -> Dictionary:
 	if not FileAccess.file_exists(location):
@@ -169,8 +174,6 @@ func select_loadout(character_id: String,pet_ids: Array,assisted: bool) -> bool:
 	if units.size()!=2:
 		return false
 	var families:=_families(units)
-	if families[0]==families[1] and not str(families[0]).is_empty():
-		return false
 	var previous:=data.duplicate(true)
 	data["character"]=character_id
 	data["equipped"]=families
@@ -225,27 +228,52 @@ func _refresh_family(id: String) -> void:
 	data["pets"][id] = int(counts[0])+int(counts[1])+int(counts[2])
 	data["evolution"][id] = 3 if int(counts[2])>0 else (2 if int(counts[1])>0 else 1)
 
-func evolve(id: String) -> bool:
-	var pair:=evolution_pair(id)
+func evolve(id: String,uid: String = "") -> bool:
+	var pair:=evolution_pair(id,uid)
 	if pair.size()!=2:
 		return false
 	var previous:=data.duplicate(true)
 	var primary: Dictionary=data["crew_instances"][pair[0]]
 	var partner: Dictionary=data["crew_instances"][pair[1]]
-	var stage:=int(primary["stage"])
-	var matched:=int(primary["trait"])==int(partner["trait"])
-	primary["trait_bonus"]=25 if stage==1 and matched else (60 if stage==2 and matched and int(primary.get("trait_bonus",0))==25 else 0)
-	primary["stage"]=stage+1
-	primary["xp"]=XP_CAPS[stage-1]
+	var next := evolved_companion(primary,partner)
+	data["crew_instances"][pair[0]] = next
 	data["crew_instances"].erase(pair[1])
 	for i in range(2):
 		if data["equipped_instances"][i]==pair[1]:
-			data["equipped_instances"][i]=pair[0]
+			data["equipped_instances"][i] = "" if data["equipped_instances"].has(pair[0]) else pair[0]
 	_rebuild_family_projections()
 	if not commit(previous):
 		return false
-	last_evolved_stage=stage+1
+	last_evolved_stage=int(next["stage"])
 	return true
+
+func evolved_companion(primary: Dictionary,partner: Dictionary) -> Dictionary:
+	var next := primary.duplicate()
+	var stage := int(next["stage"])
+	var matched := int(next["trait"]) == int(partner["trait"])
+	next["trait_bonus"] = 25 if stage == 1 and matched else (60 if stage == 2 and matched and int(next.get("trait_bonus",0)) == 25 else 0)
+	next["stage"] = stage + 1
+	next["xp"] = XP_CAPS[stage-1]
+	return next
+
+func flight_guardian() -> String:
+	var id := str(data["character"])
+	if not is_dispatched(id):
+		return id
+	for item in data["owned"]:
+		if not is_dispatched(str(item)):
+			return str(item)
+	return "fairy"
+
+func flight_instances() -> Array:
+	var units: Array = data["equipped_instances"].duplicate()
+	for slot in range(units.size()):
+		if _instance_dispatched(str(units[slot])):
+			units[slot] = ""
+	return units
+
+func flight_families() -> Array:
+	return _families(flight_instances())
 
 func is_dispatched(id: String) -> bool:
 	return not id.is_empty() and (data["quest"].get("character","") == id or data["quest"].get("pets",[]).has(id))
@@ -262,8 +290,6 @@ func quest_action(now: int,character_id: String="",pets: Array=[],route: String=
 		if units.size()!=pets.size():
 			return false
 		var families:=_families(units)
-		if families.size()==2 and families[0]==families[1] and not str(families[0]).is_empty():
-			return false
 		var spec: Dictionary=EXPEDITIONS[route].duplicate(true)
 		var rate:=1.0+(1.0 if character_id=="scout" else 0.0)+0.25*Catalog.passive(families,"quest")
 		var duration:=ceili(float(spec["duration"])/rate)
@@ -344,7 +370,7 @@ func remove_online_account_data(scope: String) -> bool:
 	return commit(previous)
 
 func set_preference(key: String,value: bool) -> bool:
-	if not key in ["motion","visual_effects","seen_training","entry_seen"]:
+	if not key in ["motion","visual_effects","seen_training","entry_seen","assist","reminders"]:
 		return false
 	var previous:=data.duplicate(true)
 	data[key]=value
@@ -373,14 +399,111 @@ func set_volumes(master: int, music: int, sfx: int) -> bool:
 	return commit(previous)
 
 func set_local_avatar(value: String) -> bool:
-	if value.length()>180000:
+	if not _valid_avatar(value):
 		return false
-	if not value.is_empty():
-		var decoded:=Image.new()
-		if decoded.load_png_from_buffer(Marshalls.base64_to_raw(value))!=OK or decoded.get_size()!=Vector2i(128,128):
-			return false
 	var previous:=data.duplicate(true)
 	data["local_avatar"]=value
+	return commit(previous)
+
+func _valid_avatar(value: String) -> bool:
+	if value.is_empty():
+		return true
+	if value.length()>100000:
+		return false
+	var bytes := Marshalls.base64_to_raw(value)
+	if bytes.size()<33:
+		return false
+	if bytes.slice(0,24).hex_encode()!="89504e470d0a1a0a0000000d494844520000008000000080":
+		return false
+	var decoded := Image.new()
+	return decoded.load_png_from_buffer(bytes)==OK and decoded.get_size()==Vector2i(128,128)
+
+func profile_for_sync() -> Dictionary:
+	return {"display_name":data["local_name"],"emblem":data["local_emblem"],"avatar_png":data["local_avatar"]}
+
+func apply_online_profile(payload: Dictionary) -> bool:
+	var name := str(payload.get("display_name","")).strip_edges()
+	var emblem := str(payload.get("emblem",""))
+	var avatar := str(payload.get("avatar_png",""))
+	if name.is_empty() or name.length()>24 or name.contains("\n") or name.contains("\r"):
+		return false
+	if not emblem in ["fairy","mech","crossbreed","steampunk"] or not _valid_avatar(avatar):
+		return false
+	var previous := data.duplicate(true)
+	data["local_name"] = name
+	data["local_emblem"] = emblem
+	data["local_avatar"] = avatar
+	return commit(previous)
+
+func backup_payload() -> Dictionary:
+	var journal: Dictionary = {}
+	for key in BACKUP_FIELDS:
+		journal[key] = data[key]
+	return journal.duplicate(true)
+
+func backup_revision_for(scope: String) -> int:
+	return int(data["backup_revision"]) if data["backup_scope"]==scope else 0
+
+func record_backup(scope: String,revision: int) -> bool:
+	if scope.is_empty() or revision<1 or (not str(data["backup_scope"]).is_empty() and data["backup_scope"]!=scope):
+		return false
+	var previous := data.duplicate(true)
+	data["backup_scope"] = scope
+	data["backup_revision"] = revision
+	return commit(previous)
+
+func restore_backup(scope: String, backup: Dictionary) -> bool:
+	var journal: Variant = backup.get("journal")
+	var revision: Variant = backup.get("revision")
+	if scope.is_empty() or not data["pending_continuation"].is_empty() or not _whole_number(revision,1,1000000000):
+		return false
+	if not str(data["backup_scope"]).is_empty() and data["backup_scope"]!=scope:
+		return false
+	if not journal is Dictionary or not _valid_snapshot(journal) or not journal.get("crew_migrated",false):
+		return false
+	var empty := defaults()
+	var restored: Dictionary = {}
+	for key in BACKUP_FIELDS:
+		var value: Variant = journal.get(key)
+		if key=="settled":
+			if not value is Dictionary:
+				return false
+			restored[key] = value.duplicate()
+			restored[key].merge(data["settled"])
+		elif typeof(value)==typeof(empty[key]):
+			restored[key] = value
+		elif empty[key] is int and _whole_number(value,0,9007199254740991):
+			restored[key] = int(value)
+		else:
+			return false
+	for id in restored["owned"]:
+		if not id is String or Catalog.character(id)["id"]!=id:
+			return false
+	if not restored["owned"].has(restored["character"]):
+		return false
+	var quest: Dictionary = restored["quest"]
+	if not quest.is_empty() and (not EXPEDITIONS.has(quest.get("route")) or not _whole_number(quest.get("due"),0,9007199254740991)
+		or not quest.get("instances") is Array or not quest.get("pets") is Array or not quest.get("reward") is Dictionary):
+		return false
+	var previous := data.duplicate(true)
+	data.merge(restored,true)
+	data["backup_scope"] = scope
+	data["backup_revision"] = int(revision)
+	_rebuild_family_projections()
+	_ensure_score_version()
+	# Keep a manual restore point even after the automatic previous copy rotates.
+	if not _write_snapshot(path+".before_cloud_restore",JSON.stringify(previous)):
+		data = previous
+		return false
+	return commit(previous)
+
+func acknowledge_notice(key: String) -> bool:
+	if data["notice_keys"].has(key):
+		return false
+	var previous := data.duplicate(true)
+	data["notice_keys"].append(key)
+	if data["notice_keys"].size()>48:
+		data["notice_keys"].pop_front()
 	return commit(previous)
 
 func set_audio(sfx: bool, music: bool) -> bool:
@@ -574,24 +697,32 @@ func _award_instance_xp(uid: String,amount: int) -> void:
 	unit["xp"]=mini(int(XP_CAPS[int(unit["stage"])-1]),int(unit["xp"])+maxi(0,amount))
 	_rebuild_family_projections()
 
+func companion_power(unit: Dictionary) -> int:
+	var base := int(unit.get("stage",1)) + floori(float(companion_level(unit)-1)/5.0)
+	return maxi(1,roundi(float(base)*(1.0+float(unit.get("trait_bonus",0))/100.0)))
+
 func equipped_combat_stages() -> Dictionary:
-	var result: Dictionary={}
-	for uid in data["equipped_instances"]:
-		var unit: Dictionary=data["crew_instances"].get(str(uid),{})
+	var result: Dictionary = {}
+	var units := flight_instances()
+	for slot in range(units.size()):
+		var unit: Dictionary = data["crew_instances"].get(str(units[slot]),{})
 		if unit.is_empty():
 			continue
-		var family:=str(unit["family"])
-		var stage:=int(unit["stage"])
-		result[family]=stage
-		var base:=stage+floori(float(companion_level(unit)-1)/5.0)
-		result["power:"+family]=maxi(1,roundi(float(base)*(1.0+float(unit.get("trait_bonus",0))/100.0)))
+		var family := str(unit["family"])
+		var stage := int(unit["stage"])
+		result[family] = stage
+		result["power:"+family] = companion_power(unit)
+		result["slot:"+str(slot)] = stage
+		result["power:slot:"+str(slot)] = companion_power(unit)
 	return result
 
-func evolution_pair(family: String) -> Array:
+func evolution_pair(family: String,primary_uid: String = "") -> Array:
 	var best: Array=[]
 	var best_rating:=-1
 	for stage in [2,1]:
 		for uid in data["crew_instances"]:
+			if not primary_uid.is_empty() and uid != primary_uid:
+				continue
 			var unit: Dictionary=data["crew_instances"][uid]
 			if unit["family"]!=family or int(unit["stage"])!=stage or int(unit["xp"])<int(XP_CAPS[stage-1]) or _instance_dispatched(str(uid)):
 				continue
@@ -608,7 +739,7 @@ func evolution_pair(family: String) -> Array:
 func _ensure_score_version() -> void:
 	if data["score_ruleset"]==Replay.RULESET:
 		return
-	if str(data["score_ruleset"]) in ["flight-0.8.2","flight-0.8.3"]:
+	if str(data["score_ruleset"]) in ["flight-0.8.2","flight-0.8.3","flight-0.8.4"]:
 		data["prior_collection_best"]=maxi(int(data["prior_collection_best"]),int(data["best"]))
 		data["prior_collection_assist_best"]=maxi(int(data["prior_collection_assist_best"]),int(data["assist_best"]))
 	else:
@@ -653,7 +784,7 @@ func recover_pending_defeat() -> bool:
 	var pending: Dictionary=data["pending_continuation"]
 	if pending.is_empty():
 		return true
-	if not str(pending.get("ruleset","")) in [Replay.RULESET,"flight-0.8.2","flight-0.8.3"]:
+	if not str(pending.get("ruleset","")) in [Replay.RULESET,"flight-0.8.2","flight-0.8.3","flight-0.8.4"]:
 		return false
 	var id:=str(pending.get("id",""))
 	if id.is_empty() or not pending.get("pets") is Array or not pending.get("stats") is Dictionary:

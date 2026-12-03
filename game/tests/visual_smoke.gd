@@ -4,6 +4,7 @@ const SpriteBank = preload("res://scripts/presentation/sprite_bank.gd")
 const Effects = preload("res://scripts/presentation/combat_fx.gd")
 const Feedback = preload("res://scripts/presentation/flight_feedback.gd")
 const Benchmark = preload("res://scripts/intelligence/benchmark_bot.gd")
+const Combat = preload("res://scripts/combat/combat_world.gd")
 const Profile = preload("res://scripts/progression/profile.gd")
 var failures: int=0
 func _initialize() -> void:
@@ -53,17 +54,21 @@ func _test() -> void:
 	var game=scene.instantiate()
 	game.profile.path="user://above_all_visual_%s.json" % str(Time.get_ticks_usec())
 	root.add_child(game)
-	check(game.home_panel.visible and is_instance_valid(game.crew_preview),"home mounted")
-	check(game.crew_preview.art_id.begins_with("guardian_"),"crew preview")
-	check(game.character_picker.get_parent()!=game.menu,"loadout separated from home")
-	check(game.action_button.text=="Play","clear primary flight action")
+	check(game.home_panel.visible and game.home_panel.islands.size()==6 and not game.action_button.visible,"six shortcuts with no Play button")
+	_test_idle_layout(game)
+	_test_idle_input(game)
 	game._open_crew()
 	check(game.crew_dialog.visible,"crew screen available")
 	game.crew_dialog.hide()
-	game._open_collection()
-	check(game.shop_items.get_child_count()==13,"character index")
+	game._open_characters()
+	check(game.shop_items.get_child(0).get_child_count()==13,"Guardian portrait grid")
 	game._switch_collection(1)
-	check(game.shop_items.get_child_count()==25,"companion index")
+	check(game.shop_items.get_child(0).get_child_count()==30,"owned and locked companion portrait grid")
+	game._open_companion_detail("mouse")
+	check(game.detail_id=="mouse" and game.shop_dialog.visible,"locked animal can be inspected")
+	game._show_attack("","mouse",1,1)
+	check(game.attack_dialog.visible and game.attack_preview.world.pet_ids==["mouse"],"projectile preview uses combat loadout")
+	game.attack_dialog.hide()
 	game.shop_dialog.hide()
 	game._open_trials()
 	check(game.trial_items.get_child_count()==8,"all offline trial opponents available")
@@ -76,7 +81,7 @@ func _test() -> void:
 	check(game.flight_hud.best==int(game.profile.data["assist_best"] if game.combat.assisted else game.profile.data["best"]),"local high score reference")
 	game.combat.apply_boost("rush")
 	game._sync_hud()
-	check(game.flight_hud.remaining_seconds==-1 and not game.hud_back.visible and not game.boost_label.visible and not game.state_label.visible,"ordinary flight stays minimal during boosts")
+	check(game.flight_hud.remaining_seconds==-1 and not game.state_label.visible,"ordinary flight stays minimal during boosts")
 	game.combat.effects["rush"]=0
 	game._sync_hud()
 	check(game.flight_hud.coins==game.combat.coins,"coin counter follows actual collection")
@@ -102,6 +107,8 @@ func _test() -> void:
 		game._advance_flight(1.0/60.0)
 	check(training_steps==[0,1,2,3,4,5,6,7] and bool(game.profile.data["seen_training"]),"training completes through live controls and combat: "+str(training_steps))
 	check(int(game.profile.data["coins"])==0 and int(game.profile.data["runs"])==0 and game.profile.data["outbox"].is_empty(),"training cannot grant currency, records or online summaries")
+	check(game.guide_dialog.visible,"completed lesson opens equipment and ability guide")
+	game.guide_dialog.hide()
 	check(game.profile.set_volumes(41,30,0),"audio preferences save")
 	var restored:=Profile.new()
 	restored.path=game.profile.path
@@ -116,3 +123,56 @@ func _test() -> void:
 	if failures==0:
 		print("PASS: mobile presentation and benchmark tests")
 	quit(0 if failures==0 else 1)
+
+
+func _test_idle_layout(game) -> void:
+	var original: Rect2 = game.safe_bounds
+	for dimensions in [Vector2(480,854),Vector2(480,960),Vector2(480,1040),Vector2(480,1067),Vector2(480,1174),Vector2(641,854)]:
+		var pad := Vector2(8,32)
+		game.safe_bounds = Rect2((game.WORLD_SIZE-dimensions)*0.5+pad,dimensions-pad*2)
+		game._apply_safe_layout()
+		var previous := Rect2()
+		for island in game.home_panel.islands:
+			var box := Rect2(island.position,island.size)
+			check(game.safe_bounds.encloses(box),"island hitbox within safe insets "+str(dimensions))
+			check(not box.has_point(game.PLAYER_START),"islands outside crew")
+			check(not box.intersects(previous),"adjacent island bounds do not overlap")
+			previous = box
+		check(game.safe_bounds.encloses(Rect2(game.player_button.position,game.player_button.size)),"profile fits safe area")
+	game.safe_bounds = original
+	game._apply_safe_layout()
+
+func _test_idle_input(game) -> void:
+	var touch := InputEventScreenTouch.new()
+	touch.pressed = true
+	touch.index = 1
+	touch.position = game.PLAYER_START+game.position
+	game._unhandled_input(touch)
+	touch.pressed = false
+	game._unhandled_input(touch)
+	check(game.run.phase==game.RunState.Phase.READY,"ordinary tap does not fly")
+	touch.pressed = true
+	touch.position = Combat.companion_position(game.PLAYER_START,0)+game.position
+	game._unhandled_input(touch)
+	touch.pressed = false
+	game._unhandled_input(touch)
+	check(game.shop_dialog.visible and game.detail_id==game.profile.data["equipped_instances"][0],"tap companion opens its detail")
+	game.shop_dialog.hide()
+	touch.pressed = true
+	touch.position = Vector2(81,240)+game.position
+	game._unhandled_input(touch)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 1
+	drag.position = game.PLAYER_START+game.position
+	game._unhandled_input(drag)
+	check(game.run.phase==game.RunState.Phase.READY,"drag starting in island lane does not fly")
+	touch.position = game.PLAYER_START+game.position
+	game._unhandled_input(touch)
+	drag.position = game.PLAYER_START+Vector2(9,0)+game.position
+	game._unhandled_input(drag)
+	check(game.run.phase==game.RunState.Phase.READY,"small motion does not fly")
+	drag.position += Vector2(29,0)
+	game._unhandled_input(drag)
+	check(game.tutorial!=null and game.player_position==game.PLAYER_START and game.target_position.x>game.PLAYER_START.x,
+		"first intentional drag enters training without teleport")
+	game._leave_flight()

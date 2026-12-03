@@ -267,3 +267,13 @@ The [implementation commit](https://github.com/araneabyte/above-all/commit/b4274
 | Art and effects | All 27 approved drop concepts packed, gem and chest states checked. Five procedural zones, raised-weapon Rush fallback, native splash and bounded effects. | Human readability checks, final environment/enemy art, additional combat VFX and final audio. |
 | Flight Lab | Isolated desktop debug session, spawn controls, preview, entity diagnostics, collision shapes and test coins/XP. Rehearsal verified with no online start or trial awards. | More tuning controls and a rendered device pass. |
 | Android | 0.8.5 code 16 arm64 debug APK exported and signature verified. All 12 Godot smoke suites and flight, Assist and raid simulations passed. | Emulator and physical-device sessions, sustained FPS and production signing. |
+
+
+## 0.8.6 application and flight update
+
+- Live idle field uses the equipped flight crew, six island shortcuts, a safe-area layout and intentional drag entry. The combat arena remains 480 × 854 in every portrait layout.
+- Guardian and companion grids, previews, independent equipment, upgrades and evolution use the existing practice journal. Store and inventory continue using earned coins and existing Mystic Fruit odds by rarity.
+- Eight bosses have sequenced moves and telegraphs. Phase 2 preserves in-flight threats and cancels incompatible attacks. The server and client share the new `flight-0.8.6` replay ruleset.
+- Mouse, Cat, Dog, Bird and Capybara join the existing companion pool. Same-family copies keep individual stages and XP. Capybara shares Crossbreed's bonus hit and has one short-lived emergency shield to limit stacking.
+- Previous 0.8.5 scores and continuation receipts are retained. Practice backups and private profiles are available in the dedicated staging schema. See [backend staging](BACKEND_STAGING.md) for the migration and remaining integration gates.
+- Remaining acceptance covers physical Android visuals, safe areas, touch, audio, the photo picker and notification delivery. Final art remains a separate deliverable. Closed-app notifications and hosted staging are still open.

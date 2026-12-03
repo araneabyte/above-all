@@ -25,6 +25,7 @@ SUITES = [
     ("visual_smoke", "PASS: mobile presentation and benchmark tests"),
     ("boss_pacing_smoke", "PASS: boss entrance, telegraph and victory pacing tests"),
     ("boost_smoke", "PASS: rush, blast and power-up mechanics tests"),
+    ("companion_smoke", "PASS: companion abilities, slot independence and 0.8.5 save migration"),
     ("aime_smoke", "PASS: AIME policy and continuation tests"),
 ]
 BAD = re.compile(r"SCRIPT ERROR|Parse Error|FAIL:|ERROR: Failed to load script|ObjectDB instances were leaked|resources still in use at exit", re.I)

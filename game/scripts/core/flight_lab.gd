@@ -123,7 +123,7 @@ func paint(canvas: Node2D) -> void:
 	if not hitboxes:
 		return
 	var world: RefCounted=game.combat
-	canvas.draw_arc(game.player_position,game.Combat.PLAYER_RADIUS,0,TAU,24,Color.WHITE,2)
+	canvas.draw_arc(game.player_position,world.player_radius(),0,TAU,24,Color.WHITE,2)
 	for group in [world.enemies,world.hostile,world.meteors]:
 		for item in group:
 			canvas.draw_arc(item["pos"],float(item["radius"]),0,TAU,18,Color("#ee987d"),2)

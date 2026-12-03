@@ -1,4 +1,4 @@
--- Above All v0.4.0 candidate schema. Not applied to a hosted project.
+-- Above All 0.8.6 candidate schema for a dedicated staging project.
 -- Use a dedicated disposable Supabase environment and generate migration via CLI.
 begin;
 create schema aa_private;
@@ -38,6 +38,20 @@ create table aa_private.aime_policy_envelopes (
 alter table aa_private.aime_policy_envelopes enable row level security;
 revoke all on aa_private.aime_policy_envelopes from public,anon,authenticated;
 grant select on aa_private.aime_policy_envelopes to service_role;
+
+create table aa_private.player_profiles (
+ account_id uuid primary key references aa_private.accounts(id) on delete cascade,
+ display_name text not null check(char_length(display_name) between 1 and 24),
+ emblem text not null check(emblem in ('fairy','mech','crossbreed','steampunk')),
+ avatar_png text not null default '' check(octet_length(avatar_png)<=100000)
+);
+-- Backups are private offline journals. No competitive action reads this data.
+create table aa_private.practice_backups (
+ account_id uuid primary key references aa_private.accounts(id) on delete cascade,
+ revision integer not null check(revision>0),
+ journal jsonb not null check(jsonb_typeof(journal)='object' and octet_length(journal::text)<=600000),
+ updated_at timestamptz not null default now()
+);
 
 create table aa_private.wallet (
  account_id uuid primary key references aa_private.accounts(id) on delete cascade,
@@ -225,7 +239,7 @@ grant execute on function aa_private.refresh_raid_energy(uuid) to service_role;
 
 create function public.aa_game(p_token_hash text,p_action text,p_payload jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
-declare uid uuid; target uuid; rid uuid; active_ruleset constant text := 'flight-0.8.4'; attempt aa_private.run_attempts%rowtype; r aa_private.raids%rowtype; run_mode text; deadline timestamptz; ev jsonb; eid text; old_payload jsonb; old_status text; receipts jsonb:='[]'::jsonb; rowcount integer; w aa_private.wallet%rowtype;
+declare uid uuid; target uuid; rid uuid; active_ruleset constant text := 'flight-0.8.6'; attempt aa_private.run_attempts%rowtype; r aa_private.raids%rowtype; run_mode text; deadline timestamptz; ev jsonb; eid text; old_payload jsonb; old_status text; receipts jsonb:='[]'::jsonb; rowcount integer; w aa_private.wallet%rowtype;
 begin
  if p_action='deactivate' then
   select s.account_id into uid from aa_private.sessions s join aa_private.accounts a on a.id=s.account_id and a.epoch=s.epoch
@@ -249,6 +263,53 @@ begin
  elsif p_action='snapshot' then
   select * into w from aa_private.refresh_raid_energy(uid);
   return jsonb_build_object('ok',true,'coins',w.coins,'energy',w.energy,'revision',w.revision,'characters',(select coalesce(jsonb_agg(character_id),'[]'::jsonb) from aa_private.character_ownership where account_id=uid),'companions',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'family',family,'stage',stage,'xp',xp)),'[]'::jsonb) from aa_private.companions where account_id=uid));
+ elsif p_action='profile_get' then
+  return jsonb_build_object('ok',true,'player_id',uid,'profile',coalesce((
+   select jsonb_build_object('display_name',display_name,'emblem',emblem,'avatar_png',avatar_png)
+   from aa_private.player_profiles where account_id=uid),'{}'::jsonb));
+ elsif p_action='profile_put' then
+  if jsonb_typeof(p_payload->'display_name') is distinct from 'string'
+    or char_length(btrim(p_payload->>'display_name')) not between 1 and 24
+    or coalesce(p_payload->>'emblem','') not in ('fairy','mech','crossbreed','steampunk')
+    or jsonb_typeof(p_payload->'avatar_png') is distinct from 'string'
+    or octet_length(p_payload->>'avatar_png')>100000 then
+   return jsonb_build_object('ok',false,'code','invalid_profile');
+  end if;
+  if not aa_private.take_budget('profile:'||uid::text,30,3600) then
+   return jsonb_build_object('ok',false,'code','try_later');
+  end if;
+  insert into aa_private.player_profiles(account_id,display_name,emblem,avatar_png)
+   values(uid,btrim(p_payload->>'display_name'),p_payload->>'emblem',p_payload->>'avatar_png')
+  on conflict(account_id) do update set display_name=excluded.display_name,emblem=excluded.emblem,avatar_png=excluded.avatar_png;
+  return jsonb_build_object('ok',true,'player_id',uid);
+ elsif p_action='backup_get' then
+  return jsonb_build_object('ok',true,'backup',coalesce((
+   select jsonb_build_object('revision',revision,'journal',journal,'updated_at',updated_at)
+   from aa_private.practice_backups where account_id=uid),'{}'::jsonb));
+ elsif p_action='backup_put' then
+  if jsonb_typeof(p_payload->'journal') is distinct from 'object'
+    or (p_payload->'journal'->'version') is distinct from '1'::jsonb
+    or octet_length((p_payload->'journal')::text)>600000
+    or jsonb_typeof(p_payload->'expected_revision') is distinct from 'number'
+    or coalesce(p_payload->>'expected_revision','') !~ '^[0-9]{1,9}$' then
+   return jsonb_build_object('ok',false,'code','invalid_backup');
+  end if;
+  if not aa_private.take_budget('backup:'||uid::text,30,3600) then
+   return jsonb_build_object('ok',false,'code','try_later');
+  end if;
+  rowcount:=(p_payload->>'expected_revision')::integer;
+  if rowcount=0 then
+   insert into aa_private.practice_backups(account_id,revision,journal)
+    values(uid,1,p_payload->'journal') on conflict(account_id) do nothing
+    returning jsonb_build_object('revision',revision) into ev;
+  else
+   update aa_private.practice_backups
+    set journal=p_payload->'journal',revision=revision+1,updated_at=now()
+    where account_id=uid and revision=rowcount
+    returning jsonb_build_object('revision',revision) into ev;
+  end if;
+  if ev is null then return jsonb_build_object('ok',false,'code','backup_conflict'); end if;
+  return ev || jsonb_build_object('ok',true);
  elsif p_action='sync' then
   if jsonb_typeof(p_payload->'events') is distinct from 'array' or jsonb_array_length(p_payload->'events')>50 then return jsonb_build_object('ok',false,'code','invalid_batch'); end if;
   for ev in select value from jsonb_array_elements(p_payload->'events') loop
@@ -322,7 +383,25 @@ begin
  elsif p_action='friends' then
   return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(jsonb_build_object('username',a.username,'status',f.status,'incoming',f.recipient=uid)),'[]'::jsonb) from aa_private.friends f join aa_private.accounts a on a.id=case when f.requester=uid then f.recipient else f.requester end where uid in(f.requester,f.recipient) and a.deactivated_at is null));
  elsif p_action='leaderboard' then
-  return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(to_jsonb(q) order by q.score desc,q.username),'[]'::jsonb) from (select a.username,max(t.score) as score from aa_private.run_attempts t join aa_private.accounts a on a.id=t.account_id where a.deactivated_at is null and t.status='verified' and t.mode='challenge' and t.ruleset=active_ruleset group by a.username order by score desc,a.username limit 100) q));
+  with best as (
+   select t.account_id,max(t.score) as score
+   from aa_private.run_attempts t join aa_private.accounts a on a.id=t.account_id
+   where a.deactivated_at is null and t.status='verified' and t.mode='challenge' and t.ruleset=active_ruleset
+   group by t.account_id
+  ), ranked as (
+   select b.account_id,b.score,rank() over(order by b.score desc) as position
+   from best b
+  ), board as (
+   select a.username,coalesce(p.display_name,a.username) as display_name,
+    coalesce(p.emblem,'fairy') as emblem,r.score,r.position
+   from ranked r join aa_private.accounts a on a.id=r.account_id
+   left join aa_private.player_profiles p on p.account_id=r.account_id
+   order by r.position,a.username limit 100
+  )
+  select jsonb_build_object('ok',true,'items',coalesce((select jsonb_agg(to_jsonb(b) order by b.position,b.username) from board b),'[]'::jsonb),
+    'your_rank',(select position from ranked where account_id=uid),
+    'your_score',(select score from ranked where account_id=uid)) into ev;
+  return ev;
  elsif p_action='raids' then
   select * into w from aa_private.refresh_raid_energy(uid);
   return jsonb_build_object('ok',true,'energy',w.energy,'items',(select coalesce(jsonb_agg(to_jsonb(r2) order by r2.ends_at),'[]'::jsonb) from (select listed.id,listed.title,listed.boss_slot,listed.hp,listed.max_hp,listed.ends_at,listed.reward_coins,

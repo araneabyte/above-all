@@ -17,7 +17,7 @@ const BOSS_ALERT_TICKS: int = 90
 const BOSS_ENTRY_TICKS: int = 90
 const BOSS_RECOVERY_TICKS: int = 190
 const BOSS_DEATH_TICKS: int = 66
-const BOSS_PHASE_TICKS: int = 54
+const BOSS_PHASE_TICKS: int = 36
 const RANKED_TICKS: int = 18000
 const RAID_TICKS: int = 3600
 const STEER_SPEED: float = 1740.0
@@ -81,6 +81,13 @@ var pet_stages: Dictionary = {}
 var permanent_damage: int = 0
 var assisted: bool = false
 var spare_life: bool = false
+var capy_heart := false
+var capy_shield_used := false
+var mouse_charge: Array[int] = []
+var companion_active: Array[int] = []
+var shot_clock := 800
+var bark_remainder := 0
+var critical_rng := RandomNumberGenerator.new()
 var charge: int = 0
 var rng := RandomNumberGenerator.new()
 var ticks: int = 0
@@ -97,6 +104,7 @@ var drops: Array[Dictionary] = []
 
 func reset(seed_value: int) -> void:
 	rng.seed = seed_value
+	critical_rng.seed = seed_value ^ 0xAD763A
 	festival_stars = 0
 	bosses_defeated = 0
 	boss_damage = 0
@@ -130,6 +138,14 @@ func reset(seed_value: int) -> void:
 	next_boss_wave = 6
 	hostile.clear()
 	spare_life = character_id == "crossbreed"
+	capy_heart = pet_ids.has("capybara") and not spare_life
+	capy_shield_used = false
+	shot_clock = 800
+	bark_remainder = 0
+	mouse_charge.resize(pet_ids.size())
+	mouse_charge.fill(0)
+	companion_active.resize(pet_ids.size())
+	companion_active.fill(-600)
 	charge = 0
 	ticks = 0
 	wave = 0
@@ -205,7 +221,10 @@ func rushing() -> bool:
 	return active("rush") or active("speed_rush")
 
 func steering_speed() -> float:
-	return RUSH_STEER_SPEED if rushing() else STEER_SPEED
+	return (RUSH_STEER_SPEED if rushing() else STEER_SPEED) * (1.05 if pet_ids.has("bird") else 1.0)
+
+func player_radius() -> float:
+	return PLAYER_RADIUS * (0.92 if pet_ids.has("bird") else 1.0)
 
 func invulnerable() -> bool:
 	return rushing() or active("blast") or active("grace")
@@ -303,16 +322,19 @@ func activate_skill() -> void:
 static func companion_position(player: Vector2,slot: int) -> Vector2:
 	return Vector2(clampf(player.x+(-COMPANION_OFFSET if slot==0 else COMPANION_OFFSET),COMPANION_SIZE.x*0.5,WIDTH-COMPANION_SIZE.x*0.5),player.y+4)
 
-func fire(p: Vector2, damage: int, role: String = "", element: String = "", velocity: Vector2 = Vector2(0,-780)) -> void:
+func fire(p: Vector2, damage: int, role: String = "", element: String = "", velocity: Vector2 = Vector2(0,-780), size_scale: float = 1.0, critical: bool = false) -> void:
 	if rushing():
 		return
-	shots.append({"pos":p,"damage":damage,"role":role,"element":element,"vel":velocity,"hits":[]})
+	shots.append({"pos":p,"damage":damage,"role":role,"element":element,"vel":velocity,"hits":[],"size_scale":size_scale,"critical":critical})
 
 func step(player: Vector2) -> void:
 	if defeated:
 		return
+	var travel := player.distance_to(last_player)
 	last_player=player
 	ticks += 1
+	if pet_ids.has("bird") and travel >= 20.0:
+		_mark_bird_wind()
 	if (raid_boss>=0 and ticks>=RAID_TICKS and boss_recovery==0) or (ranked and ticks>=RANKED_TICKS):
 		defeat_cause="time"
 		defeated=true
@@ -327,42 +349,11 @@ func step(player: Vector2) -> void:
 		_begin_boss_alert()
 		_step_boss_transition(player)
 		return
-	# No normal guardian or companion attacks during dash.
+	# No normal Guardian or companion attacks during dash.
 	if not rushing():
-		if ticks % FIRE_INTERVAL == 1:
-			var damage:=attack_level+(1 if character_id=="mech" else 0)
-			var role: String="pierce" if character_id=="glacier" else ""
-			var element: String="prismatic" if character_id=="spectrum" else ("water" if character_id=="glacier" else "")
-			if active("multi"):
-				fire(player+Vector2(-19,-21),damage,role,element)
-				fire(player+Vector2(19,-21),damage,role,element)
-			else:
-				fire(player+Vector2(0,-21),damage,role,element)
-			if character_id=="steampunk":
-				fire(player+Vector2(-28,-10),damage,"","",Vector2(-55,-780))
-				fire(player+Vector2(28,-10),damage,"","",Vector2(55,-780))
-		for slot in range(pet_ids.size()):
-			var id := str(pet_ids[slot])
-			var pet := Catalog.pet(id)
-			if pet.is_empty():
-				continue
-			var role := str(pet["role"])
-			var interval:=Tuning.companion_interval(role)
-			if ticks % interval == posmod(slot*3,interval):
-				var origin := companion_position(player,slot)
-				var d:=clampi(int(pet_stages.get("power:"+id,pet_stages.get(id,1))),1,50)
-				fire(origin,d,role,str(pet["element"]))
-				if role=="multi" or active("echo"):
-					fire(origin,d,role,str(pet["element"]),Vector2(80,-780))
-				if role=="triple":
-					for side in [-1,1]:
-						fire(origin,maxi(1,roundi(float(d)*0.5)),role,str(pet["element"]),Vector2(side*130,-780))
-			if role == "spawn" and ticks % 540 == slot*90 and ticks>=450 and boss.is_empty():
-				spawn_enemy(Vector2(rng.randf_range(50,430),-25),3,90,true,"lantern")
-			if role=="power" and ticks%300==slot*30:
-				fire(companion_position(player,slot),10*clampi(int(pet_stages.get("power:"+id,pet_stages.get(id,1))),1,50),"power",str(pet["element"]))
-			if role=="clear" and ticks%300==slot*30:
-				_clear_companion_cone(companion_position(player,slot))
+		_advance_companions(player)
+		fire_guardian(player)
+		fire_companions(player)
 	if boss.is_empty() and row_due:
 		spawn_row()
 	if ticks>=next_meteor_tick and boss.is_empty():
@@ -386,6 +377,120 @@ func step(player: Vector2) -> void:
 	if not defeated:
 		_collect_drops(player)
 
+func fire_guardian(player: Vector2) -> void:
+	if not pet_ids.has("mouse"):
+		if ticks % FIRE_INTERVAL != 1:
+			return
+	else:
+		if shot_clock < 800:
+			shot_clock += 105 + (15 if active("mouse_burst") else 0)
+			if shot_clock < 800:
+				return
+		shot_clock -= 800
+	var damage := attack_level + int(character_id == "mech")
+	if active("battle_bark"):
+		bark_remainder += damage
+		damage += bark_remainder / 10
+		bark_remainder %= 10
+	var role := "pierce" if character_id == "glacier" else ""
+	var element := "prismatic" if character_id == "spectrum" else ("water" if character_id == "glacier" else "")
+	var scale_factor := 1.08 if pet_ids.has("cat") else 1.0
+	var critical := pet_ids.has("cat") and critical_rng.randi_range(1,20)==1
+	if critical:
+		damage = roundi(damage * 1.5)
+		_mark_companion("cat")
+	if active("multi"):
+		fire(player+Vector2(-19,-21),damage,role,element,Vector2(0,-780),scale_factor,critical)
+		fire(player+Vector2(19,-21),damage,role,element,Vector2(0,-780),scale_factor,critical)
+	else:
+		fire(player+Vector2(0,-21),damage,role,element,Vector2(0,-780),scale_factor,critical)
+	if character_id=="steampunk":
+		for side in [-1,1]:
+			fire(player+Vector2(side*28,-10),damage,"","",Vector2(side*55,-780),scale_factor,critical)
+
+static func companion_interval(role: String) -> int:
+	return int({"mouse":24,"cat":27,"dog":38,"bird":28,"capybara":45}.get(role,Tuning.companion_interval(role)))
+
+static func basic_companion_damage(id: String, power: int) -> int:
+	return maxi(1,power / 2) if Catalog.ANIMALS.has(id) else power
+
+func companion_stage(slot: int) -> int:
+	var id := str(pet_ids[slot])
+	return int(pet_stages.get("slot:"+str(slot),pet_stages.get(id,1)))
+
+func companion_power(slot: int) -> int:
+	var id := str(pet_ids[slot])
+	return clampi(int(pet_stages.get("power:slot:"+str(slot),pet_stages.get("power:"+id,companion_stage(slot)))),1,50)
+
+func fire_companions(player: Vector2) -> void:
+	for slot in range(pet_ids.size()):
+		var id := str(pet_ids[slot])
+		var pet := Catalog.pet(id)
+		if pet.is_empty():
+			continue
+		var role := str(pet["role"])
+		var interval:=companion_interval(role)
+		if ticks % interval == posmod(slot*3,interval):
+			var origin := companion_position(player,slot)
+			var d := basic_companion_damage(id, companion_power(slot))
+			if id == "capybara":
+				if companion_state(slot) != "activation":
+					fire(origin+Vector2(0,-13),d,role,"bubble",Vector2(0,-430))
+				continue
+			fire(origin,d,role,str(pet["element"]))
+			if role=="multi" or active("echo"):
+				fire(origin,d,role,str(pet["element"]),Vector2(80,-780))
+			if role=="triple":
+				for side in [-1,1]:
+					fire(origin,maxi(1,roundi(float(d)*0.5)),role,str(pet["element"]),Vector2(side*130,-780))
+		if role == "spawn" and ticks % 540 == slot*90 and ticks>=450 and boss.is_empty():
+			spawn_enemy(Vector2(rng.randf_range(50,430),-25),3,90,true,"lantern")
+		if role=="power" and ticks%300==slot*30:
+			fire(companion_position(player,slot),10*companion_power(slot),"power",str(pet["element"]))
+		if role=="clear" and ticks%300==slot*30:
+			_clear_companion_cone(companion_position(player,slot))
+
+func _advance_companions(player: Vector2) -> void:
+	for slot in range(pet_ids.size()):
+		var id := str(pet_ids[slot])
+		var age := ticks - companion_active[slot]
+		if id == "mouse" and age > 210:
+			mouse_charge[slot] += 1
+			if mouse_charge[slot] >= 360:
+				mouse_charge[slot] = 0
+				companion_active[slot] = ticks
+				effects["mouse_burst"] = 180
+				for side in [-1,0,1]:
+					fire(companion_position(player,slot),basic_companion_damage(id,companion_power(slot)),
+						"homing","light",Vector2(side*125,-730))
+		elif id == "dog" and age >= 300 and ticks >= 320:
+			companion_active[slot] = ticks
+			effects["battle_bark"] = 240
+			bark_remainder = 0
+
+func _mark_bird_wind() -> void:
+	for slot in range(pet_ids.size()):
+		if pet_ids[slot] == "bird" and ticks - companion_active[slot] >= 56:
+			companion_active[slot] = ticks
+
+func _mark_companion(id: String) -> void:
+	for slot in range(pet_ids.size()):
+		if pet_ids[slot] == id:
+			companion_active[slot] = ticks
+
+func companion_state(slot: int) -> String:
+	var age := ticks - companion_active[slot]
+	var duration := int({"mouse":180,"dog":240,"cat":27,"bird":35,"capybara":54}.get(pet_ids[slot],0))
+	if duration == 0:
+		return "flight"
+	if age < 12 or (pet_ids[slot] == "capybara" and age < 32):
+		return "activation"
+	if age < duration:
+		return "empowered"
+	if age < duration + 16:
+		return "recovery"
+	return "flight"
+
 func _move_entities(player: Vector2) -> void:
 	var rate := 2.4 if rushing() else (0.45 if active("slow") else 1.0)
 	for i in range(enemies.size()-1,-1,-1):
@@ -396,7 +501,9 @@ func _move_entities(player: Vector2) -> void:
 			var slot:=int(e["split_slot"])
 			var target:=_fragment_anchor(depth,slot)
 			target.y+=sin(float(ticks-int(e.get("born",ticks)))*0.036)*35.0
-			target.x+=sin(float(ticks)*0.025+slot)*8.0
+			target.x+=sin(float(ticks)*0.035+slot)*14.0
+			if ticks < int(e.get("dive_until",0)):
+				target.y += 58.0
 			e["pos"]=p.move_toward(target,3.0*rate)
 			e["flash"]=maxi(0,int(e["flash"])-1)
 			continue
@@ -606,98 +713,176 @@ func _update_boss(player: Vector2) -> void:
 	var late:=boss_count>=5
 	var index:=int(boss.get("attack_index",0))
 	var interval:=Tuning.boss_interval(pattern,boss_count,phase_two,assist_relief if assisted else 0.0)
+	if pattern=="labyrinth" and phase_two:
+		interval=maxi(interval,106)
 	var opening:=mini(interval,_boss_opening_ticks()) if cinematic_boss else interval
 	var beat:=posmod(boss_ticks-opening,interval)
 	# Before the first tell, don't show the previous cycle's warning.
 	if boss_ticks<opening-24:
 		beat=0
 	var target_y:=BOSS_ARENA_Y
-	if pattern=="split":
-		target_y+=sin(float(beat)/float(interval)*PI)*55.0
-	elif pattern=="mechanical":
-		target_y+=sin(float(boss_ticks)*0.012)*30.0
+	var drift := sin(float(boss_ticks)*0.018)*BOSS_DRIFT
+	match pattern:
+		"split":
+			target_y += sin(float(beat)/float(interval)*PI)*55.0
+			drift = sin(float(boss_ticks)*0.041)*BOSS_DRIFT
+		"arc","freeze":
+			drift = float(boss["attack_side"])*BOSS_DRIFT
+			target_y -= 18.0 if phase_two else 0.0
+		"ice":
+			target_y -= 32.0 * sin(float(beat)/float(interval)*PI)
+		"mechanical":
+			target_y += sin(float(boss_ticks)*0.028)*29.0
+		"labyrinth":
+			drift *= 0.5
+		"summon":
+			target_y -= 30.0
 	p.y=move_toward(p.y,target_y,2.8)
-	p.x=240.0+sin(float(boss_ticks)*0.018)*BOSS_DRIFT
+	p.x=move_toward(p.x,240.0+drift,2.5)
 	boss["pos"]=p
-	boss["warning"]=boss_ticks>=opening-24 and beat>=interval-24
-	boss["attack_age"]=maxi(0,int(boss["attack_age"])-1)
-	if beat==interval-24:
-		boss["target"]=player
+	var initial_tell := boss_ticks>=opening-24 and beat>=interval-24
+	var follow_tell := boss_ticks>=opening and (
+		(pattern=="labyrinth" and phase_two and beat>=25 and beat<51)
+		or (pattern=="freeze" and beat>=13 and beat<28)
+	)
+	boss["warning"] = initial_tell or follow_tell
+	boss["attack_age"] = maxi(0,int(boss["attack_age"])-1)
+	if beat == interval-24 and boss_ticks>=opening-24:
+		boss["target"] = player
+		boss["attack_side"] = 1 if index%2==0 else -1
 		if pattern=="labyrinth":
-			boss["lane"]=rng.randi_range(0,5)
-		if pattern=="arc":
-			boss["attack_side"]=rng.randi_range(0,1)*2-1 if late else (1 if index%2==0 else -1)
-	if beat!=0 or boss_ticks<opening:
+			boss["lane"] = rng.randi_range(1,4) if not phase_two else 1 + index%4
+	if pattern=="labyrinth" and phase_two and beat==25 and boss_ticks>=opening:
+		var current := int(boss["lane"])
+		boss["lane"] = current+1 if current<4 else current-1
+	if boss_ticks<opening:
 		return
-	boss["attack_age"]=20
-	boss["attack_index"]=index+1
-	var origin:=p+Vector2(0,76)
-	var target: Vector2=boss["target"]
-	var direction:=(target-origin).normalized()
+	if beat==0:
+		boss["attack_age"] = 20
+		boss["attack_index"] = index+1
+		_boss_attack(p,pattern,index,phase_two,late)
+	else:
+		_boss_followup(p,pattern,index-1,beat,phase_two)
+
+func _boss_attack(p: Vector2,pattern: String,index: int,phase_two: bool,late: bool) -> void:
+	var origin := p + Vector2(0,76)
+	var target: Vector2 = boss["target"]
+	var direction := (target-origin).normalized()
+	var side := int(boss["attack_side"])
 	match pattern:
 		"spread":
-			if index%2==0:
-				var count:=7 if late or phase_two else 5
-				for j in range(count):
-					emit_hostile(origin,Vector2.DOWN.rotated((float(j)-float(count-1)*0.5)*0.29)*185.0,late,7.0+float(j%3)*2.0,"spark")
-			else:
-				var count:=3 if late or phase_two else 2
-				for j in range(count):
-					emit_hostile(origin,direction.rotated((float(j)-float(count-1)*0.5)*0.14)*282.0,false,8.0,"ember")
+			match index%3:
+				0:
+					_fan(origin,Vector2.DOWN,7 if late or phase_two else 5,0.29,185.0,9.0,"spark")
+				1:
+					_fan(origin,direction,2,0.14,282.0,8.0,"ember")
+				2:
+					_fan(origin,Vector2.DOWN.rotated(side*0.39),3,0.22,215.0,8.0,"spark")
+			if phase_two and index%3==0:
+				emit_hostile(origin,direction*288.0,false,11.0,"ember")
 		"arc":
-			var part:=index%7
-			var side:=int(boss["attack_side"])
-			if part<4:
-				for j in range(5 if late or phase_two else 3):
-					emit_hostile(origin+Vector2(side*55,-18),Vector2.DOWN.rotated((float(j)*0.24+0.05)*side)*(164.0+j*14.0),false,8.0,"arc")
+			if index%3<2:
+				_fan(origin+Vector2(side*55,-18),Vector2.DOWN.rotated(side*0.3),3,0.21,193.0,9.0,"arc")
 			else:
-				var count:=6 if late or phase_two else (4 if part%2==0 else 3)
-				for j in range(count):
-					emit_hostile(origin,Vector2.DOWN.rotated((float(j)-float(count-1)*0.5)*0.26)*190.0,false,8.0,"arc")
+				_fan(origin,Vector2.DOWN,5,0.24,191.0,8.0,"arc")
 		"split":
 			if not bool(boss.get("split_active",false)):
-				for j in range(-1,2):
-					emit_hostile(origin,direction.rotated(float(j)*0.37)*197,false,8.0,"arc")
+				_fan(origin,direction,3,0.37,197.0,8.0,"arc")
 			else:
-				for enemy in enemies:
-					if enemy["kind"]=="fragment" and (int(enemy["split_slot"])+index)%2==0:
-						var fragment_pos: Vector2=enemy["pos"]
-						emit_hostile(fragment_pos,(target-fragment_pos).normalized()*170,false,7.0,"spark")
+				_fragment_volley(target,index)
 		"summon":
 			_ensure_spirits(p,index)
-			if index%3==2:
-				_zone(target,55.0 if phase_two else 42.0,54,60,"vortex")
+			if phase_two or index%3==2:
+				_zone(target,48.0 if phase_two else 42.0,52,55,"vortex")
+			if index%3==1:
+				_fan(origin,direction,3,0.27,176.0,8.0,"spirit_water")
 		"ice":
 			match index%3:
 				0:
-					var side:=1 if index%2==0 else -1
 					emit_hostile(origin,Vector2(side*155,148),false,14.0,"ice_seed")
-					if late or phase_two:
+					if phase_two or late:
 						emit_hostile(origin,Vector2(-side*155,148),false,14.0,"ice_seed")
 				1:
-					_zone(Vector2(target.x,HEIGHT-55),46.0,54,60,"ice_spire")
+					_zone(Vector2(target.x,HEIGHT-55),49.0,50,55,"ice_spire")
 				2:
-					warn_meteor(target.x,false,540.0)
+					warn_meteor(target.x,false,520.0)
+			if phase_two and index%3<2:
+				var opposite := clampf(target.x + (-125 if target.x > 240 else 125),50,430)
+				_zone(Vector2(opposite,HEIGHT-96),45.0,59,45,"ice_spire")
 		"freeze":
-			for j in range(-3,4):
-				emit_hostile(origin,Vector2.DOWN.rotated(float(j)*0.21)*157,false,9.0,"frost")
-			if phase_two:
-				_zone(Vector2(target.x,765),46.0,47,60,"ice_spire")
+			if index%2==0:
+				_fan(origin,Vector2.DOWN.rotated(side*0.22),5,0.21,169.0,9.0,"frost")
+			else:
+				_frost_barrier(1 if side<0 else 4)
 		"labyrinth":
-			for lane in range(6):
-				if lane!=int(boss["lane"]):
-					emit_hostile(Vector2(40+80*lane,400),Vector2(0,200),false,17.0,"solar")
+			_solar_volley(int(boss["lane"]))
 		"mechanical":
 			match index%3:
 				0:
-					for side in [-1,1]:
-						var muzzle:=origin+Vector2(side*45,0)
-						emit_hostile(muzzle,(target-muzzle).normalized()*310.0,false,10.0,"missile")
+					for wing in [-1,1]:
+						var muzzle := origin+Vector2(wing*45,0)
+						emit_hostile(muzzle,(target-muzzle).normalized()*255.0,false,10.0,"missile")
 				1:
-					emit_hostile(origin,Vector2(0,160),false,15.0,"drone")
+					emit_hostile(origin+Vector2(side*38,0),Vector2(0,155),false,15.0,"drone")
 				2:
-					for j in range(6 if late or phase_two else 4):
-						emit_hostile(origin,Vector2.DOWN.rotated((float(j)-2.0)*0.32+sin(float(index)*0.72)*0.25)*211.0,false,7.0,"spark")
+					_fan(origin,Vector2.DOWN.rotated(side*0.30),4,0.24,211.0,8.0,"spark")
+
+func _boss_followup(p: Vector2,pattern: String,index: int,beat: int,phase_two: bool) -> void:
+	var origin := p+Vector2(0,76)
+	var target: Vector2 = boss["target"]
+	var side := int(boss["attack_side"])
+	var aim := (target-origin).normalized()
+	match pattern:
+		"spread":
+			if index%3==1 and (beat==13 or (phase_two and beat==26)):
+				emit_hostile(origin,aim.rotated(side*0.08)*310.0,false,8.0,"ember")
+			elif index%3==2 and beat in [12,24,36]:
+				emit_hostile(origin,Vector2.DOWN.rotated(side*(0.45-float(beat)*0.023))*222.0,false,9.0,"spark")
+		"arc":
+			if (index%3==2 or phase_two) and beat in [16,32]:
+				_fan(origin,Vector2.DOWN.rotated(side*(0.45-beat*0.025)),3,0.23,208.0,8.0,"arc")
+		"split":
+			if beat==29 and phase_two:
+				_fragment_volley(target,index+1)
+		"summon":
+			if beat==26 and phase_two:
+				var opposite := Vector2(WIDTH-target.x,maxf(580.0,target.y-96))
+				if opposite.distance_to(target)>84.0:
+					_zone(opposite,38.0,44,45,"vortex")
+		"ice":
+			if beat==22 and index%3==0:
+				_fan(origin,Vector2.DOWN.rotated(-side*0.19),3,0.26,147.0,10.0,"frost")
+		"freeze":
+			if beat==28 and (phase_two or index%2==0):
+				_frost_barrier(4 if side<0 else 1)
+		"mechanical":
+			if beat==24 and (phase_two or index%3==2):
+				_fan(origin,Vector2.DOWN.rotated(-side*0.27),3,0.25,205.0,8.0,"spark")
+		"labyrinth":
+			if beat==51 and phase_two:
+				_solar_volley(int(boss["lane"]))
+
+func _fan(origin: Vector2, direction: Vector2, count: int, spacing: float, speed: float, radius: float, kind: String) -> void:
+	for i in range(count):
+		var angle := (float(i)-float(count-1)*0.5)*spacing
+		emit_hostile(origin,direction.rotated(angle)*speed,false,radius,kind)
+
+func _fragment_volley(target: Vector2,index: int) -> void:
+	for fragment in enemies:
+		if fragment["kind"]=="fragment" and (int(fragment["split_slot"])+index)%2==0:
+			var origin: Vector2 = fragment["pos"]
+			fragment["dive_until"] = ticks + 32
+			emit_hostile(origin,(target-origin).normalized()*188.0,false,8.0,"spark")
+
+func _frost_barrier(gap: int) -> void:
+	for lane in range(6):
+		if absi(lane-gap)>1:
+			emit_hostile(Vector2(40+80*lane,445),Vector2(0,168),false,21.0,"frost_wall")
+
+func _solar_volley(gap: int) -> void:
+	for lane in range(6):
+		if lane!=gap:
+			emit_hostile(Vector2(40+80*lane,420),Vector2(0,220),false,27.0,"solar")
 
 func _ensure_spirits(p: Vector2,index: int) -> void:
 	var roles:=["fire","wind","water"]
@@ -800,12 +985,17 @@ func _damage_boss(damage: int) -> void:
 		boss["phase"]=2
 		boss["warning"]=false
 		boss["attack_age"]=0
+		boss["attack_index"]=0
 		boss_phase_shift=BOSS_PHASE_TICKS
 		boss_ticks=0
-		hostile.clear()
-		zones.clear()
+		# Retain dangerous shots already in flight. Cancel unresolved spawns and tells.
+		for i in range(hostile.size()-1,-1,-1):
+			if hostile[i]["kind"] in ["ice_seed","drone"]:
+				hostile.remove_at(i)
+		for i in range(zones.size()-1,-1,-1):
+			if int(zones[i]["delay"])>0:
+				zones.remove_at(i)
 		warnings.clear()
-		meteors.clear()
 		if boss["pattern"]=="split":
 			boss["split_active"]=true
 			var left:=floori(float(next_hp)*0.5)
@@ -831,6 +1021,8 @@ func _finish_boss() -> void:
 	boss.clear()
 	hostile.clear()
 	zones.clear()
+	warnings.clear()
+	meteors.clear()
 	if cinematic_boss:
 		boss_recovery=BOSS_RECOVERY_TICKS
 	else:
@@ -923,7 +1115,7 @@ func _resolve_shots() -> void:
 			var ep: Vector2 = e["pos"]
 			if not _visible_target(ep):
 				continue
-			if Geometry2D.get_closest_point_to_segment(ep,previous,p).distance_squared_to(ep)>pow(float(e["radius"])+3,2):
+			if Geometry2D.get_closest_point_to_segment(ep,previous,p).distance_squared_to(ep)>pow(float(e["radius"])+3*float(s.get("size_scale",1.0)),2):
 				continue
 			if role == "pierce" and s["hits"].has(e["id"]):
 				continue
@@ -951,15 +1143,29 @@ func _resolve_shots() -> void:
 					e["frozen"] = 120
 			if int(e["hp"]) <= 0:
 				_kill_enemy(j)
+			if role == "dog":
+				_dog_splash(ep,int(s["damage"]),int(e["id"]))
 			hit = role != "pierce"
 			break
 		if not hit and not boss.is_empty() and boss_entry==0 and not bool(boss.get("split_active",false)):
 			var bp: Vector2 = boss["pos"]
-			if _visible_target(bp) and Geometry2D.get_closest_point_to_segment(bp,previous,p).distance_squared_to(bp)<=pow(float(boss["radius"])+3,2):
+			if _visible_target(bp) and Geometry2D.get_closest_point_to_segment(bp,previous,p).distance_squared_to(bp)<=pow(float(boss["radius"])+3*float(s.get("size_scale",1.0)),2):
 				_damage_boss(_boss_shot_damage(s))
 				hit = true
 		if hit or p.y < -25 or p.x < -30 or p.x > WIDTH+30:
 			shots.remove_at(i)
+
+func _dog_splash(origin: Vector2,damage: int,source_id: int) -> void:
+	for i in range(enemies.size()-1,-1,-1):
+		var target := enemies[i]
+		if int(target["id"]) == source_id or target["kind"] == "fragment":
+			continue
+		if _visible_target(target["pos"]) and origin.distance_squared_to(target["pos"]) <= 40.0*40.0:
+			target["hp"] = int(target["hp"]) - maxi(1,damage / 2)
+			target["flash"] = 4
+			if int(target["hp"]) <= 0:
+				_kill_enemy(i)
+			return
 
 func _poison_tick(e: Dictionary) -> bool:
 	if int(e.get("poison",0))<=0:
@@ -999,28 +1205,38 @@ func _take_hit(cause: String = "collision") -> void:
 		effects["shield"] = 0
 		effects["grace"] = 75
 		_clear_field()
-	elif spare_life:
+	elif spare_life or capy_heart:
+		var was_crossbreed := spare_life
 		spare_life = false
-		effects["grace"] = 90
-		_clear_field()
+		capy_heart = false
+		if pet_ids.has("capybara") and not capy_shield_used:
+			_mark_companion("capybara")
+			effects["capy_shield"] = 240
+		effects["grace"] = 90 if was_crossbreed else 55
+		if was_crossbreed:
+			_clear_field()
+	elif active("capy_shield"):
+		capy_shield_used = true
+		effects.erase("capy_shield")
+		effects["grace"] = 55
 	else:
 		defeated = true
 		defeat_cause=cause
 
 func _resolve_hazards(player: Vector2) -> void:
 	for z in zones:
-		if int(z["delay"]) <= 0 and player.distance_to(z["pos"]) <= float(z["radius"])+PLAYER_RADIUS:
+		if int(z["delay"]) <= 0 and player.distance_to(z["pos"]) <= float(z["radius"])+player_radius():
 			_take_hit(str(z.get("kind","hazard")))
 			return
 	if not boss.is_empty() and boss_entry==0 and not bool(boss.get("split_active",false)):
 		var p: Vector2 = boss["pos"]
-		if p.distance_squared_to(player) <= pow(float(boss["radius"])+PLAYER_RADIUS,2):
+		if p.distance_squared_to(player) <= pow(float(boss["radius"])+player_radius(),2):
 			_take_hit("boss")
 			return
 	for bucket in [[enemies,"enemy"],[meteors,"meteor"],[hostile,"projectile"]]:
 		for e in bucket[0]:
 			var p: Vector2 = e["pos"]
-			if p.distance_squared_to(player) <= pow(float(e["radius"])+PLAYER_RADIUS,2):
+			if p.distance_squared_to(player) <= pow(float(e["radius"])+player_radius(),2):
 				_take_hit(str(e.get("kind",bucket[1])))
 				return
 

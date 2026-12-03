@@ -6,6 +6,8 @@ var art_state: String
 var fallback: String
 var tint:=Color.WHITE
 var age: float=0.0
+var reduced_motion := false
+var fruit_rarity := "common"
 
 func show_clip(id: String,state: String,kind: String,color: Color) -> void:
 	art_id=id
@@ -16,7 +18,7 @@ func show_clip(id: String,state: String,kind: String,color: Color) -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
-	if is_visible_in_tree():
+	if is_visible_in_tree() and (not reduced_motion or (art_state in ["hatch","evolve"] and age<60.0)):
 		age+=delta*60.0
 		queue_redraw()
 
@@ -39,7 +41,7 @@ func _draw() -> void:
 	var kind:=fallback
 	var scale_factor:=1.0
 	if art_state=="hatch" and t<0.42:
-		var fruit: Texture2D=bank.approved_drop("fruit_common")
+		var fruit: Texture2D=bank.approved_drop("fruit_"+fruit_rarity)
 		if fruit!=null:
 			draw_texture_rect(fruit,Rect2(center-fit*0.38,fit*0.76),false)
 			return

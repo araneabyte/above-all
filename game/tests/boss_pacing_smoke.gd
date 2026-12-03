@@ -48,8 +48,13 @@ func _test() -> void:
 	check(int(c.boss["phase"])==1,"opening volley not erased by lethal damage")
 	for i in range(54):
 		c._update_boss(Vector2(240,700))
+	c.emit_hostile(Vector2(48,555),Vector2.DOWN*170,false,8,"spark")
+	c.emit_hostile(Vector2(75,565),Vector2.DOWN*170,false,8,"ice_seed")
+	c._zone(Vector2(220,680),35,40,32,"vortex")
 	c._damage_boss(99999)
 	check(not c.boss.is_empty() and int(c.boss["phase"])==2,"lethal hit cannot skip second phase")
+	check(c.hostile.any(func(shot: Dictionary) -> bool: return shot["pos"]==Vector2(48,555)),"compatible shot survives phase change")
+	check(not c.hostile.any(func(shot: Dictionary) -> bool: return shot["kind"]=="ice_seed") and c.zones.is_empty(),"pending attacks are cancelled on phase change")
 	c.boss_phase_shift=0
 	c._damage_boss(99999)
 	check(not c.boss.is_empty() and int(c.boss["hp"])==1,"second phase cannot die before opening volley")
@@ -81,7 +86,45 @@ func _test() -> void:
 	c._ensure_spirits(Vector2(240,345),0)
 	c._ensure_spirits(Vector2(240,345),1)
 	check(c.enemies.size()==2 and c.enemies[0]["spirit_role"]!=c.enemies[1]["spirit_role"],"persistent distinct spirits")
-	check(Replay.RULESET=="flight-0.8.4","new deterministic ruleset")
+	check(Replay.RULESET=="flight-0.8.6","new deterministic ruleset")
+	_all_boss_sequences()
 	if failures==0:
 		print("PASS: boss entrance, telegraph and victory pacing tests")
 	quit(0 if failures==0 else 1)
+
+
+func _all_boss_sequences() -> void:
+	var player := Vector2(240,700)
+	for slot in range(8):
+		var world := Combat.new()
+		world.configure("fairy",[],{},0,false,0.0,slot)
+		world.reset(32+slot)
+		world.boss_alert=0
+		world._spawn_boss(true)
+		world.boss_entry=0
+		world.boss["pos"]=Vector2(240,345)
+		for phase in [1,2]:
+			if phase==2:
+				world._damage_boss(100000)
+				check(world.boss.get("phase")==2,"boss reaches phase two: "+world.upcoming_boss_name())
+				for t in range(Combat.BOSS_PHASE_TICKS):
+					world._update_boss(player)
+				world.hostile.clear()
+				world.zones.clear()
+				world.warnings.clear()
+			var observed: Dictionary = {}
+			for t in range(430):
+				world.ticks += 1
+				world._move_entities(player)
+				world._update_boss(player)
+				world._update_zones()
+				for shot in world.hostile:
+					observed[shot["kind"]]=true
+				for zone in world.zones:
+					observed[zone["kind"]]=true
+				if not world.meteors.is_empty():
+					observed["meteor"]=true
+			check(int(world.boss["attack_index"])>=3 and not observed.is_empty(),
+				"%s phase %d keeps attacking through multiple sequences" % [world.upcoming_boss_name(),phase])
+			if slot in [0,3,4,5,6]:
+				check(observed.size()>=2,"multiple attack types: "+world.upcoming_boss_name())

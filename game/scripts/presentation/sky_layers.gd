@@ -1,7 +1,7 @@
 extends RefCounted
 
 const THEMES := [
-	["forest","#101e26","#27473a","#427153","#b7db9f","canopy"],
+	["forest","#C2EAE2","#E7F4E6","#73A693","#F6F4ED","canopy"],
 	["canyon","#2b222b","#573d39","#a5694c","#e5b885","ridge"],
 	["frost","#142d43","#396578","#63a4b4","#c1e7ec","shard"],
 	["volcanic","#27182b","#713a49","#af6255","#ffc081","ridge"],
@@ -9,7 +9,7 @@ const THEMES := [
 ]
 const FIELD := Vector2(480,854)
 
-static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, scroll: float, stage: int, next_stage_weight: float) -> void:
+static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, scroll: float, stage: int, next_stage_weight: float, bounds: Rect2 = Rect2(Vector2.ZERO, FIELD)) -> void:
 	var theme_data: Array=THEMES[posmod(stage,THEMES.size())]
 	var upcoming: Array=THEMES[posmod(stage+1,THEMES.size())]
 	var id: String=theme_data[0]
@@ -17,7 +17,7 @@ static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, s
 	var light:=Color(theme_data[2]).lerp(Color(upcoming[2]),next_stage_weight)
 	var foreground:=Color(theme_data[3]).lerp(Color(upcoming[3]),next_stage_weight)
 	var glow:=Color(theme_data[4]).lerp(Color(upcoming[4]),next_stage_weight)
-	var corners:=PackedVector2Array([Vector2.ZERO,Vector2(FIELD.x,0),FIELD,Vector2(0,FIELD.y)])
+	var corners:=PackedVector2Array([bounds.position,Vector2(bounds.end.x,bounds.position.y),bounds.end,Vector2(bounds.position.x,bounds.end.y)])
 	canvas.draw_polygon(corners,PackedColorArray([dark,dark,light,light]))
 	var whole:=floori(scroll)
 	var far_y:=fposmod(scroll*0.12,FIELD.y)
@@ -30,21 +30,23 @@ static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, s
 		for y in [far_y-FIELD.y,far_y]:
 			bank.paint(canvas,next_sky,"idle",whole,FIELD*0.5+Vector2(0,y),FIELD,Color(1,1,1,next_stage_weight))
 	var middle:=id+"_"+str(theme_data[5])
-	for i in range(4):
-		var origin:=Vector2(39 if i%2==0 else 441,fposmod(i*267.0+scroll*0.27,1068.0)-124.0)
+	for i in range(6):
+		var edge := bounds.position.x + 31.0 if i%2==0 else bounds.end.x - 31.0
+		var origin:=Vector2(edge,bounds.position.y+fposmod(i*267.0+scroll*0.27,bounds.size.y+248.0)-124.0)
 		if not bank.paint(canvas,middle,"idle",whole+i,origin,Vector2(224,155),Color(1,1,1,0.5)):
 			_landmark(canvas,origin,foreground,glow,str(theme_data[5]),i%2==0)
 	var has_motes: bool=bank.optional_texture("sky_mote","idle",0)!=null
 	for i in range(stars.size()):
 		var p:=stars[i]
-		p.y=fposmod(p.y+scroll*(0.35+float(i%3)*0.42),854)
+		p.x=bounds.position.x+p.x/FIELD.x*bounds.size.x
+		p.y=bounds.position.y+fposmod(p.y+scroll*(0.35+float(i%3)*0.42),bounds.size.y)
 		var size:=1.0+float(i%3)*0.4
 		if has_motes:
 			bank.paint(canvas,"sky_mote","idle",whole+i,p,Vector2.ONE*size*2,Color(glow,0.6))
 		else:
 			canvas.draw_circle(p,size,Color(glow,0.45))
 	for i in range(5):
-		var p:=Vector2(24 if i%2==0 else 456,fposmod(i*216.0+scroll*0.72,1080)-114)
+		var p:=Vector2(bounds.position.x + 24 if i%2==0 else bounds.end.x - 24,bounds.position.y+fposmod(i*216.0+scroll*0.72,bounds.size.y+228.0)-114)
 		if not bank.paint(canvas,"sky_cloud","idle",whole+i,p,Vector2(260,62),Color(glow,0.2)):
 			canvas.draw_set_transform(p,0,Vector2(1,0.22))
 			canvas.draw_circle(Vector2.ZERO,120,Color(glow,0.06))

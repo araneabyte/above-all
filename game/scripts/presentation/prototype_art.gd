@@ -33,6 +33,26 @@ static func enemy_shape(kind: String,color: String) -> String:
 	var shape:=str(silhouettes.get(kind,"M11 60L28 20 47 35 64 12 81 35 100 20 117 60 100 108 64 119 28 108Z"))
 	return '<path d="'+shape+'" fill="'+color+'" stroke="#f2d9e4" stroke-width="3"/><path d="M30 59L53 65 49 77 31 71M98 59L75 65 79 77 97 71" fill="#182133"/><path d="M47 90L64 81 81 90 64 101Z" fill="#fff0a5"/>'
 
+static func animal_shape(kind: String, color: String) -> String:
+	var ears := {
+		"mouse":'<circle cx="35" cy="37" r="19"/><circle cx="93" cy="37" r="19"/>',
+		"cat":'<path d="M28 49L28 17 53 37M100 49L100 17 75 37"/>',
+		"dog":'<path d="M40 29Q8 22 12 76Q31 87 42 55M88 29Q120 22 116 76Q97 87 86 55"/>',
+		"bird":'<path d="M38 53L7 42 20 75 46 84M90 53L121 42 108 75 82 84"/>',
+		"capybara":'<circle cx="37" cy="32" r="10"/><circle cx="91" cy="32" r="10"/>',
+		"capybara_sleep":'<circle cx="37" cy="32" r="10"/><circle cx="91" cy="32" r="10"/>'
+	}
+	var shapes := '<path d="M48 76L12 57 26 95 53 99M80 76L116 57 102 95 75 99" fill="#D6F1E9" stroke="#377380" stroke-width="3"/>'
+	shapes += '<g fill="'+color+'" stroke="#293D52" stroke-width="4">'+str(ears[kind])
+	shapes += '<ellipse cx="64" cy="81" rx="30" ry="34"/><rect x="32" y="35" width="64" height="60" rx="26"/></g>'
+	shapes += '<ellipse cx="64" cy="90" rx="20" ry="19" fill="#F5DCB0"/>'
+	if kind=="capybara_sleep":
+		shapes += '<path d="M43 61Q49 66 55 61M73 61Q79 66 85 61" fill="none" stroke="#293D52" stroke-width="4" stroke-linecap="round"/>'
+	else:
+		shapes += '<circle cx="49" cy="61" r="4" fill="#293D52"/><circle cx="79" cy="61" r="4" fill="#293D52"/>'
+	shapes += '<path d="M58 70H70L64 77Z" fill="#293D52"/>' if kind!="bird" else '<path d="M56 70H72L64 81Z" fill="#FFC95C"/>'
+	return shapes
+
 static func texture(kind: String, tint: Color, frame: int = 0) -> Texture2D:
 	var c := "#"+tint.to_html(false)
 	var body := ""
@@ -45,6 +65,8 @@ static func texture(kind: String, tint: Color, frame: int = 0) -> Texture2D:
 			body = '<path d="M50 58 L7 24 L18 82 L49 94 M78 58 L121 24 L110 82 L79 94" fill="'+c+'" stroke="#e9c7ff" stroke-width="3"/><path d="M19 48 L40 75 M109 48 L88 75" stroke="#fff" stroke-opacity=".5" stroke-width="3"/>'
 	if kind == "pet":
 		body = '<path d="M50 60 L8 22 L19 81 L53 91 M78 60 L120 22 L109 81 L75 91" fill="'+c+'" stroke="#f9f5e9" stroke-width="3"/><ellipse cx="64" cy="65" rx="29" ry="35" fill="'+c+'" stroke="#172946" stroke-width="4"/><path d="M48 35 L38 12 L60 30 M80 35 L90 12 L68 30" fill="#f2daaa"/><circle cx="54" cy="61" r="5" fill="#152136"/><circle cx="74" cy="61" r="5" fill="#152136"/>'
+	elif kind in ["mouse","cat","dog","bird","capybara","capybara_sleep"]:
+		body = animal_shape(kind,c)
 	elif kind == "boss":
 		body = '<path d="M7 58 L5 36 L26 42 L32 15 L50 29 L64 5 L78 29 L96 15 L102 42 L123 36 L121 58 L113 90 L92 110 L64 122 L36 110 L15 90 Z" fill="'+c+'" stroke="#f2d9b5" stroke-width="3"/><path d="M15 58 L43 40 L64 54 L85 40 L113 58 L100 91 L64 114 L28 91 Z" fill="#283047" stroke="'+c+'" stroke-width="2"/><path d="M23 62 L49 68 L43 82 L24 77 M105 62 L79 68 L85 82 L104 77" fill="#fff1a6"/><path d="M47 94 L64 83 L81 94 L64 109 Z" fill="#ffcf80"/><path d="M10 48 L32 51 M118 48 L96 51 M64 11 L64 37" stroke="#fff2c9" stroke-width="3" stroke-linecap="round"/>'
 	elif kind == "enemy":
