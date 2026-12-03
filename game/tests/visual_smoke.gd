@@ -57,23 +57,25 @@ func _test() -> void:
 	check(game.home_panel.visible and game.home_panel.islands.size()==6 and not game.action_button.visible,"six shortcuts with no Play button")
 	_test_idle_layout(game)
 	_test_idle_input(game)
+	_test_island_routes(game)
 	game._open_crew()
 	check(game.crew_dialog.visible,"crew screen available")
 	game.crew_dialog.hide()
 	game._open_characters()
-	check(game.shop_items.get_child(0).get_child_count()==13,"Guardian portrait grid")
+	check(game.collection_items.get_child(0).get_child_count()==13,"Guardian portrait grid")
 	game._switch_collection(1)
-	check(game.shop_items.get_child(0).get_child_count()==30,"owned and locked companion portrait grid")
+	check(game.collection_items.get_child(0).get_child_count()==30,"owned and locked companion portrait grid")
 	game._open_companion_detail("mouse")
-	check(game.detail_id=="mouse" and game.shop_dialog.visible,"locked animal can be inspected")
+	check(game.detail_id=="mouse" and game._current_screen()=="detail","locked animal can be inspected")
 	game._show_attack("","mouse",1,1)
 	check(game.attack_dialog.visible and game.attack_preview.world.pet_ids==["mouse"],"projectile preview uses combat loadout")
 	game.attack_dialog.hide()
-	game.shop_dialog.hide()
+	game._back_screen()
+	game._back_screen()
+	game._open_raids()
 	game._open_trials()
 	check(game.trial_items.get_child_count()==8,"all offline trial opponents available")
-	game.trial_dialog.hide()
-	game.start_run(42,2)
+	game._start_trial(2)
 	check(not game.online_run and game.combat.upcoming_boss_name()=="Fracture","trial opens offline")
 	check(game.profile.data["outbox"].is_empty(),"trial does not enqueue competitive data")
 	game.start_run(42)
@@ -156,8 +158,8 @@ func _test_idle_input(game) -> void:
 	game._unhandled_input(touch)
 	touch.pressed = false
 	game._unhandled_input(touch)
-	check(game.shop_dialog.visible and game.detail_id==game.profile.data["equipped_instances"][0],"tap companion opens its detail")
-	game.shop_dialog.hide()
+	check(game._current_screen()=="detail" and game.detail_id==game.profile.data["equipped_instances"][0],"tap companion opens its detail")
+	game._back_screen()
 	touch.pressed = true
 	touch.position = Vector2(81,240)+game.position
 	game._unhandled_input(touch)
@@ -176,3 +178,33 @@ func _test_idle_input(game) -> void:
 	check(game.tutorial!=null and game.player_position==game.PLAYER_START and game.target_position.x>game.PLAYER_START.x,
 		"first intentional drag enters training without teleport")
 	game._leave_flight()
+
+
+func _test_island_routes(game) -> void:
+	var expected := ["store", "events", "characters", "ranks", "quests", "raids"]
+	for index in range(expected.size()):
+		game.home_panel.islands[index].pressed.emit()
+		var id: String = expected[index]
+		check(game._current_screen()==id and not game.home_panel.visible, "%s replaces Home" % id)
+		for route in game.island_screens:
+			check(game.island_screens[route].visible == (route == id), "only the current destination is visible")
+		check(game.island_screens[id].size == game.field_bounds.size, "destination covers the viewport")
+		var press := InputEventScreenTouch.new()
+		press.pressed = true
+		press.position = game.PLAYER_START
+		var drag := InputEventScreenDrag.new()
+		drag.position = game.PLAYER_START + Vector2(60,0)
+		game._unhandled_input(press)
+		game._unhandled_input(drag)
+		game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		check(game.home_panel.visible and game.screen_stack.is_empty() and game.run.phase==game.RunState.Phase.READY,
+			"Android Back returns to idle flight")
+	game._open_store()
+	game._open_inventory()
+	game._open_fruit()
+	check(game.screen_stack==["store","inventory","fruit"],"fruit opening keeps its route history")
+	game.island_screens["fruit"].back_button.pressed.emit()
+	check(game._current_screen()=="inventory","header Back returns to the inventory")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(game._current_screen()=="store","Android Back returns to the store")
+	game._back_screen()

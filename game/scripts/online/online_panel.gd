@@ -1,11 +1,11 @@
 extends AcceptDialog
 const Client = preload("res://scripts/online/api_client.gd")
-const Catalog = preload("res://scripts/data/catalog.gd")
 const Replay = preload("res://scripts/intelligence/run_replay.gd")
 signal challenge_ready(spec: Dictionary)
 signal policy_envelope(envelope: Dictionary)
 signal account_authenticated
 signal session_changed
+signal destination_updated(action: String, data: Dictionary, message: String)
 var client: Client
 var profile: RefCounted
 var url: LineEdit
@@ -25,9 +25,6 @@ var restore_checked: bool=false
 var local_signout: bool=false
 var closing_scope := ""
 var other: LineEdit
-var raid_items: VBoxContainer
-var rank_items: VBoxContainer
-var view_scroll: ScrollContainer
 var next_activity_at := 0
 var activity_route := "events"
 var background_request := ""
@@ -35,7 +32,6 @@ var cloud_action: ConfirmationDialog
 var cloud_backup: Dictionary = {}
 var cloud_intent := ""
 var player_id := ""
-var bank: RefCounted
 signal journal_changed
 signal activity_received(kind: String, items: Array)
 var policy_button: Button
@@ -54,16 +50,14 @@ var active_scope: String=""
 var busy: bool=false
 var dev_online: bool=false
 
-func setup(owner_profile: RefCounted, sprites: RefCounted = null) -> void:
+func setup(owner_profile: RefCounted) -> void:
 	profile=owner_profile
-	bank=sprites
 	title="Account & online play"
 	size=Vector2i(438,740)
 	client=Client.new()
 	add_child(client)
 	client.completed.connect(_completed)
 	var scroll:=ScrollContainer.new()
-	view_scroll = scroll
 	scroll.custom_minimum_size=Vector2(406,650)
 	add_child(scroll)
 	var content:=VBoxContainer.new()
@@ -119,20 +113,13 @@ func setup(owner_profile: RefCounted, sprites: RefCounted = null) -> void:
 	online_buttons.append(_button(content,"Start Challenge",_issue))
 	online_buttons.append(_button(content,"Submit finished replay",_submit))
 	online_buttons.append(_button(content,"Check submitted run",_attempt_status))
-	online_buttons.append(_button(content,"Leaderboard",request_board))
-	rank_items=VBoxContainer.new()
-	content.add_child(rank_items)
 	other=_field(content,"Friend username")
 	other.max_length=6
 	var friends_row:=HBoxContainer.new()
 	content.add_child(friends_row)
 	for action in ["friend_request","friend_accept","friends"]:
 		online_buttons.append(_button(friends_row,{"friend_request":"Request","friend_accept":"Accept","friends":"Friends"}[action],_friend.bind(action)))
-	online_buttons.append(_button(content,"Active raids",_call.bind("raids",{})))
-	raid_items=VBoxContainer.new()
-	content.add_child(raid_items)
 	online_buttons.append(_button(content,"Abandon unsubmitted attempt",_discard_attempt))
-	online_buttons.append(_button(content,"Events",_call.bind("events",{})))
 	online_buttons.append(_button(content,"Sign out",_sign_out))
 	online_buttons.append(_button(content,"Deactivate account",_confirm_lifecycle.bind("deactivate")))
 	online_buttons.append(_button(content,"Permanently delete account",_confirm_lifecycle.bind("delete_account")))
@@ -191,8 +178,6 @@ func _refresh() -> void:
 	for button in online_buttons:
 		button.disabled=busy or not signed_in
 		button.visible=signed_in
-	raid_items.visible=signed_in and not busy
-	rank_items.visible=signed_in and not busy
 	url.editable=not signed_in and not busy
 	key.editable=url.editable
 	user.editable=url.editable
@@ -284,31 +269,6 @@ func _confirm_cloud_action() -> void:
 	cloud_backup={}
 	cloud_intent=""
 
-func _show_rankings(body: Dictionary) -> void:
-	for child in rank_items.get_children():
-		rank_items.remove_child(child)
-		child.queue_free()
-	var items: Array = body.get("items",[])
-	if items.is_empty():
-		_label(rank_items,"No verified ranked flights yet.")
-		return
-	var position: Variant = body.get("your_rank")
-	_label(rank_items,"Your rank %d · %d points" % [int(position),int(body.get("your_score",0))]
-		if position!=null else "Complete a ranked flight to place.")
-	for i in range(items.size()):
-		var entry: Dictionary = items[i]
-		var row := HBoxContainer.new()
-		rank_items.add_child(row)
-		var icon := TextureRect.new()
-		icon.custom_minimum_size=Vector2(32,32)
-		icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		if bank!=null:
-			var guardian := Catalog.character(str(entry.get("emblem","fairy")))
-			icon.texture=bank.object_texture("guardian_"+str(guardian["id"]),"flight",Color(guardian["color"]),0,str(guardian["id"]))
-		row.add_child(icon)
-		_label(row,"%d.  %s · %d" % [int(entry.get("position",i+1)),entry.get("display_name",entry.get("username","")),int(entry.get("score",0))])
-
 func poll_activity(now: int) -> void:
 	if visible or busy or client.token.is_empty() or now<next_activity_at:
 		return
@@ -324,14 +284,8 @@ func poll_activity(now: int) -> void:
 		activity_route = "events"
 		next_activity_at = now+300
 
-func request_board() -> void:
-	_call("leaderboard",{})
-
-func request_raids() -> void:
-	_call("raids",{})
-
-func request_events() -> void:
-	_call("events",{})
+func request_destination(action: String) -> void:
+	_call(action, {})
 
 func _call(action: String,payload: Dictionary) -> void:
 	if busy:
@@ -346,6 +300,8 @@ func _call(action: String,payload: Dictionary) -> void:
 				_refresh()
 				session_changed.emit()
 			_: status.text="Could not connect. Try again."
+		if action in ["leaderboard", "events", "raids"]:
+			destination_updated.emit(action, {}, status.text)
 		return
 	busy=true
 	status.text="Connecting…"
@@ -440,47 +396,10 @@ func _forget_session_view() -> void:
 	cloud_backup={}
 	cloud_intent=""
 	cloud_action.hide()
-	for child in rank_items.get_children():
-		rank_items.remove_child(child)
-		child.queue_free()
 	pending_record={}
 	pending_attempt=""
 	active_attempt=""
 	active_scope=""
-	_clear_raids()
-
-func _clear_raids() -> void:
-	for child in raid_items.get_children():
-		raid_items.remove_child(child)
-		child.queue_free()
-
-func _show_raids(items: Array,energy: int=0) -> void:
-	_clear_raids()
-	for item in items:
-		if not item is Dictionary:
-			continue
-		var id:=str(item.get("id",""))
-		var hp:=int(item.get("hp",0))
-		var max_hp:=maxi(1,int(item.get("max_hp",1)))
-		var damage:=int(item.get("your_damage",0))
-		var slot:=clampi(int(item.get("boss_slot",0)),0,Catalog.BOSSES.size()-1)
-		_label(raid_items,"%s  ·  %s" % [item.get("title","Raid"),Catalog.BOSSES[slot]["name"]])
-		var health:=ProgressBar.new()
-		health.max_value=max_hp
-		health.value=hp
-		health.show_percentage=false
-		health.custom_minimum_size.y=16
-		raid_items.add_child(health)
-		var ends:=str(item.get("ends_at","")).replace("T"," ").left(16)
-		_label(raid_items,"%d / %d HP  ·  Your damage %d\n%s" % [hp,max_hp,damage,("Closes "+ends+" UTC") if hp>0 else "Boss defeated"])
-		if bool(item.get("open",false)):
-			var join_button:=_button(raid_items,"Join raid · 1 energy" if energy>0 else "No raid energy",_issue_raid.bind(id))
-			join_button.disabled=energy<=0
-		elif hp==0 and damage>0:
-			var claimed:=bool(item.get("claimed",false))
-			var action:=_button(raid_items,"Reward claimed" if claimed else "Claim %d coins" % int(item.get("reward_coins",0)),_call.bind("raid_claim",{"raid_id":id}))
-			action.disabled=claimed
-	output.text="Raid energy: %d · regenerates every 20 min up to 7\n%s" % [energy,"No raids available." if items.is_empty() else "60-second attempts"]
 
 func _submit() -> void:
 	if pending_record.is_empty() or active_scope!=client.session_scope():
@@ -549,6 +468,8 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 			status.text="The service could not finish that request. Try again."
 			if dev_online:
 				output.text="%d · %s" % [code,error_code]
+		if action in ["leaderboard", "events", "raids"]:
+			destination_updated.emit(action, {}, status.text)
 		return
 	status.text=""
 	match action:
@@ -592,16 +513,10 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 				output.text="Attempt closed."
 			else:
 				status.text="Server closed the attempt. Local evidence could not be cleared."
-		"leaderboard":
-			_show_rankings(body)
-			view_scroll.ensure_control_visible.call_deferred(rank_items.get_child(0))
-			output.text=""
-		"raids":
-			var raids: Array = body.get("items",[])
-			_show_raids(raids,int(body.get("energy",0)))
-			if raid_items.get_child_count()>0:
-				view_scroll.ensure_control_visible.call_deferred(raid_items.get_child(0))
-			activity_received.emit("raids",raids)
+		"leaderboard", "raids", "events":
+			destination_updated.emit(action, body, "")
+			if action != "leaderboard":
+				activity_received.emit(action, body.get("items", []))
 		"profile_get":
 			player_id = str(body.get("player_id",""))
 			var identity: Dictionary = body.get("profile",{})
@@ -671,18 +586,6 @@ Player ID "+player_id
 				var summary:="Friend" if item.get("status")=="accepted" else ("Incoming request" if bool(item.get("incoming",false)) else "Request sent")
 				lines.append("%s  ·  %s" % [item.get("username",""),summary])
 			output.text="No friends or requests." if lines.is_empty() else "\n".join(lines)
-		"events":
-			var titles:=PackedStringArray()
-			var events: Array = body.get("items",[])
-			for item in events:
-				var ends:=str(item.get("ends_at",""))
-				var end_time:=Time.get_unix_time_from_datetime_string(ends.left(19)) - int(Time.get_unix_time_from_system())
-				var remainder := "%dh %dm left" % [maxi(0,end_time)/3600,maxi(0,end_time)%3600/60]
-				titles.append("%s · %s" % [item.get("title","Event"),remainder])
-			output.text="No events open." if titles.is_empty() else "
-".join(titles)
-			view_scroll.ensure_control_visible.call_deferred(output)
-			activity_received.emit("events",events)
 		_:
 			output.text="Saved."
 

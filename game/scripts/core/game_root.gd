@@ -32,6 +32,8 @@ const PLAYER_START := Vector2(240.0, 700.0)
 const MIN_POSITION := Vector2(24.0, 106.0)
 const MAX_POSITION := Vector2(456.0, 822.0)
 const DEFAULT_SEED := 20261201
+const ONLINE_ROUTES := {"events": "events", "ranks": "leaderboard", "raids": "raids"}
+const IslandScreen = preload("res://scripts/presentation/island_screen.gd")
 const STAR_COUNT := 64
 const PAST_TENSE := {"victory":"Boss defeated","time":"Time is up","meteor":"Struck by a meteor","boss":"Hit the boss","vortex":"Caught in a vortex","ice_spire":"Caught by an ice spire","impact":"Caught in a blast","normal":"Hit by a formation"}
 
@@ -90,18 +92,27 @@ var profile_status: Label
 var purchase_dialog: ConfirmationDialog
 var purchase_id: String=""
 var fruit_purchase: ConfirmationDialog
-var quest_dialog: AcceptDialog
-var trial_dialog: AcceptDialog
 var trial_items: VBoxContainer
 var quest_items: VBoxContainer
 var quest_refresh_at: int=-1
 var idle_checked_at: int=-1
 var quest_timer: Label
 var quest_claim: Button
-var collection_tabs: OptionButton
+var island_screens: Dictionary[String, IslandScreen] = {}
+var screen_stack: Array[String] = []
+var screen_offsets: Dictionary[String, int] = {}
+var online_feeds: Dictionary = {}
+var feed_errors: Dictionary = {}
+var pending_feed := ""
+var online_action_messages: Dictionary[String, String] = {}
+var collection_sections: Array[Button] = []
+var collection_offsets := [0, 0]
+var collection_filters := [0, 0]
+var collection_items: VBoxContainer
+var detail_items: VBoxContainer
+var fruit_revealed := false
 var collection_mode: int=0
 var collection_filter := 0
-var collection_controls: HBoxContainer
 var detail_id := ""
 var detail_is_companion := false
 var upgrade_ready_at := 0
@@ -112,12 +123,6 @@ var evolution_dialog: ConfirmationDialog
 var evolution_content: VBoxContainer
 var evolution_uid := ""
 var discovery_filter: OptionButton
-var collection_balance: Label
-var collection_back: Button
-var raid_dialog: AcceptDialog
-var raid_menu: VBoxContainer
-var ranks_button: Button
-var collection_scroll: ScrollContainer
 var reveal_dialog: AcceptDialog
 var reveal_art: SpriteView
 var reveal_label: Label
@@ -126,8 +131,6 @@ var lab: Lab
 var tutorial_tip: Label
 var tutorial_skip: Button
 var new_record: bool=false
-var shop_dialog: AcceptDialog
-var shop_items: VBoxContainer
 var sfx_toggle: CheckButton
 var music_toggle: CheckButton
 var profile := Profile.new()
@@ -198,6 +201,7 @@ func _ready() -> void:
 	audio.volumes(int(profile.data["master_volume"]),int(profile.data["music_volume"]),int(profile.data["sfx_volume"]))
 	best_score = int(profile.data["best"])
 	mobile_theme=VisualTheme.create()
+	get_tree().quit_on_go_back = false
 	_build_menu()
 	get_viewport().size_changed.connect(_layout_field)
 	_layout_field()
@@ -228,6 +232,7 @@ func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1, training: boo
 	if recovery_blocked or not settlement_ok or run.phase==RunState.Phase.DEFEAT_PENDING or not profile.data["pending_continuation"].is_empty():
 		hud_notice="Finish or recover the previous flight first."
 		return
+	_close_screens()
 	online_run=false
 	tutorial=Tutorial.new() if training else null
 	trial_slot=boss_trial
@@ -410,11 +415,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			pending_skill=true
 		return
 	if event.is_action_pressed("ui_cancel"):
-		if run.phase==RunState.Phase.DEFEAT_PENDING:
-			_finish_continuation("declined")
-		else:
-			_toggle_pause()
+		_handle_back()
 		get_viewport().set_input_as_handled()
+		return
+	if not screen_stack.is_empty():
 		return
 	if run.phase == RunState.Phase.READY:
 		_idle_input(event)
@@ -437,7 +441,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		steer_by(event.relative)
 
 func _idle_input(event: InputEvent) -> void:
-	if recovery_blocked or not settlement_ok:
+	if recovery_blocked or not settlement_ok or not screen_stack.is_empty():
 		return
 	for child in $HUD.get_children():
 		if child is Window and child.visible:
@@ -510,12 +514,44 @@ func _start_from_home() -> void:
 func _notification(what: int) -> void:
 	if not is_node_ready():
 		return
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_back(true)
+		return
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
 		_clear_input()
 		if run.phase == RunState.Phase.RUNNING:
 			_toggle_pause()
 	elif what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED] and home_panel != null:
 		_layout_field()
+
+func _handle_back(android: bool = false) -> void:
+	var popup := _active_popup($HUD)
+	if popup != null:
+		if popup is AcceptDialog:
+			popup.canceled.emit()
+		popup.hide()
+	elif not screen_stack.is_empty():
+		_back_screen()
+	elif run.phase == RunState.Phase.DEFEAT_PENDING:
+		_finish_continuation("declined")
+	elif run.phase == RunState.Phase.DEFEATED:
+		_leave_flight()
+	elif run.phase != RunState.Phase.READY:
+		_toggle_pause()
+	elif android:
+		get_tree().quit()
+
+func _active_popup(parent: Node) -> Window:
+	for index in range(parent.get_child_count() - 1, -1, -1):
+		var child := parent.get_child(index)
+		if child is Window and child.visible:
+			var nested := _active_popup(child)
+			return nested if nested != null else child
+		if child is Control and child.is_visible_in_tree():
+			var nested := _active_popup(child)
+			if nested != null:
+				return nested
+	return null
 
 func _clear_input() -> void:
 	entry_pointer = -2
@@ -542,10 +578,10 @@ func _on_action() -> void:
 			_sync_hud()
 			return
 		if online_run:
-			if online_mode=="raid":
-				_show_raid_or_online()
-			else:
-				_open_online()
+			var destination := "raids" if online_mode == "raid" else "ranks"
+			_leave_flight()
+			if run.phase == RunState.Phase.READY:
+				_open_raids() if destination == "raids" else _open_ranks()
 		else:
 			_start_from_home()
 
@@ -558,7 +594,8 @@ func _sync_hud() -> void:
 	pause_button.hide()
 	state_label.hide()
 	$HUD/Title.hide()
-	home_panel.set_idle(ready, bool(profile.data["motion"]) and (idle_drag or ready))
+	var on_home := ready and screen_stack.is_empty()
+	home_panel.set_idle(on_home, bool(profile.data["motion"]) and (idle_drag or on_home))
 	if ready:
 		_refresh_wallet()
 	results_panel.visible = defeated
@@ -623,6 +660,8 @@ func _draw() -> void:
 	perf_draws+=1
 
 func _paint_frame() -> void:
+	if not screen_stack.is_empty():
+		return
 	var cleared:=combat.bosses_defeated
 	var changing:=combat.boss_recovery>0
 	var location_change:=changing and cleared>0 and cleared%3==0
@@ -1130,7 +1169,7 @@ func _build_menu() -> void:
 	online_panel=OnlinePanel.new()
 	online_panel.theme=mobile_theme
 	$HUD.add_child(online_panel)
-	online_panel.setup(profile,sprite_bank)
+	online_panel.setup(profile)
 	online_panel.journal_changed.connect(func() -> void:
 		_after_equip()
 		_refresh_identity()
@@ -1138,7 +1177,8 @@ func _build_menu() -> void:
 	online_panel.account_authenticated.connect(_finish_entry)
 	online_panel.session_changed.connect(_account_notice_changed)
 	online_panel.activity_received.connect(_notify_online_activity)
-	online_panel.client.completed.connect(func(_action: String,_status: int,_body: Dictionary) -> void: _refresh_lobby_status())
+	online_panel.client.completed.connect(_online_action_finished)
+	online_panel.destination_updated.connect(_update_feed)
 	online_panel.challenge_ready.connect(_start_online)
 	online_panel.policy_envelope.connect(_receive_policy)
 	if policy_store.configured():
@@ -1147,61 +1187,22 @@ func _build_menu() -> void:
 	status_dialog.title="Flight records"
 	status_dialog.theme=mobile_theme
 	$HUD.add_child(status_dialog)
-	ranks_button=status_dialog.add_button("Online ranks",true,"ranks")
-	ranks_button.pressed.connect(_show_online_ranks)
-	ranks_button.hide()
-	shop_dialog=AcceptDialog.new()
-	shop_dialog.title="Collection"
-	shop_dialog.theme=mobile_theme
-	$HUD.add_child(shop_dialog)
-	var collection:=VBoxContainer.new()
-	shop_dialog.add_child(collection)
-	shop_dialog.ok_button_text = "Close"
-	collection_controls = HBoxContainer.new()
-	collection.add_child(collection_controls)
-	collection_back = _menu_button(collection_controls,"‹ Collection",_open_collection)
-	collection_back.hide()
-	collection_balance = Label.new()
-	collection_balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	collection_balance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	collection_controls.add_child(collection_balance)
-	collection_tabs=OptionButton.new()
-	collection_tabs.add_item("Guardians")
-	collection_tabs.add_item("Companions")
-	collection_tabs.add_item("Inventory")
-	collection_tabs.item_selected.connect(_switch_collection)
-	collection_controls.add_child(collection_tabs)
-	collection_controls.move_child(collection_tabs,0)
-	discovery_filter = OptionButton.new()
-	for label in ["All", "Owned", "Locked", "Highest level"]:
-		discovery_filter.add_item(label)
-	discovery_filter.item_selected.connect(func(index: int) -> void:
-		collection_filter = index
-		_open_collection()
-	)
-	collection.add_child(discovery_filter)
-	collection_scroll=ScrollContainer.new()
-	collection_scroll.custom_minimum_size=Vector2(408,500)
-	collection_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	collection.add_child(collection_scroll)
-	shop_items=VBoxContainer.new()
-	shop_items.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	collection_scroll.add_child(shop_items)
+	_build_island_screens()
 	purchase_dialog=ConfirmationDialog.new()
 	purchase_dialog.title="Confirm purchase"
 	purchase_dialog.theme=mobile_theme
 	purchase_dialog.confirmed.connect(_purchase_confirmed)
-	shop_dialog.add_child(purchase_dialog)
+	$HUD.add_child(purchase_dialog)
 	fruit_purchase=ConfirmationDialog.new()
 	fruit_purchase.title="Open a Mystic Fruit?"
 	fruit_purchase.dialog_text="Spend 30 earned coins to find a companion."
 	fruit_purchase.confirmed.connect(_hatch_companion)
 	fruit_purchase.theme=mobile_theme
-	shop_dialog.add_child(fruit_purchase)
+	$HUD.add_child(fruit_purchase)
 	attack_dialog = AcceptDialog.new()
 	attack_dialog.title = "Attack preview"
 	attack_dialog.theme = mobile_theme
-	shop_dialog.add_child(attack_dialog)
+	$HUD.add_child(attack_dialog)
 	attack_preview = AttackPreview.new()
 	attack_preview.bank = sprite_bank
 	attack_preview.custom_minimum_size = Vector2(350, 360)
@@ -1210,39 +1211,10 @@ func _build_menu() -> void:
 	evolution_dialog.title = "Companion evolution"
 	evolution_dialog.ok_button_text = "Evolve"
 	evolution_dialog.theme = mobile_theme
-	shop_dialog.add_child(evolution_dialog)
+	$HUD.add_child(evolution_dialog)
 	evolution_content = VBoxContainer.new()
 	evolution_dialog.add_child(evolution_content)
 	evolution_dialog.confirmed.connect(_confirm_evolution)
-	raid_dialog = AcceptDialog.new()
-	raid_dialog.title = "Raids"
-	raid_dialog.theme = mobile_theme
-	$HUD.add_child(raid_dialog)
-	raid_menu = VBoxContainer.new()
-	raid_menu.custom_minimum_size.x = 372
-	raid_dialog.add_child(raid_menu)
-	quest_dialog=AcceptDialog.new()
-	quest_dialog.title="Quests"
-	quest_dialog.theme=mobile_theme
-	$HUD.add_child(quest_dialog)
-	var quest_scroll:=ScrollContainer.new()
-	quest_scroll.custom_minimum_size=Vector2(400,526)
-	quest_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	quest_dialog.add_child(quest_scroll)
-	quest_items=VBoxContainer.new()
-	quest_items.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	quest_scroll.add_child(quest_items)
-	trial_dialog=AcceptDialog.new()
-	trial_dialog.title="Boss trials"
-	trial_dialog.theme=mobile_theme
-	$HUD.add_child(trial_dialog)
-	var trial_scroll:=ScrollContainer.new()
-	trial_scroll.custom_minimum_size=Vector2(392,465)
-	trial_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	trial_dialog.add_child(trial_scroll)
-	trial_items=VBoxContainer.new()
-	trial_items.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	trial_scroll.add_child(trial_items)
 	reveal_dialog=AcceptDialog.new()
 	reveal_dialog.theme=mobile_theme
 	reveal_dialog.ok_button_text="Continue"
@@ -1270,15 +1242,17 @@ func _build_menu() -> void:
 	_detail_label(lessons,"Tap an island to open it. Tap your left or right companion to inspect it.",16)
 	_menu_button(lessons,"Guardians · locate upgrades",func() -> void:
 		guide_dialog.hide()
+		_open_characters()
 		_open_guardian_detail(profile.flight_guardian())
 	)
 	_menu_button(lessons,"Companions · equipment and evolution",func() -> void:
 		guide_dialog.hide()
+		_open_characters()
 		_switch_collection(1)
 	)
 	_menu_button(lessons,"Mystic Fruit · see where to find it",func() -> void:
 		guide_dialog.hide()
-		_switch_collection(2)
+		_open_inventory()
 	)
 	_menu_button(lessons,"Special ability demo · Mouse",func() -> void:
 		guide_dialog.hide()
@@ -1518,12 +1492,12 @@ func _open_crew() -> void:
 	crew_dialog.popup_centered(Vector2i(426,570))
 
 func _commit_crew() -> void:
-	if not quest_dialog.visible and not _save_loadout():
+	if _current_screen() != "quests" and not _save_loadout():
 		menu_message.text="Choose an available Guardian and distinct companions, or leave a slot empty."
 		_open_crew()
 		return
-	if quest_dialog.visible:
-		_open_quests()
+	if _current_screen() == "quests":
+		_draw_quests()
 	_refresh_wallet()
 	queue_redraw()
 	_preview_changed(0)
@@ -1548,6 +1522,8 @@ func _layout_field() -> void:
 
 func _apply_safe_layout() -> void:
 	home_panel.layout(safe_bounds)
+	for page in island_screens.values():
+		page.layout(field_bounds, safe_bounds)
 	flight_hud.position = Vector2(maxf(safe_bounds.position.x + 12, 12),safe_bounds.position.y + 10)
 	var center := safe_bounds.get_center().x
 	var bottom := safe_bounds.end.y
@@ -1587,7 +1563,7 @@ func _save_volumes() -> void:
 		_notice("Audio volume could not be saved.")
 
 func _sync_idle_notice() -> void:
-	var on_home := run.phase==RunState.Phase.READY
+	var on_home := run.phase == RunState.Phase.READY and screen_stack.is_empty()
 	var active := Time.get_ticks_msec()<reminder_until
 	recovery_status.text = hud_notice if not hud_notice.is_empty() else (reminder_text if active else "")
 	recovery_status.visible = on_home and not recovery_status.text.is_empty()
@@ -1638,6 +1614,13 @@ func _clear_reminders() -> void:
 
 func _account_notice_changed() -> void:
 	_refresh_lobby_status()
+	online_feeds.clear()
+	feed_errors.clear()
+	online_action_messages.clear()
+	var page := _current_screen()
+	if ONLINE_ROUTES.has(page):
+		_draw_online_screen(page)
+		_queue_feed(page)
 	if online_panel.client.token.is_empty():
 		Reminders.cancel_android(Reminders.ONLINE_ID)
 		if reminder_online:
@@ -1713,6 +1696,9 @@ func _refresh_wallet() -> void:
 	player_button.text = "%s
 Best %d" % [profile.data["local_name"],maxi(historical,int(profile.data["best"]))]
 	home_panel.coin_label.text = "%d  coins" % int(profile.data["coins"])
+	for page in island_screens.values():
+		if page.balance.visible:
+			page.balance.text = "%d coins" % int(profile.data["coins"])
 
 func _start_free_flight() -> void:
 	start_run(next_seed)
@@ -1743,7 +1729,7 @@ func _finish_tutorial(completed: bool) -> void:
 
 func _process(delta: float) -> void:
 	if run.phase == RunState.Phase.READY:
-		var animate := bool(profile.data["motion"])
+		var animate := screen_stack.is_empty() and bool(profile.data["motion"])
 		for island in home_panel.islands:
 			island.motion = animate
 		if animate:
@@ -1755,14 +1741,15 @@ func _process(delta: float) -> void:
 			idle_checked_at = seconds
 			_refresh_lobby_status()
 			_check_local_reminders(seconds)
-			if bool(profile.data["reminders"]):
+			if screen_stack.is_empty() and bool(profile.data["reminders"]):
 				online_panel.poll_activity(seconds)
 			_sync_idle_notice()
 	if perf_enabled and Time.get_ticks_msec()-perf_since>=5000:
 		_report_perf()
 	if run.phase==RunState.Phase.DEFEAT_PENDING:
 		_poll_continuation()
-	if is_instance_valid(quest_dialog) and quest_dialog.visible and is_instance_valid(quest_timer) and is_instance_valid(quest_claim):
+	_request_visible_feed()
+	if _current_screen() == "quests" and is_instance_valid(quest_timer) and is_instance_valid(quest_claim):
 		var now:=int(Time.get_unix_time_from_system())
 		if now != quest_refresh_at:
 			quest_refresh_at = now
@@ -1787,95 +1774,87 @@ func _update_quest_timer(now: int) -> void:
 	quest_claim.disabled=remaining>0
 
 func _open_quests() -> void:
-	quest_timer=null
-	quest_claim=null
-	for child in quest_items.get_children():
-		quest_items.remove_child(child)
-		child.queue_free()
-	var active_quest: Dictionary=profile.data["quest"]
-	var title:=Label.new()
-	title.text="Expedition"
-	quest_items.add_child(title)
-	if active_quest.is_empty():
-		var member:=str(Catalog.character(_selected_id(character_picker))["name"])
-		var crew := PackedStringArray([member])
+	_push_screen("quests")
+
+func _draw_quests() -> void:
+	var page := island_screens["quests"]
+	var offset := page.scroll.scroll_vertical
+	quest_timer = null
+	quest_claim = null
+	_clear_children(quest_items)
+	var active: Dictionary = profile.data["quest"]
+	var expedition := page.card(quest_items, Color("#DDEDDD"))
+	page.section(expedition, "Expedition")
+	if active.is_empty():
+		var crew := PackedStringArray([str(Catalog.character(_selected_id(character_picker))["name"])])
 		for picker in pet_pickers:
-			var unit: Dictionary = profile.data["crew_instances"].get(_selected_id(picker),{})
+			var unit: Dictionary = profile.data["crew_instances"].get(_selected_id(picker), {})
 			if not unit.is_empty():
 				crew.append(str(Catalog.pet(unit["family"])["name"]))
-		_detail_label(quest_items," · ".join(crew),16)
-		_menu_button(quest_items,"Select expedition crew",_open_crew)
+		page.label(expedition, "Crew · " + " and ".join(crew))
+		_menu_button(expedition, "Choose expedition crew", _open_crew)
 		for route in Profile.EXPEDITIONS:
-			var spec: Dictionary=Profile.EXPEDITIONS[route]
-			var button:=Button.new()
-			var reward:="%d coins" % int(spec["coins"])
-			if int(spec["eggs"])>0:
-				reward+="  ·  %d fruit" % int(spec["eggs"])
-			if int(spec["energy"])>0:
-				reward+="  ·  %d energy" % int(spec["energy"])
-			button.text="%s  ·  %d min\n%s" % [spec["name"],int(spec["duration"])/60,reward]
-			button.custom_minimum_size.y=54
-			button.pressed.connect(_take_quest.bind(str(route)))
-			quest_items.add_child(button)
+			var spec: Dictionary = Profile.EXPEDITIONS[route]
+			var label := "%s · %d min\n%s" % [spec["name"], int(spec["duration"]) / 60, _expedition_rewards(spec)]
+			var depart := _menu_button(quest_items, label, _take_quest.bind(str(route)))
+			depart.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			depart.custom_minimum_size.y = 61
 	else:
-		var spec: Dictionary=Profile.EXPEDITIONS.get(str(active_quest.get("route","patrol")),Profile.EXPEDITIONS["patrol"])
-		title.text="%s  ·  %s" % [spec["name"],Catalog.character(str(active_quest["character"]))["name"]]
-		quest_timer=Label.new()
-		quest_items.add_child(quest_timer)
-		quest_claim=Button.new()
-		quest_claim.text="Collect expedition rewards"
-		quest_claim.pressed.connect(_take_quest.bind(""))
-		quest_items.add_child(quest_claim)
+		var route := str(active.get("route", "patrol"))
+		var spec: Dictionary = Profile.EXPEDITIONS.get(route, Profile.EXPEDITIONS["patrol"])
+		page.label(expedition, str(spec["name"]), 23)
+		page.label(expedition, "Led by %s" % Catalog.character(str(active["character"]))["name"])
+		quest_timer = page.label(expedition, "", 19)
+		page.label(expedition, _expedition_rewards(spec), 15)
+		quest_claim = _menu_button(expedition, "Collect expedition rewards", _take_quest.bind(""))
+		VisualTheme.primary(quest_claim)
 		_update_quest_timer(int(Time.get_unix_time_from_system()))
-	var milestones:=Label.new()
-	milestones.text="Milestones"
-	quest_items.add_child(milestones)
+	page.section(quest_items, "Milestones")
 	for goal in Profile.MILESTONES:
-		var button:=Button.new()
-		var amount:=profile.milestone_value(str(goal["metric"]))
-		var claimed: bool=profile.data["milestones"].has(goal["id"])
-		var status:="Claimed" if claimed else ("%d / %d" % [mini(amount,int(goal["goal"])),int(goal["goal"])])
-		button.text="%s  ·  %s" % [goal["title"],status]
-		button.custom_minimum_size.y=43
-		button.disabled=claimed or amount<int(goal["goal"])
-		button.pressed.connect(_claim_milestone.bind(str(goal["id"])))
-		quest_items.add_child(button)
-	var trials:=Button.new()
-	trials.text="Boss trials"
-	trials.custom_minimum_size.y=44
-	trials.pressed.connect(_open_trials)
-	quest_items.add_child(trials)
-	if not quest_dialog.visible:
-		quest_dialog.popup_centered(Vector2i(432,622))
+		var card := page.card(quest_items)
+		var amount := mini(profile.milestone_value(str(goal["metric"])), int(goal["goal"]))
+		var claimed: bool = profile.data["milestones"].has(goal["id"])
+		page.label(card, str(goal["title"]), 17)
+		_progress_bar(card, amount, int(goal["goal"]))
+		var rewards := _expedition_rewards(goal)
+		if claimed:
+			page.label(card, "Claimed · " + rewards, 14)
+		elif amount >= int(goal["goal"]):
+			_menu_button(card, "Claim " + rewards, _claim_milestone.bind(str(goal["id"])))
+		else:
+			page.label(card, "%d / %d · %s" % [amount, goal["goal"], rewards], 14)
+	page.restore_scroll(offset)
+
+func _expedition_rewards(spec: Dictionary) -> String:
+	var reward := PackedStringArray(["%d coins" % int(spec["coins"])])
+	if int(spec["eggs"]) > 0:
+		reward.append("%d fruit" % int(spec["eggs"]))
+	if int(spec.get("energy", 0)) > 0:
+		reward.append("%d energy" % int(spec["energy"]))
+	return " · ".join(reward)
 
 func _open_trials() -> void:
-	for child in trial_items.get_children():
-		trial_items.remove_child(child)
-		child.queue_free()
+	_push_screen("trials")
+
+func _draw_trials() -> void:
+	_clear_children(trial_items)
 	for slot in range(Catalog.BOSSES.size()):
-		var boss: Dictionary=Catalog.BOSSES[slot]
-		var record: Dictionary=profile.data["trials"].get(boss["pattern"],{})
-		var button:=Button.new()
-		var detail:="Cleared" if bool(record.get("cleared",false)) else ("Best damage %d" % int(record["damage"]) if record.has("damage") else "Unplayed")
-		button.text="%s  ·  %s\n%s weakness" % [boss["name"],detail,str(boss["weakness"]).capitalize()]
-		button.icon=sprite_bank.object_texture("boss_"+str(boss["pattern"]),"idle",Color("#dbb483"),0,"boss_"+str(boss["pattern"]))
-		button.add_theme_constant_override("icon_max_width",43)
-		button.custom_minimum_size.y=60
-		button.pressed.connect(_start_trial.bind(slot))
-		trial_items.add_child(button)
-	trial_dialog.popup_centered(Vector2i(424,560))
+		var boss: Dictionary = Catalog.BOSSES[slot]
+		var record: Dictionary = profile.data["trials"].get(boss["pattern"], {})
+		var detail := "Cleared" if bool(record.get("cleared", false)) else ("Best damage %d" % int(record["damage"]) if record.has("damage") else "Unplayed")
+		var button := _menu_button(trial_items, "%s · %s\n%s weakness" % [boss["name"], detail, str(boss["weakness"]).capitalize()], _start_trial.bind(slot))
+		button.icon = _boss_texture(slot)
+		button.add_theme_constant_override("icon_max_width", 56)
+		button.custom_minimum_size.y = 73
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 func _start_trial(slot: int) -> void:
 	if not _save_loadout():
-		trial_dialog.hide()
-		quest_dialog.hide()
-		menu_message.text="Choose an available crew."
+		menu_message.text = "Choose an available crew."
 		_open_crew()
 		return
-	trial_dialog.hide()
-	quest_dialog.hide()
-	start_run(next_seed,slot)
-	next_seed+=1
+	start_run(next_seed, slot)
+	next_seed += 1
 
 func _take_quest(route: String) -> void:
 	var now:=int(Time.get_unix_time_from_system())
@@ -1885,7 +1864,7 @@ func _take_quest(route: String) -> void:
 			reminder_until = 0
 		_rebuild_pickers()
 		_refresh_wallet()
-		_open_quests()
+		_draw_quests()
 	else:
 		_notice("Check the selected crew and journal before dispatching.")
 
@@ -1895,10 +1874,9 @@ func _claim_milestone(id: String) -> void:
 		reminder_until = 0
 		audio.cue("victory")
 		_refresh_wallet()
-		_open_quests()
+		_draw_quests()
 
 func _notice(message: String) -> void:
-	ranks_button.hide()
 	status_dialog.title="Flight journal"
 	status_dialog.dialog_text=message
 	status_dialog.popup_centered(Vector2i(390,180))
@@ -1920,62 +1898,176 @@ func _audio_change(_enabled: bool) -> void:
 		music_toggle.set_pressed_no_signal(bool(profile.data["music"]))
 		_notice("Audio settings could not be saved.")
 
+func _build_island_screens() -> void:
+	for entry in [
+		["store", "Store", "#F8F1E4", "#85512B", true],
+		["characters", "Characters", "#EEEAF7", "#4E407D", true],
+		["quests", "Quests", "#E7F2E7", "#305A47", false],
+		["events", "Events", "#F5EAF6", "#70417A", false],
+		["ranks", "Ranks", "#E7F1F5", "#2D546F", false],
+		["raids", "Raids", "#EBECF5", "#3C426B", false],
+		["inventory", "Inventory", "#F5F0E5", "#715035", true],
+		["fruit", "Mystic Fruit", "#F8F0E2", "#85512B", true],
+		["detail", "Character", "#EEEAF7", "#4E407D", true],
+		["trials", "Boss trials", "#EBECF5", "#3C426B", false]
+	]:
+		var page := IslandScreen.new()
+		page.theme = mobile_theme
+		page.setup(entry[1], Color(entry[2]), Color(entry[3]), entry[4], _back_screen)
+		$HUD.add_child(page)
+		island_screens[entry[0]] = page
+	var collection := island_screens["characters"].body
+	var controls := HBoxContainer.new()
+	collection.add_child(controls)
+	for caption in ["Guardians", "Companions"]:
+		var tab := _menu_button(controls, caption, _switch_collection.bind(collection_sections.size()))
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.toggle_mode = true
+		collection_sections.append(tab)
+	var inventory := _menu_button(controls, "Inventory", _open_inventory)
+	inventory.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	discovery_filter = OptionButton.new()
+	discovery_filter.custom_minimum_size.y = 43
+	for caption in ["All characters", "Owned", "Locked", "Highest level"]:
+		discovery_filter.add_item(caption)
+	discovery_filter.item_selected.connect(_filter_collection)
+	collection.add_child(discovery_filter)
+	collection_items = VBoxContainer.new()
+	collection.add_child(collection_items)
+	detail_items = island_screens["detail"].body
+	quest_items = island_screens["quests"].body
+	trial_items = island_screens["trials"].body
+
+func _current_screen() -> String:
+	return "" if screen_stack.is_empty() else screen_stack.back()
+
+func _hide_screen() -> void:
+	var id := _current_screen()
+	if not id.is_empty():
+		var page := island_screens[id]
+		screen_offsets[id] = page.scroll.scroll_vertical
+		page.hide()
+
+func _push_screen(id: String) -> void:
+	if _current_screen() == id:
+		return
+	_hide_screen()
+	var previous := screen_stack.find(id)
+	if previous == -1:
+		screen_stack.append(id)
+	else:
+		screen_stack.resize(previous + 1)
+	_show_screen()
+
+func _back_screen() -> void:
+	if screen_stack.is_empty():
+		return
+	_hide_screen()
+	screen_stack.pop_back()
+	_show_screen()
+
+func _close_screens() -> void:
+	_hide_screen()
+	screen_stack.clear()
+	pending_feed = ""
+
+func _show_screen() -> void:
+	_clear_input()
+	var id := _current_screen()
+	pending_feed = ""
+	if not id.is_empty():
+		var page := island_screens[id]
+		page.enter(bool(profile.data["motion"]))
+		match id:
+			"store": _draw_store()
+			"characters": _open_collection()
+			"quests": _draw_quests()
+			"inventory": _draw_inventory()
+			"trials": _draw_trials()
+			"events", "ranks", "raids":
+				_draw_online_screen(id)
+				_queue_feed(id)
+		page.restore_scroll(screen_offsets.get(id, 0))
+	_sync_hud()
+	queue_redraw()
+
 func _open_characters() -> void:
-	_switch_collection(0)
+	_push_screen("characters")
 
 func _open_store() -> void:
-	_switch_collection(3)
+	_push_screen("store")
+
+func _open_inventory() -> void:
+	_push_screen("inventory")
+
+func _draw_store() -> void:
+	var page := island_screens["store"]
+	var offset := page.scroll.scroll_vertical
+	_clear_children(page.body)
+	var feature := page.card(page.body, Color("#FBE7BA"))
+	var row := HBoxContainer.new()
+	feature.add_child(row)
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(copy)
+	page.section(copy, "Mystic Fruit")
+	var owned := int(profile.data["eggs"])
+	page.label(copy, "%d ready to open" % owned if owned > 0 else "Find a companion for 30 coins.")
+	page.picture(row, sprite_bank.approved_drop("fruit_common"), Vector2(115, 104))
+	VisualTheme.primary(_menu_button(feature, "Open a fruit", _open_fruit))
+	_menu_button(page.body, "View inventory", _open_inventory)
+	page.section(page.body, "Guardian unlocks")
+	for item in Catalog.CHARACTERS:
+		var id := str(item["id"])
+		if profile.data["owned"].has(id):
+			continue
+		var offer := page.card(page.body)
+		var line := HBoxContainer.new()
+		offer.add_child(line)
+		page.picture(line, _character_texture(item, false, 1), Vector2(56, 60))
+		var text := VBoxContainer.new()
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(text)
+		page.label(text, str(item["name"]), 19)
+		page.label(text, "%d coins · Best score %d" % [item["price"], Catalog.score_gate(item)], 14)
+		_menu_button(offer, "View Guardian", _open_guardian_detail.bind(id))
+	page.restore_scroll(offset)
 
 func _switch_collection(index: int) -> void:
-	detail_id = ""
+	if _current_screen() != "characters":
+		_push_screen("characters")
+	if collection_mode == index:
+		collection_sections[index].set_pressed_no_signal(true)
+		return
+	var page := island_screens["characters"]
+	collection_offsets[collection_mode] = page.scroll.scroll_vertical
 	collection_mode = index
-	collection_filter = 0
-	discovery_filter.select(0)
-	if index < 3:
-		collection_tabs.select(index)
-	collection_scroll.scroll_vertical = 0
+	collection_filter = collection_filters[index]
 	_open_collection()
+	page.restore_scroll(collection_offsets[index])
+
+func _filter_collection(index: int) -> void:
+	collection_filter = index
+	collection_filters[collection_mode] = index
+	_open_collection()
+	island_screens["characters"].scroll.scroll_vertical = 0
 
 func _open_collection() -> void:
-	detail_id = ""
-	shop_dialog.title = ["Guardians", "Companions", "Inventory", "Store"][collection_mode]
-	collection_tabs.visible = collection_mode != 3
-	collection_back.hide()
-	discovery_filter.visible = collection_mode < 2
-	_refresh_collection_balance()
-	_clear_children(shop_items)
-	match collection_mode:
-		0,1:
-			_draw_collection_grid()
-		2:
-			_draw_inventory()
-		3:
-			var available := int(profile.data["eggs"]) > 0
-			var fruit := _menu_button(shop_items,"Open owned Mystic Fruit" if available else "Mystic Fruit · 30 coins",_request_fruit_from_store)
-			fruit.icon=sprite_bank.approved_drop("fruit_common")
-			fruit.add_theme_constant_override("icon_max_width",45)
-			fruit.disabled = not available and int(profile.data["coins"]) < 30
-			_menu_button(shop_items, "Inventory", func() -> void: _switch_collection(2))
-			for item in Catalog.CHARACTERS:
-				var id := str(item["id"])
-				if not profile.data["owned"].has(id):
-					var price := int(item["price"])
-					var ready := profile.guardian_gate_met(item)
-					var requirement := "" if ready else " · best %d required" % Catalog.score_gate(item)
-					var button := _menu_button(shop_items, "%s · %d coins%s" % [item["name"], price, requirement],
-						_confirm_character_purchase.bind(id))
-					button.disabled = not ready or int(profile.data["coins"]) < price
-	_show_collection()
+	for index in range(collection_sections.size()):
+		collection_sections[index].set_pressed_no_signal(index == collection_mode)
+	discovery_filter.select(collection_filter)
+	_clear_children(collection_items)
+	_draw_collection_grid()
 
 func _draw_collection_grid() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 5)
 	grid.add_theme_constant_override("v_separation", 8)
-	shop_items.add_child(grid)
+	collection_items.add_child(grid)
 	var keys := _collection_keys(collection_mode == 1)
 	if keys.is_empty():
-		_detail_label(shop_items, "No matching characters.", 17)
+		_detail_label(collection_items, "No matching characters.", 17)
 	for key in keys:
 		var pet := collection_mode == 1
 		var unit: Dictionary = profile.data["crew_instances"].get(key, {})
@@ -1997,6 +2089,7 @@ func _draw_collection_grid() -> void:
 		portrait.pressed.connect(_open_companion_detail.bind(key) if pet else _open_guardian_detail.bind(key))
 		tile.add_child(portrait)
 		var label := _detail_label(tile, str(spec["name"]), 15)
+		label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		var level := profile.companion_level(unit) if pet else 1 + profile.practice_damage(id)
 		var status := ("Equipped" if equipped else ("Evolve" if pet and owned and profile.evolution_pair(id,key).size() == 2 else "")) if owned else "Locked"
@@ -2009,16 +2102,17 @@ func _draw_collection_grid() -> void:
 		_detail_label(tile, meta, 12)
 
 func _collection_keys(companion: bool) -> Array[String]:
+	var filter: int = collection_filters[int(companion)]
 	var keys: Array[String] = []
 	if companion:
-		if collection_filter != 2:
+		if filter != 2:
 			for uid in profile.data["crew_instances"]:
 				keys.append(str(uid))
-		if collection_filter in [0,2]:
+		if filter in [0,2]:
 			for pet in Catalog.PETS:
 				if not profile.data["pets"].has(pet["id"]):
 					keys.append(str(pet["id"]))
-		if collection_filter == 3:
+		if filter == 3:
 			keys.sort_custom(func(a: String,b: String) -> bool:
 				return profile.companion_level(profile.data["crew_instances"][a]) > profile.companion_level(profile.data["crew_instances"][b])
 			)
@@ -2026,19 +2120,22 @@ func _collection_keys(companion: bool) -> Array[String]:
 		for guardian in Catalog.CHARACTERS:
 			var id := str(guardian["id"])
 			var owned: bool = profile.data["owned"].has(id)
-			if collection_filter in [0,3] or (collection_filter == 1 and owned) or (collection_filter == 2 and not owned):
+			if filter in [0,3] or (filter == 1 and owned) or (filter == 2 and not owned):
 				keys.append(id)
-		if collection_filter == 3:
+		if filter == 3:
 			keys.sort_custom(func(a: String,b: String) -> bool: return profile.practice_damage(a) > profile.practice_damage(b))
 	return keys
 
 func _draw_inventory() -> void:
+	var page := island_screens["inventory"]
+	_clear_children(page.body)
 	var grid := GridContainer.new()
 	grid.columns = 3
-	shop_items.add_child(grid)
+	grid.add_theme_constant_override("h_separation", 9)
+	page.body.add_child(grid)
 	for entry in [
 		["coin", "Coins", "coins", "Earned in flights, expeditions and milestones."],
-		["energy", "Raid energy", "energy", "Local expedition and flight rewards. Online raids use the account's raid energy."],
+		["diamond", "Raid energy", "energy", "Local expedition and flight rewards. Online raids use the account's raid energy."],
 		["fruit_common", "Mystic Fruit", "eggs", "Earned in flights, expeditions and milestones."]
 	]:
 		var button := _menu_button(grid, "%s
@@ -2049,25 +2146,24 @@ func _draw_inventory() -> void:
 		button.add_theme_constant_override("icon_max_width", 54)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.custom_minimum_size = Vector2(112,112)
-	_menu_button(shop_items, "Open Mystic Fruit", _request_fruit).disabled = int(profile.data["eggs"]) < 1
+	var fruit := page.card(page.body, Color("#FBE7BA"))
+	page.section(fruit, "Mystic Fruit")
+	page.label(fruit, "Earn fruit in flights and expeditions, or open one for 30 coins.")
+	VisualTheme.primary(_menu_button(fruit, "Open a fruit", _open_fruit))
 
 func _open_guardian_detail(id: String) -> void:
-	collection_mode = 0
 	_open_character_detail(id, false)
 
 func _open_companion_detail(key: String) -> void:
-	collection_mode = 1
 	_open_character_detail(key, true)
 
 func _open_character_detail(key: String, pet: bool, upgraded: bool = false) -> void:
+	var page := island_screens["detail"]
+	var offset := page.scroll.scroll_vertical if _current_screen() == "detail" and key == detail_id else 0
 	detail_id = key
 	detail_is_companion = pet
-	shop_dialog.title = "Companions" if pet else "Guardians"
-	collection_tabs.hide()
-	collection_back.show()
-	discovery_filter.hide()
-	_refresh_collection_balance()
-	_clear_children(shop_items)
+	page.title.text = "Companion" if pet else "Guardian"
+	_clear_children(detail_items)
 	var unit: Dictionary = profile.data["crew_instances"].get(key, {})
 	var id := str(unit.get("family", key))
 	var spec := Catalog.pet(id) if pet else Catalog.character(id)
@@ -2075,15 +2171,16 @@ func _open_character_detail(key: String, pet: bool, upgraded: bool = false) -> v
 	var stage := int(unit.get("stage", 1))
 	var level := profile.companion_level(unit) if pet else 1 + profile.practice_damage(id)
 	var nav := HBoxContainer.new()
-	shop_items.add_child(nav)
+	detail_items.add_child(nav)
 	_menu_button(nav, "‹", _step_detail.bind(-1))
 	var heading := _detail_label(nav, str(spec["name"]), 27)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_menu_button(nav, "›", _step_detail.bind(1))
-	_detail_label(shop_items, ("Lv %d · " % level if owned else "Locked · ") +
+	_detail_label(detail_items, ("Lv %d · " % level if owned else "Locked · ") +
 		("%s · %s" % [spec["rarity"], str(spec["element"]).capitalize()] if pet else str(spec["role"])), 16)
+	var portrait := page.card(detail_items, Color("#E4DDF4"))
 	var artwork := _preview_sprite(spec, pet, stage, "flight")
-	shop_items.add_child(artwork)
+	portrait.add_child(artwork)
 	artwork.mouse_filter = Control.MOUSE_FILTER_STOP
 	artwork.gui_input.connect(_detail_swipe)
 	if upgraded and bool(profile.data["motion"]):
@@ -2093,7 +2190,8 @@ func _open_character_detail(key: String, pet: bool, upgraded: bool = false) -> v
 		_draw_companion_controls(spec, unit, key, stage)
 	else:
 		_draw_guardian_controls(spec, owned)
-	_show_collection()
+	_push_screen("detail")
+	page.restore_scroll(offset)
 
 func _draw_guardian_controls(spec: Dictionary, owned: bool) -> void:
 	var id := str(spec["id"])
@@ -2109,36 +2207,36 @@ func _draw_guardian_controls(spec: Dictionary, owned: bool) -> void:
 		"glacier":"Piercing frost shots. Spend charge to slow enemies.",
 		"rebound":"Spend charge to launch a returning blade.", "festival":"Collect five stars to trigger Rush."
 	}
-	_detail_label(shop_items, descriptions.get(id, ""), 16)
+	_detail_label(detail_items, descriptions.get(id, ""), 16)
 	_attack_action(id,"",profile.practice_damage(id),1,"%d damage per shot%s" % [
 		shot_damage, ("  ›  %d after upgrade" % (shot_damage + 1)) if cost > 0 else ""
 	])
 	if not owned:
 		var required := "Best %d and %d coins" % [Catalog.score_gate(spec), int(spec["price"])]
-		var unlock := _menu_button(shop_items, "Unlock · " + required, _confirm_character_purchase.bind(id))
+		var unlock := _menu_button(detail_items, "Unlock · " + required, _confirm_character_purchase.bind(id))
 		unlock.disabled = not profile.guardian_gate_met(spec) or int(profile.data["coins"]) < int(spec["price"])
 		return
-	var upgrade := _menu_button(shop_items, "Upgrade · %d coins" % cost if cost > 0 else "Max level",
+	var upgrade := _menu_button(detail_items, "Upgrade · %d coins" % cost if cost > 0 else "Max level",
 		_upgrade_selected.bind(id))
 	var xp_needed := (int(profile.data["upgrades"].get(id,0)) + 1) * 100
 	var has_xp := int(profile.data["xp"].get(id,0)) >= xp_needed
 	upgrade.disabled = cost == 0 or int(profile.data["coins"]) < cost or not has_xp or profile.is_dispatched(id)
 	if cost > 0 and not has_xp:
-		_detail_label(shop_items, "%d / %d Guardian XP" % [int(profile.data["xp"].get(id,0)),xp_needed], 13)
+		_detail_label(detail_items, "%d / %d Guardian XP" % [int(profile.data["xp"].get(id,0)),xp_needed], 13)
 	var equipped: bool = profile.data["character"] == id
 	var away := profile.is_dispatched(id)
-	_menu_button(shop_items, "On expedition" if away else ("Equipped" if equipped else "Equip"),
+	_menu_button(detail_items, "On expedition" if away else ("Equipped" if equipped else "Equip"),
 		_equip_guardian.bind(id)).disabled = equipped or away
 
 func _draw_companion_controls(spec: Dictionary, unit: Dictionary, uid: String, stage: int) -> void:
 	var id := str(spec["id"])
 	var owned := not unit.is_empty()
-	_detail_label(shop_items, "★".repeat(stage) + "☆".repeat(3 - stage), 19)
-	_detail_label(shop_items, Catalog.companion_description(spec), 16)
+	_detail_label(detail_items, "★".repeat(stage) + "☆".repeat(3 - stage), 19)
+	_detail_label(detail_items, Catalog.companion_description(spec), 16)
 	var damage := profile.companion_power(unit) if owned else 1
 	_attack_action("", id, damage, stage, "%d damage per basic hit" % Combat.basic_companion_damage(id, damage))
 	if not owned:
-		_detail_label(shop_items, "Found in Mystic Fruit.", 15)
+		_menu_button(detail_items, "Find in Mystic Fruit", _open_fruit)
 		return
 	var xp := ProgressBar.new()
 	xp.max_value = Profile.XP_CAPS[stage-1]
@@ -2146,23 +2244,23 @@ func _draw_companion_controls(spec: Dictionary, unit: Dictionary, uid: String, s
 	xp.value = int(unit["xp"])
 	xp.show_percentage = false
 	xp.custom_minimum_size.y = 9
-	shop_items.add_child(xp)
-	_detail_label(shop_items, "%d / %d XP" % [int(unit["xp"]), int(xp.max_value)], 13)
+	detail_items.add_child(xp)
+	_detail_label(detail_items, "%d / %d XP" % [int(unit["xp"]), int(xp.max_value)], 13)
 	var away := profile._instance_dispatched(uid)
 	var row := HBoxContainer.new()
-	shop_items.add_child(row)
+	detail_items.add_child(row)
 	for slot in range(2):
 		var active: bool = profile.data["equipped_instances"][slot] == uid
 		var side := "Left" if slot == 0 else "Right"
 		var button := _menu_button(row, ("Unequip " if active else "Equip ") + side, _equip_companion.bind(uid, slot))
 		button.disabled = away
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var evolve := _menu_button(shop_items, "Max evolution" if stage == 3 else "Evolve", _offer_evolution.bind(uid))
+	var evolve := _menu_button(detail_items, "Max evolution" if stage == 3 else "Evolve", _offer_evolution.bind(uid))
 	evolve.disabled = stage == 3 or profile.evolution_pair(id, uid).size() != 2
 	if away:
-		_detail_label(shop_items, "On expedition", 14)
+		_detail_label(detail_items, "On expedition", 14)
 	elif evolve.disabled and stage < 3:
-		_detail_label(shop_items, "Requires two matching companions with full stage XP.", 13)
+		_detail_label(detail_items, "Requires two matching companions with full stage XP.", 13)
 
 func _equip_guardian(id: String) -> void:
 	if profile.select_loadout(id, profile.flight_instances(), bool(profile.data["assist"])):
@@ -2283,7 +2381,7 @@ func _preview_sprite(spec: Dictionary, pet: bool, stage: int, state: String) -> 
 
 func _attack_action(guardian: String, pet: String, damage: int, stage: int, caption: String) -> void:
 	var row := HBoxContainer.new()
-	shop_items.add_child(row)
+	detail_items.add_child(row)
 	var open := _menu_button(row,"",_show_attack.bind(guardian,pet,damage,stage))
 	open.accessibility_name = "Preview attack"
 	open.tooltip_text = "Preview attack"
@@ -2302,13 +2400,6 @@ func _attack_action(guardian: String, pet: String, damage: int, stage: int, capt
 func _show_attack(guardian: String, pet: String, damage: int, stage: int) -> void:
 	attack_preview.setup(guardian,pet,damage,stage)
 	attack_dialog.popup_centered(Vector2i(390,450))
-
-func _refresh_collection_balance() -> void:
-	collection_balance.text = "%d coins" % int(profile.data["coins"])
-
-func _show_collection() -> void:
-	if not shop_dialog.visible:
-		shop_dialog.popup_centered(Vector2i(440,650))
 
 func _menu_button(parent: Control, caption: String, callback: Callable) -> Button:
 	var button := Button.new()
@@ -2335,23 +2426,53 @@ func _clear_children(parent: Node) -> void:
 func _rarity_tint(rarity: String) -> Color:
 	return Color("#b2c8fa") if rarity=="Rare" else (Color("#e7b2f4") if rarity=="Epic" else Color("#d7dfd0"))
 
-func _request_fruit_from_store() -> void:
-	if int(profile.data["eggs"]) > 0:
-		_switch_collection(2)
-	else:
-		_request_fruit()
+func _open_fruit() -> void:
+	if not screen_stack.has("fruit"):
+		fruit_revealed = false
+		screen_offsets["fruit"] = 0
+	_push_screen("fruit")
+	_draw_fruit()
+
+func _draw_fruit() -> void:
+	var page := island_screens["fruit"]
+	_clear_children(page.body)
+	var card := page.card(page.body, Color("#FBE7BA"))
+	if fruit_revealed:
+		var pet := Catalog.pet(profile.last_hatch)
+		var name_label := page.section(card, "%s joined your crew" % pet["name"])
+		if bool(profile.data["motion"]):
+			name_label.modulate.a = 0.0
+			var reveal_name := name_label.create_tween()
+			reveal_name.tween_interval(0.42)
+			reveal_name.tween_property(name_label, "modulate:a", 1.0, 0.12)
+		var fruit_reveal_art := _preview_sprite(pet, true, 1, "hatch")
+		card.add_child(fruit_reveal_art)
+		page.label(card, "%s · Stage 1" % pet["rarity"])
+		VisualTheme.primary(_menu_button(page.body, "Continue", _back_screen))
+		_menu_button(page.body, "View companions", _switch_collection.bind(1))
+		return
+	page.picture(card, sprite_bank.approved_drop("fruit_common"), Vector2(164, 230))
+	page.section(card, "Find a companion")
+	var owned := int(profile.data["eggs"])
+	page.label(card, "%d fruit in inventory" % owned if owned > 0 else "One fruit costs 30 coins.")
+	var open_button := _menu_button(card, "Open Mystic Fruit" if owned > 0 else "Spend 30 coins", _request_fruit)
+	open_button.disabled = owned == 0 and int(profile.data["coins"]) < 30
+	VisualTheme.primary(open_button)
 
 func _request_fruit() -> void:
-	if int(profile.data["eggs"])>0:
+	if int(profile.data["eggs"]) > 0:
 		_hatch_companion()
 	else:
-		fruit_purchase.popup_centered(Vector2i(384,167))
+		fruit_purchase.popup_centered(Vector2i(384, 167))
 
 func _hatch_companion() -> void:
-	if reveal_dialog.visible:
+	if _current_screen() != "fruit" or fruit_revealed:
 		return
 	if profile.hatch():
-		_show_reveal(profile.last_hatch,"hatch",1)
+		fruit_revealed = true
+		_after_equip()
+		audio.cue("hatch")
+		_draw_fruit()
 	else:
 		_notice("Could not open the Mystic Fruit.")
 
@@ -2359,10 +2480,7 @@ func _show_reveal(id: String,state: String,stage: int) -> void:
 	var pet:=Catalog.pet(id)
 	_rebuild_pickers(false)
 	_refresh_wallet()
-	_refresh_collection_balance()
-	if detail_id.is_empty():
-		_open_collection()
-	reveal_dialog.title="Companion found" if state=="hatch" else "Evolved"
+	reveal_dialog.title = "Companion evolved"
 	reveal_label.text="%s  ·  %s  ·  Stage %d" % [pet["name"],pet["rarity"],stage]
 	var sprite_id:="companion_"+id
 	if stage>1 and sprite_bank.optional_texture(sprite_id+"_s"+str(stage),state,0)!=null:
@@ -2394,7 +2512,10 @@ func _buy_character(id: String) -> void:
 		_notice("Purchase unavailable. Check your score requirement and coin balance.")
 	_rebuild_pickers()
 	_refresh_wallet()
-	_open_collection()
+	if _current_screen() == "detail":
+		_open_guardian_detail(id)
+	elif _current_screen() == "store":
+		_draw_store()
 
 func _request_skill() -> void:
 	if run.phase == RunState.Phase.RUNNING:
@@ -2405,72 +2526,233 @@ func _replay_consent(enabled: bool) -> void:
 		record_toggle.set_pressed_no_signal(bool(profile.data["record_replay"]))
 		menu_message.text="Could not save replay preference."
 
-func _show_records() -> void:
-	status_dialog.title="Flight records"
-	ranks_button.show()
-	var pending:=0
-	for receipt in profile.pending_events():
-		if str(receipt.get("status","pending"))=="pending":
-			pending+=1
-	var detail := "Free flight best  %d\nAssist best  %d\nRuns  %d  ·  Pending uploads  %d" % [int(profile.data["best"]),int(profile.data["assist_best"]),int(profile.data["runs"]),pending]
-	for assisted in [false,true]:
-		var shown:=0
-		for record in profile.data["records"]:
-			if bool(record["assist"])!=assisted or bool(record.get("revived",false)) or str(record.get("ruleset","legacy"))!=Replay.RULESET or shown>=3:
-				continue
-			if shown==0:
-				detail+="\n\n"+"Assist records" if assisted else "\n\nFree flight records"
-			shown+=1
-			detail+="\n%d.  %d pts  ·  Wave %d  ·  %s" % [shown,record["score"],record["wave"],Catalog.character(str(record["character"]))["name"]]
-	detail+="\n\nContinued flight best: %d · Continued Assist: %d" % [int(profile.data["revived_best"]),int(profile.data["revived_assist_best"])]
-	if int(profile.data["prior_collection_best"])>0 or int(profile.data["prior_collection_assist_best"])>0:
-		detail+="\nPrior collection best: %d · Assist: %d" % [int(profile.data["prior_collection_best"]),int(profile.data["prior_collection_assist_best"])]
-	detail+="\n\nLegacy best: %d · Legacy Assist: %d (prior scoring)" % [int(profile.data["legacy_best"]),int(profile.data["legacy_assist_best"])]
-	detail += "\n\nLocal replay capture: "+("ON" if bool(profile.data["record_replay"]) else "OFF")
-	detail += "\nPractice summaries upload only by explicit Online action. Turning capture off deletes the last saved practice replay. Online Challenge requires replay submission."
-	if not profile.data["last_replay"].is_empty():
-		var ruleset:=str(profile.data["last_replay"].get("config",{}).get("ruleset",""))
-		detail+="\nSaved replay  "+ruleset
-	status_dialog.dialog_text=detail
-	status_dialog.popup_centered(Vector2i(424,450))
-
 func _open_events() -> void:
-	if not online_panel.client.token.is_empty():
-		_open_online()
-		online_panel.request_events()
-		return
-	ranks_button.hide()
-	status_dialog.title = "Events"
-	status_dialog.dialog_text = "Sign in to check the live event schedule."
-	status_dialog.popup_centered(Vector2i(400,170))
+	_push_screen("events")
 
 func _open_ranks() -> void:
-	_show_records()
-	ranks_button.show()
-
-func _show_online_ranks() -> void:
-	status_dialog.hide()
-	_open_online()
-	if not online_panel.client.token.is_empty():
-		online_panel.request_board()
+	_push_screen("ranks")
 
 func _open_raids() -> void:
-	_clear_children(raid_menu)
-	_detail_label(raid_menu,"Boss Raids",26)
-	_detail_label(raid_menu,"Sign in to check active raids, account energy and rewards." if online_panel.client.token.is_empty()
-		else "Check active bosses, raid energy and contribution rewards.",16)
-	_menu_button(raid_menu,"Online raids",_show_raid_or_online)
-	_menu_button(raid_menu,"Offline boss trials",func() -> void:
-		raid_dialog.hide()
-		_open_trials()
-	)
-	raid_dialog.popup_centered(Vector2i(420,290))
+	_push_screen("raids")
 
-func _show_raid_or_online() -> void:
-	raid_dialog.hide()
-	_open_online()
+func _queue_feed(id: String) -> void:
 	if not online_panel.client.token.is_empty():
-		online_panel.request_raids()
+		pending_feed = ONLINE_ROUTES[id]
+
+func _request_visible_feed() -> void:
+	if pending_feed.is_empty() or online_panel.busy or online_panel.visible:
+		return
+	var action := pending_feed
+	pending_feed = ""
+	if not online_panel.client.token.is_empty():
+		online_panel.request_destination(action)
+
+func _update_feed(action: String, response: Dictionary, message: String) -> void:
+	var id: Variant = ONLINE_ROUTES.find_key(action)
+	if id == null or online_panel.client.token.is_empty():
+		return
+	if message.is_empty():
+		online_feeds[id] = response
+	feed_errors[id] = message
+	if _current_screen() == id:
+		_draw_online_screen(str(id))
+
+func _online_action_finished(action: String, _code: int, body: Dictionary) -> void:
+	_refresh_lobby_status()
+	var id := _current_screen()
+	if id in ["raids", "ranks"] and action in ["raid_claim", "issue_raid", "issue_run", "submit_run", "run_status", "abandon_run"]:
+		online_action_messages[id] = online_panel.status.text if not bool(body.get("ok", false)) else (
+			"Raid reward claimed." if action == "raid_claim" else online_panel.output.text)
+		_draw_online_screen(id)
+
+func _draw_online_screen(id: String) -> void:
+	var page := island_screens[id]
+	var offset := page.scroll.scroll_vertical
+	_clear_children(page.body)
+	var feed: Dictionary = online_feeds.get(id, {})
+	var error := str(feed_errors.get(id, ""))
+	var signed_in := not online_panel.client.token.is_empty()
+	match id:
+		"events": _draw_events(page, feed, signed_in, error)
+		"ranks": _draw_ranks(page, feed, signed_in, error)
+		"raids": _draw_raids(page, feed, signed_in, error)
+	page.restore_scroll(offset)
+
+func _draw_events(page: IslandScreen, feed: Dictionary, signed_in: bool, error: String) -> void:
+	var feature := page.card(page.body, Color("#EEDCF1"))
+	page.picture(feature, sprite_bank.approved_drop("gem_purple"), Vector2(120, 155))
+	page.section(feature, "Event calendar")
+	if not signed_in:
+		_sign_in_card(page, feature, "Sign in to see active events and announcements.")
+		return
+	page.label(feature, "Limited-time events and announcements")
+	var items: Array = feed.get("items", [])
+	if items.is_empty() and error.is_empty():
+		page.label(page.body, "No events are active." if not feed.is_empty() else "Checking the calendar…")
+	for item in items:
+		if not item is Dictionary:
+			continue
+		var event := page.card(page.body)
+		var config: Variant = item.get("config", {})
+		var kind := "Announcement" if config is Dictionary and config.get("kind", "") == "announcement" else "Active event"
+		page.label(event, kind, 13, page.accent)
+		page.section(event, str(item.get("title", "Event")))
+		var ending := str(item.get("ends_at", ""))
+		if not ending.is_empty():
+			page.label(event, "Ends " + _closing_time(ending))
+	_add_refresh(page, "events", error)
+
+func _draw_ranks(page: IslandScreen, feed: Dictionary, signed_in: bool, error: String) -> void:
+	var scores := HBoxContainer.new()
+	page.body.add_child(scores)
+	for entry in [["Free flight", "best"], ["Assist", "assist_best"]]:
+		var score := page.card(scores, Color("#D9E9F4"))
+		page.label(score, entry[0], 15, page.accent)
+		page.label(score, "%d" % int(profile.data[entry[1]]), 34)
+	var archived := maxi(int(profile.data["prior_collection_best"]), int(profile.data["legacy_best"]))
+	var archived_assist := maxi(int(profile.data["prior_collection_assist_best"]), int(profile.data["legacy_assist_best"]))
+	if archived > 0 or archived_assist > 0:
+		page.label(page.body, "Archived bests · %d free flight · %d Assist" % [archived, archived_assist], 14)
+	page.section(page.body, "Verified leaderboard")
+	if not signed_in:
+		_sign_in_card(page, page.card(page.body), "Sign in to enter ranked flights and compare verified scores.")
+		_draw_personal_records(page)
+		return
+	var rank: Variant = feed.get("your_rank")
+	if not feed.is_empty():
+		page.label(page.body, "Your rank #%d · %d points" % [int(rank), int(feed.get("your_score", 0))] if rank != null
+			else "Complete a ranked flight to earn a place.")
+	elif error.is_empty():
+		page.label(page.body, "Checking verified scores…")
+	var start := _menu_button(page.body, "Start ranked flight", online_panel._issue)
+	VisualTheme.primary(start)
+	_draw_replay_actions(page)
+	var items: Array = feed.get("items", [])
+	for index in range(items.size()):
+		if not items[index] is Dictionary:
+			continue
+		var item: Dictionary = items[index]
+		var rank_row := HBoxContainer.new()
+		var holder := page.card(page.body, Color("#F2F8FB"))
+		holder.add_child(rank_row)
+		var position_label := page.label(rank_row, "#%d" % int(item.get("position", index + 1)), 17, page.accent)
+		position_label.custom_minimum_size.x = 48
+		var guardian := Catalog.character(str(item.get("emblem", "fairy")))
+		page.picture(rank_row, _character_texture(guardian, false, 1), Vector2(40, 42))
+		var name_label := page.label(rank_row, str(item.get("display_name", item.get("username", ""))), 16)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var points := page.label(rank_row, "%d pts" % int(item.get("score", 0)), 17)
+		points.autowrap_mode = TextServer.AUTOWRAP_OFF
+		points.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		points.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_add_refresh(page, "ranks", error)
+	_draw_personal_records(page)
+
+func _draw_personal_records(page: IslandScreen) -> void:
+	page.section(page.body, "Personal flight log")
+	var log := page.card(page.body)
+	page.label(log, "%d flights" % profile.data["runs"], 15)
+	if int(profile.data["revived_best"]) > 0 or int(profile.data["revived_assist_best"]) > 0:
+		page.label(log, "Continued bests · %d free flight · %d Assist" % [
+			profile.data["revived_best"], profile.data["revived_assist_best"]], 14)
+	for record in profile.data["records"].slice(0, 5):
+		page.label(log, "%d pts · Wave %d · %s%s" % [record["score"], record["wave"],
+			Catalog.character(str(record["character"]))["name"], " · Assist" if bool(record["assist"]) else ""], 14)
+
+func _draw_raids(page: IslandScreen, feed: Dictionary, signed_in: bool, error: String) -> void:
+	var feature := page.card(page.body, Color("#DADEF0"))
+	var lead := HBoxContainer.new()
+	feature.add_child(lead)
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lead.add_child(copy)
+	page.section(copy, "Boss raids")
+	page.label(copy, "Fight together in timed attempts.")
+	page.picture(lead, _boss_texture(0), Vector2(116, 110))
+	if not signed_in:
+		_sign_in_card(page, feature, "Sign in to join active raids and claim rewards.")
+	else:
+		var energy := int(feed.get("energy", 0))
+		if feed.has("energy"):
+			page.label(feature, "%d raid energy" % energy, 20)
+			page.label(feature, "Regenerates every 20 min up to 7", 14)
+		elif error.is_empty():
+			page.label(feature, "Checking raid energy…", 20)
+		var items: Array = feed.get("items", [])
+		if items.is_empty() and not feed.is_empty():
+			page.label(page.body, "No active raids.")
+		for item in items:
+			if item is Dictionary:
+				_draw_raid_entry(page, item, energy)
+		_draw_replay_actions(page)
+		_add_refresh(page, "raids", error)
+	var trials := page.card(page.body)
+	page.section(trials, "Boss trials")
+	page.label(trials, "Practice solo against any of the eight bosses.")
+	_menu_button(trials, "Choose a boss", _open_trials)
+
+func _draw_raid_entry(page: IslandScreen, item: Dictionary, energy: int) -> void:
+	var raid := page.card(page.body)
+	var id := str(item.get("id", ""))
+	var hp := int(item.get("hp", 0))
+	var maximum := maxi(1, int(item.get("max_hp", 1)))
+	var damage := int(item.get("your_damage", 0))
+	var slot := clampi(int(item.get("boss_slot", 0)), 0, Catalog.BOSSES.size() - 1)
+	var row := HBoxContainer.new()
+	raid.add_child(row)
+	page.picture(row, _boss_texture(slot), Vector2(65, 62))
+	var title_box := VBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title_box)
+	page.section(title_box, str(item.get("title", "Raid")))
+	page.label(title_box, str(Catalog.BOSSES[slot]["name"]), 14)
+	_progress_bar(raid, hp, maximum)
+	page.label(raid, "%d / %d HP · Your damage %d" % [hp, maximum, damage], 15)
+	if hp > 0:
+		page.label(raid, "Closes " + _closing_time(str(item.get("ends_at", ""))), 14)
+	if bool(item.get("open", false)):
+		var join := _menu_button(raid, "Join raid · 1 energy" if energy > 0 else "No raid energy", online_panel._issue_raid.bind(id))
+		join.disabled = energy <= 0
+	elif hp == 0 and damage > 0:
+		var claimed := bool(item.get("claimed", false))
+		var claim := _menu_button(raid, "Reward claimed" if claimed else "Claim %d coins" % int(item.get("reward_coins", 0)),
+			online_panel._call.bind("raid_claim", {"raid_id": id}))
+		claim.disabled = claimed
+
+func _draw_replay_actions(page: IslandScreen) -> void:
+	var message := str(online_action_messages.get(_current_screen(), ""))
+	if not message.is_empty():
+		page.label(page.body, message, 14, page.accent)
+	if not online_panel.pending_record.is_empty():
+		_menu_button(page.body, "Submit finished replay", online_panel._submit)
+	elif not online_panel.pending_attempt.is_empty():
+		_menu_button(page.body, "Check submitted flight", online_panel._attempt_status)
+
+func _sign_in_card(page: IslandScreen, card: VBoxContainer, message: String) -> void:
+	page.label(card, message)
+	_menu_button(card, "Sign in", _open_online)
+
+func _add_refresh(page: IslandScreen, id: String, error: String) -> void:
+	if not error.is_empty():
+		page.label(page.body, error, 14, page.accent)
+	_menu_button(page.body, "Refresh", _queue_feed.bind(id))
+
+func _boss_texture(slot: int) -> Texture2D:
+	var pattern := "boss_" + str(Catalog.BOSSES[slot]["pattern"])
+	return sprite_bank.object_texture(pattern, "idle", Color("#DBB483"), 0, pattern)
+
+func _closing_time(value: String) -> String:
+	return value.replace("T", " ").left(16) + " UTC"
+
+func _progress_bar(parent: Control, value: int, maximum: int) -> void:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.max_value = maximum
+	bar.value = value
+	bar.custom_minimum_size.y = 10
+	parent.add_child(bar)
 
 func _open_online() -> void:
 	if lab!=null:
@@ -2488,6 +2770,7 @@ func _start_online(spec: Dictionary) -> void:
 		menu_message.text="Unsupported online ruleset."
 		return
 	var seed_value:=int(spec.get("seed",0))
+	_close_screens()
 	run.start(seed_value)
 	trial_slot=-1
 	online_run=true
