@@ -239,7 +239,7 @@ grant execute on function aa_private.refresh_raid_energy(uuid) to service_role;
 
 create function public.aa_game(p_token_hash text,p_action text,p_payload jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
-declare uid uuid; target uuid; rid uuid; active_ruleset constant text := 'flight-0.9.1'; attempt aa_private.run_attempts%rowtype; r aa_private.raids%rowtype; run_mode text; deadline timestamptz; ev jsonb; eid text; old_payload jsonb; old_status text; receipts jsonb:='[]'::jsonb; rowcount integer; w aa_private.wallet%rowtype;
+declare uid uuid; target uuid; rid uuid; active_ruleset constant text := 'flight-0.9.2'; attempt aa_private.run_attempts%rowtype; r aa_private.raids%rowtype; run_mode text; deadline timestamptz; ev jsonb; eid text; old_payload jsonb; old_status text; receipts jsonb:='[]'::jsonb; rowcount integer; w aa_private.wallet%rowtype;
 begin
  if p_action='deactivate' then
   select s.account_id into uid from aa_private.sessions s join aa_private.accounts a on a.id=s.account_id and a.epoch=s.epoch

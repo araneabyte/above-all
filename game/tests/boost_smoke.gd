@@ -77,7 +77,7 @@ func _test() -> void:
 	c.effects["grace"]=0
 	c._take_hit()
 	check(c.defeated,"combined effects cannot create permanent protection")
-	check(Replay.RULESET=="flight-0.9.1","updated replay version")
+	check(Replay.RULESET=="flight-0.9.2","updated replay version")
 	if failures==0:
 		print("PASS: rush, blast and power-up mechanics tests")
 	quit(0 if failures==0 else 1)

@@ -233,3 +233,6 @@ godot --headless --path game --script res://scripts/dev/simulate_economy.gd
 
 ## Enemy entrance hotfix (flight-0.9.1)
 Unified enemy eligibility across direct/homing/piercing projectiles, Rush, Blast, chain explosions, Dog splash, poison and fragment damage. Uses canonical enemy draw-box half-height plus six units of clearance. Old practice records and pending continuation receipts remain accepted. Regression cases added to combat smoke. Runtime validation pending; no APK rebuild or hosted database changes.
+
+## Boss approach projectile continuity (flight-0.9.2)
+Keep existing player projectiles and normal Guardian/companion fire moving during boss warning and entrance. No target acquisition, damage or new companion enemy spawns until the entrance completes. Preserve normal Rush suppression and boss recovery. Added regression coverage for continuity, expiry, entrance immunity and resumed damage. Runtime validation pending; no APK or hosted deployment.

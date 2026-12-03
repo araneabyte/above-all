@@ -447,7 +447,7 @@ func companion_power(slot: int) -> int:
 	var id := str(pet_ids[slot])
 	return clampi(int(pet_stages.get("power:slot:"+str(slot),pet_stages.get("power:"+id,companion_stage(slot)))),1,50)
 
-func fire_companions(player: Vector2) -> void:
+func fire_companions(player: Vector2, allow_spawn: bool = true) -> void:
 	for slot in range(pet_ids.size()):
 		var id := str(pet_ids[slot])
 		var pet := Catalog.pet(id)
@@ -468,7 +468,7 @@ func fire_companions(player: Vector2) -> void:
 			if role=="triple":
 				for side in [-1,1]:
 					fire(origin,maxi(1,roundi(float(d)*0.5)),role,str(pet["element"]),Vector2(side*130,-780))
-		if role == "spawn" and ticks % 540 == slot*90 and ticks>=450 and boss.is_empty():
+		if allow_spawn and role == "spawn" and ticks % 540 == slot*90 and ticks>=450 and boss.is_empty():
 			spawn_enemy(Vector2(rng.randf_range(50,430),-25),3,90,true,"lantern")
 		if role=="power" and ticks%300==slot*30:
 			fire(companion_position(player,slot),10*companion_power(slot),"power",str(pet["element"]))
@@ -670,18 +670,24 @@ func _boss_slot() -> int:
 func _begin_boss_alert() -> void:
 	boss_alert=BOSS_ALERT_TICKS
 	cinematic_boss=true
-	# Retreat surviving enemies without granting kill rewards. Expire old threats.
-	shots.clear()
+	# Retreat surviving enemies without granting kill rewards. Expire hostile threats.
 	hostile.clear()
 	warnings.clear()
 	meteors.clear()
 	zones.clear()
-	blade.clear()
 
 func _step_boss_transition(player: Vector2) -> void:
-	# A readable entrance, not a hazard or free score farm. Coins already earned
-	# remain collectible. No new enemies, bullets, or boost spawns.
-	shots.clear()
+	# Continue player fire through the warning and entrance. No hostile spawns,
+	# homing acquisition or damage until the boss settles; recovery stays quiet.
+	if boss_alert>0 or boss_entry>0:
+		if not rushing():
+			fire_guardian(player)
+			fire_companions(player,false)
+			_update_blade(player)
+		_resolve_shots(false)
+	else:
+		shots.clear()
+		blade.clear()
 	hostile.clear()
 	warnings.clear()
 	meteors.clear()
@@ -1166,7 +1172,7 @@ func collision_center(item: Dictionary) -> Vector2:
 func shot_radius(shot: Dictionary) -> float:
 	return float(lab_tuning.get("shot_radius",3))*float(shot.get("size_scale",1.0))
 
-func _resolve_shots() -> void:
+func _resolve_shots(allow_hits: bool = true) -> void:
 	for i in range(shots.size()-1,-1,-1):
 		if boss_recovery>0:
 			return
@@ -1174,7 +1180,7 @@ func _resolve_shots() -> void:
 		var p: Vector2 = s["pos"]
 		var v: Vector2 = s.get("vel",Vector2(0,-780))
 		var role := str(s.get("role",""))
-		if role == "homing":
+		if allow_hits and role == "homing":
 			var target := Vector2(-999,-999)
 			var distance := pow(float(s["homing_range"]),2) if s.has("homing_range") else 999999.0
 			for e in enemies:
@@ -1190,6 +1196,10 @@ func _resolve_shots() -> void:
 		p += v*DT
 		s["pos"] = p
 		s["vel"] = v
+		if not allow_hits:
+			if p.y < -25 or p.x < -30 or p.x > WIDTH+30 or (s.has("expires") and ticks>=int(s["expires"])):
+				shots.remove_at(i)
+			continue
 		var hit := false
 		if role=="power":
 			for j in range(meteors.size()-1,-1,-1):

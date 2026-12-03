@@ -47,3 +47,6 @@ App-open notices have independent switches for expeditions, rewards, raids, even
 
 ### Off-screen enemy entrance hotfix
 For existing 0.9.0 staging, drain outstanding replay jobs using their matching worker, then apply `backend/sql/above_all_v091_staging.sql` and deploy the matching `flight-0.9.1` client and verifier. For older staging, apply the previous required migrations first. Fresh schema issues the new ruleset directly. No hosted deployment is performed by this change.
+
+### Boss approach projectile continuity hotfix
+For 0.9.1 staging, drain its replay queue with the original worker, then apply `backend/sql/above_all_v092_staging.sql` and roll out the matching `flight-0.9.2` client and verifier. Older staging requires its preceding migrations. No hosted rollout performed.

@@ -86,7 +86,8 @@ func _test() -> void:
 	c._ensure_spirits(Vector2(240,345),0)
 	c._ensure_spirits(Vector2(240,345),1)
 	check(c.enemies.size()==2 and c.enemies[0]["spirit_role"]!=c.enemies[1]["spirit_role"],"persistent distinct spirits")
-	check(Replay.RULESET=="flight-0.9.1","new deterministic ruleset")
+	check(Replay.RULESET=="flight-0.9.2","new deterministic ruleset")
+	_approach_projectiles()
 	_all_boss_sequences()
 	if failures==0:
 		print("PASS: boss entrance, telegraph and victory pacing tests")
@@ -128,3 +129,36 @@ func _all_boss_sequences() -> void:
 				"%s phase %d keeps attacking through multiple sequences" % [world.upcoming_boss_name(),phase])
 			if slot in [0,3,4,5,6]:
 				check(observed.size()>=2,"multiple attack types: "+world.upcoming_boss_name())
+
+
+func _approach_projectiles() -> void:
+	var world := Combat.new()
+	var player := Vector2(240,700)
+	world.configure("fairy",["spark","wisp"],{},0,false)
+	world.reset(42)
+	world.fire(Vector2(240,650),1,"homing","light")
+	var existing: Dictionary=world.shots[0]
+	world.spawn_enemy(Vector2(240,625),1,0,true)
+	world._begin_boss_alert()
+	check(world.shots.size()==1,"warning retains existing player projectiles")
+	world.step(player)
+	check(world.shots.has(existing) and existing["pos"].y<650.0,"projectile travels during warning")
+	check(world.enemy_kills==0 and world.drops.is_empty(),"retreat cannot grant projectile kills or rewards")
+	world.boss_alert=1
+	world.step(player)
+	check(world.boss_entry>0 and world.shots.has(existing),"warning to entrance retains active shot")
+	var hp:=int(world.boss["hp"])
+	var crew_shots:=false
+	for i in range(world.boss_entry):
+		world.step(player)
+		for shot in world.shots:
+			if not str(shot["element"]).is_empty():
+				crew_shots=true
+	check(world.boss_entry==0 and int(world.boss["hp"])==hp,"boss immune through entire entrance")
+	check(crew_shots and not world.shots.is_empty(),"Guardian and companions keep firing during approach")
+	check(not world.shots.has(existing),"old projectile expires naturally")
+	world.shots.clear()
+	var bp: Vector2=world.boss["pos"]
+	world.fire(bp+Vector2(0,13),1)
+	world._resolve_shots()
+	check(int(world.boss["hp"])<hp,"projectiles damage boss after entrance")
