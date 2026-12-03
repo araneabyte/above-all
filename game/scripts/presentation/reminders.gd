@@ -2,8 +2,8 @@ extends RefCounted
 
 const PERMISSION := "android.permission.POST_NOTIFICATIONS"
 const CHANNEL := "flight_reminders"
-const LOCAL_ID := 4101
-const ONLINE_ID := 4102
+const CATEGORIES := {"expeditions":4101,"rewards":4103,"raids":4102,"events":4104,"announcements":4105}
+const REMOTE_CATEGORIES := ["raids","events","announcements"]
 
 static func android_available() -> bool:
 	return OS.get_name()=="Android" and Engine.has_singleton("AndroidRuntime") and Engine.has_singleton("JavaClassWrapper")

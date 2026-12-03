@@ -9,7 +9,7 @@ const THEMES := [
 ]
 const FIELD := Vector2(480,854)
 
-static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, scroll: float, stage: int, next_stage_weight: float, bounds: Rect2 = Rect2(Vector2.ZERO, FIELD)) -> void:
+static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, scroll: float, stage: int, next_stage_weight: float, bounds: Rect2 = Rect2(Vector2.ZERO, FIELD), tuning: Dictionary = {}) -> void:
 	var theme_data: Array=THEMES[posmod(stage,THEMES.size())]
 	var upcoming: Array=THEMES[posmod(stage+1,THEMES.size())]
 	var id: String=theme_data[0]
@@ -20,20 +20,25 @@ static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, s
 	var corners:=PackedVector2Array([bounds.position,Vector2(bounds.end.x,bounds.position.y),bounds.end,Vector2(bounds.position.x,bounds.end.y)])
 	canvas.draw_polygon(corners,PackedColorArray([dark,dark,light,light]))
 	var whole:=floori(scroll)
-	var far_y:=fposmod(scroll*0.12,FIELD.y)
-	var old_sky:="sky_"+id
-	var next_sky:="sky_"+str(upcoming[0])
+	var tile_height := FIELD.y * float(tuning.get("sky_repetition",1.0))
+	var travel := fposmod(scroll*float(tuning.get("sky_speed",0.12)),tile_height)
+	var sky_width := maxf(FIELD.x,bounds.size.x) + maxf(0,float(tuning.get("overscan",0)))*2
+	var tile := Vector2(sky_width,tile_height)
+	var old_sky := "sky_"+id
+	var next_sky := "sky_"+str(upcoming[0])
+	var start_y := bounds.position.y+travel-tile_height
+	var tiles := ceili(bounds.size.y/tile_height)+2
 	if bank.optional_texture(old_sky,"idle",0)!=null:
-		for y in [far_y-FIELD.y,far_y]:
-			bank.paint(canvas,old_sky,"idle",whole,FIELD*0.5+Vector2(0,y),FIELD)
+		for index in range(tiles):
+			bank.paint(canvas,old_sky,"idle",whole,Vector2(bounds.get_center().x,start_y+(index+0.5)*tile_height),tile)
 	if next_stage_weight>0.0 and bank.optional_texture(next_sky,"idle",0)!=null:
-		for y in [far_y-FIELD.y,far_y]:
-			bank.paint(canvas,next_sky,"idle",whole,FIELD*0.5+Vector2(0,y),FIELD,Color(1,1,1,next_stage_weight))
+		for index in range(tiles):
+			bank.paint(canvas,next_sky,"idle",whole,Vector2(bounds.get_center().x,start_y+(index+0.5)*tile_height),tile,Color(1,1,1,next_stage_weight))
 	var middle:=id+"_"+str(theme_data[5])
-	for i in range(6):
-		var edge := bounds.position.x + 31.0 if i%2==0 else bounds.end.x - 31.0
-		var origin:=Vector2(edge,bounds.position.y+fposmod(i*267.0+scroll*0.27,bounds.size.y+248.0)-124.0)
-		if not bank.paint(canvas,middle,"idle",whole+i,origin,Vector2(224,155),Color(1,1,1,0.5)):
+	for i in range(int(tuning.get("decorations",6))):
+		var edge := bounds.position.x + 31.0 - float(tuning.get("overscan",0)) if i%2==0 else bounds.end.x - 31.0 + float(tuning.get("overscan",0))
+		var origin:=Vector2(edge,bounds.position.y+fposmod(i*267.0+scroll*float(tuning.get("landmark_speed",0.27)),bounds.size.y+248.0)-124.0)
+		if not bank.paint(canvas,middle,"idle",whole+i,origin,Vector2(224,155)*float(tuning.get("layer_scale",1.0)),Color(1,1,1,0.5)):
 			_landmark(canvas,origin,foreground,glow,str(theme_data[5]),i%2==0)
 	var has_motes: bool=bank.optional_texture("sky_mote","idle",0)!=null
 	for i in range(stars.size()):
@@ -46,8 +51,8 @@ static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, s
 		else:
 			canvas.draw_circle(p,size,Color(glow,0.45))
 	for i in range(5):
-		var p:=Vector2(bounds.position.x + 24 if i%2==0 else bounds.end.x - 24,bounds.position.y+fposmod(i*216.0+scroll*0.72,bounds.size.y+228.0)-114)
-		if not bank.paint(canvas,"sky_cloud","idle",whole+i,p,Vector2(260,62),Color(glow,0.2)):
+		var p:=Vector2(bounds.position.x + 24 if i%2==0 else bounds.end.x - 24,bounds.position.y+fposmod(i*216.0+scroll*float(tuning.get("cloud_speed",0.72)),bounds.size.y+228.0)-114)
+		if not bank.paint(canvas,"sky_cloud","idle",whole+i,p,Vector2(260,62)*float(tuning.get("layer_scale",1.0)),Color(glow,0.2)):
 			canvas.draw_set_transform(p,0,Vector2(1,0.22))
 			canvas.draw_circle(Vector2.ZERO,120,Color(glow,0.06))
 			canvas.draw_set_transform(Vector2.ZERO)

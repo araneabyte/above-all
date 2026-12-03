@@ -93,6 +93,12 @@ Deno.serve(async(req:Request)=>{
    if(result.inactive===true)return reply(200,{ok:true,username:result.username,inactive:true,recovery});
    return reply(200,{ok:true,username:result.username,token,expires_in:result.expires_in,...(["register","recover"].includes(action)?{recovery}: {})});
   }
+  if(action==="admin"){
+   if(!bearer)return fail();
+   if(typeof payload.operation!=="string"||!obj(payload.data))return bad();
+   const result=await rpc("aa_admin",{p_token_hash:await sha(bearer),p_action:payload.operation,p_payload:payload.data});
+   return reply(result.code==="forbidden"?403:result.code==="try_later"?429:result.ok===true?200:409,result);
+  }
   const allowed=["deactivate","logout","aime_policy","snapshot","profile_get","profile_put","backup_get","backup_put","sync","friend_request","friend_accept","friends","leaderboard","raids","raid_claim","events","revive","issue_run","issue_raid","submit_run","run_status","abandon_run"];
   if(!allowed.includes(action))return bad();
   if(!bearer)return fail();

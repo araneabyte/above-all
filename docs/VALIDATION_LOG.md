@@ -204,3 +204,28 @@ Candidate 0.8.4/code 15/flight-0.8.4. Cinematic boss first volley after 36 activ
 - Fresh and migrated disposable PostgreSQL databases passed account and raid fixtures. The local Edge handler passed account lifecycle checks, profile and backup isolation, revision conflict handling and server-wallet isolation. No hosted changes.
 - One Android debug APK exported from the validated source. Package `com.araneabyte.aboveall`, version 0.8.6/code 17, arm64-v8a, min SDK 24 and target SDK 36. Android notification permission is present. APK Signature Schemes v2 and v3 verified. SHA-256 `7ff787cac1359d34dc5d8704398f93b289905b24aff87aa444fc0fb452caea7a`.
 - The build uses a new debug certificate. Install over an existing build only after signing with that installation's original key, to preserve the on-device journal. Physical Android runtime, safe-area visuals, touch, audio, picker and notification delivery remain open.
+
+## 2026-12-03 · Above All 0.9.0
+
+- Godot 4.7.2 passed 14/14 smoke suites, seeded normal and Assist flights and eight raid replay checks. The runner verified the application version, export code 18, and `flight-0.9.0` issuer and verifier identifiers. Test source `b8c7beb3138b`. Receipt `build/validation/b8c7beb3138b-20261203T102639Z/manifest.json`.
+- Rendered all six islands at 480 × 854 and 432 × 936. The fixture checked that Home disappears, Back returns to idle, Store and Characters restore their independent scroll offsets, and nested Inventory, Mystic Fruit and companion detail preserve the journal. It also rendered signed-in Events, Ranks and Raids from fixture data. The Android-back event was exercised on desktop.
+- Rendered Content Studio at 1040 × 820. Imported a transparent two-frame fixture, reordered the timeline, saved and reopened the draft, reviewed the asset report, previewed moving projectiles and backgrounds, and stepped a live Phase 2 Fracture rehearsal. PNG and WebP validation, collision controls, preset round trips, overlaps and recovery also ran headless.
+- Disposable PostgreSQL passed account, raid and admin fixtures on both fresh schema and upgrade from 0.8.6. A local Edge-to-SQL fixture passed account lifecycle, session revocation, backup retry and conflict, private journal isolation, operator-only scheduling and application feed reads. No hosted calls were needed.
+- Desktop software-rendered rehearsal sampled one five-second interval at 85 FPS, with mean physics and draw CPU times of 0.22 ms and 1.00 ms. Scene creation through the first Studio frame took 503 ms in that run. These are desktop observations under software OpenGL. In an isolated progression workload with 300 companions and 1,600 XP awards, preserving the family XP maximum in place reduced median time from 654.3 ms to 1.8 ms across seven paired runs, with identical journals. The complete economy model did not show a verified elapsed-time gain.
+- Migration tests retain existing 0.8.5 and 0.8.6 journals, owned crew, balances and archived scores. Android APK generation, physical-device performance, scheduled closed-app reminders and hosted staging validation are pending.
+
+### Seeded economy samples
+
+Each cell contains **coins earned / Guardians owned / companion families**. The player models resample six seeded combat flights per tier, use that tier's expedition, claim eligible objectives, upgrade the Fairy and open available Mystic Fruit.
+
+| Profile | Play frequency | 7 days | 30 days | 90 days |
+| --- | --- | --- | --- | --- |
+| New | 1 flight per day, 3 days per week | 341 / 4 / 2 | 2,037 / 5 / 5 | 5,320 / 5 / 12 |
+| Regular | 3 flights per day, 5 days per week | 1,792 / 6 / 7 | 7,049 / 6 / 17 | 19,530 / 6 / 26 |
+| Veteran | 6 flights per day, 7 days per week | 6,305 / 12 / 14 | 26,247 / 12 / 26 | 75,978 / 12 / 30 |
+
+By day 90 the profiles spent 3,970 / 17,950 / 61,840 coins, reached Guardian levels 16 / 31 / 50, completed 38 / 64 / 89 expeditions and opened 16 / 101 / 298 fruit. The veteran reached 12 of 13 Guardians on day 3 and its sample score never qualified for the last one. Check this gate against actual player scores before adjusting costs or odds.
+
+```sh
+godot --headless --path game --script res://scripts/dev/simulate_economy.gd
+```

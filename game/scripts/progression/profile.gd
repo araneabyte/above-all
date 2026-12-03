@@ -8,7 +8,7 @@ const BACKUP_FIELDS := ["version","coins","energy","eggs","best","assist_best","
 	"legacy_assist_best","prior_collection_best","prior_collection_assist_best","revived_best","revived_assist_best",
 	"legacy_revived_best","legacy_revived_assist_best","score_ruleset","xp","owned","pets","settled","equipped",
 	"equipped_instances","character","quest","runs","history","records","totals","milestones","upgrades",
-	"seen_training","trials","crew_instances","crew_serial","crew_migrated"]
+	"seen_training","trials","crew_instances","crew_serial","crew_migrated","objectives"]
 const SAVE_PATH := "user://above_all_profile_v1.json"
 var path: String = SAVE_PATH
 var data: Dictionary = {}
@@ -32,11 +32,26 @@ const MILESTONES := [
 	{"id":"crown_keeper","title":"Defeat five bosses","metric":"bosses","goal":5,"coins":140,"eggs":1},
 	{"id":"creature_keeper","title":"Hatch five companions","metric":"hatches","goal":5,"coins":100,"eggs":0},
 	{"id":"field_research","title":"Complete three expeditions","metric":"expeditions","goal":3,"coins":120,"eggs":1},
-	{"id":"sky_warden","title":"Score 500 in a free flight","metric":"best","goal":500,"coins":230,"eggs":2}
+	{"id":"sky_warden","title":"Score 500 in a free flight","metric":"best","goal":500,"coins":230,"eggs":2},
+	{"id":"air_time","title":"Fly for five minutes total","metric":"flight_ticks","goal":18000,"coins":80,"eggs":0},
+	{"id":"guardian_training","title":"Raise a Guardian to level 5","metric":"guardian_level","goal":5,"coins":100,"eggs":0},
+	{"id":"first_evolution","title":"Evolve a companion","metric":"evolutions","goal":1,"coins":90,"eggs":1},
+	{"id":"companion_roster","title":"Discover ten companion families","metric":"companion_families","goal":10,"coins":120,"eggs":1}
 ]
 
+const PERIOD_OBJECTIVES := [
+	{"id":"daily_gift","period":"daily","title":"Daily reward","metric":"runs","goal":0,"coins":10,"eggs":0},
+	{"id":"daily_flights","period":"daily","title":"Complete 3 flights","metric":"runs","goal":3,"coins":25,"eggs":0},
+	{"id":"daily_formations","period":"daily","title":"Clear 4 formations","metric":"formations","goal":4,"coins":30,"eggs":0},
+	{"id":"weekly_bosses","period":"weekly","title":"Defeat 6 bosses","metric":"bosses","goal":6,"coins":90,"eggs":1},
+	{"id":"weekly_expeditions","period":"weekly","title":"Complete 3 expeditions","metric":"expeditions","goal":3,"coins":65,"eggs":1}
+]
+
+static func period_objectives() -> Array:
+	return PERIOD_OBJECTIVES
+
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"master_volume":100,"music_volume":100,"sfx_volume":100,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"entry_seen":false,"local_name":"Player","local_avatar":"","local_emblem":"fairy","motion":true,"visual_effects":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"prior_collection_best":0,"prior_collection_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false,"aime_experiments":false,"aime_install_id":"","backup_scope":"","backup_revision":0,"reminders":true,"notice_keys":[]}
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"master_volume":100,"music_volume":100,"sfx_volume":100,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"entry_seen":false,"local_name":"Player","local_avatar":"","local_emblem":"fairy","motion":true,"visual_effects":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"prior_collection_best":0,"prior_collection_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false,"aime_experiments":false,"aime_install_id":"","backup_scope":"","backup_revision":0,"reminders":true,"notice_keys":[],"objectives":{},"pending_backup":{},"reminder_categories":{}}
 
 func _read_snapshot(location: String) -> Dictionary:
 	if not FileAccess.file_exists(location):
@@ -56,6 +71,9 @@ func load_profile() -> void:
 	var parsed:=_read_snapshot(path)
 	if parsed.is_empty():
 		parsed=_read_snapshot(path+".bak")
+		recovered_backup=not parsed.is_empty()
+	if parsed.is_empty() and not FileAccess.file_exists(path) and not FileAccess.file_exists(path+".bak"):
+		parsed=_read_snapshot(path+".tmp")
 		recovered_backup=not parsed.is_empty()
 	if parsed.is_empty() and (FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak")):
 		last_error="Flight journal unreadable. Both copies have been preserved."
@@ -89,6 +107,7 @@ func save_profile() -> bool:
 		return false
 	var temp:=path+".tmp"
 	if not _write_snapshot(temp,JSON.stringify(data)) or _read_snapshot(temp).is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp))
 		return false
 	var prior_path:=path+".bak" if recovered_backup else path
 	var prior:=_read_snapshot(prior_path)
@@ -100,8 +119,10 @@ func save_profile() -> bool:
 			prior["local_avatar"]=""
 		var backup_temp:=path+".bak.tmp"
 		if not _write_snapshot(backup_temp,JSON.stringify(prior)) or not _replace(backup_temp,path+".bak"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(temp))
 			return false
 	if not _replace(temp,path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp))
 		return false
 	recovered_backup=false
 	return true
@@ -154,6 +175,9 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	_add_total("bosses",int(stats.get("bosses",0)))
 	_add_total("formations",int(stats.get("formations",0)))
 	_add_total("kills",int(stats.get("kills",0)))
+	_add_total("flight_ticks",ticks)
+	_record_objectives(int(stats.get("now", Time.get_unix_time_from_system())),
+		{"runs":1,"formations":int(stats.get("formations",0)),"bosses":int(stats.get("bosses",0))})
 	data["xp"][character_id] = int(data["xp"].get(character_id,0)) + maxi(1, score / 10)
 	var earned_xp:=maxi(0,int(stats.get("kills",0)))+50*maxi(0,int(stats.get("bosses",0)))
 	var selected: Array=stats.get("instances",data["equipped_instances"])
@@ -190,7 +214,7 @@ func unlock_premium(id: String = "ascendant") -> bool:
 	data["owned"].append(id)
 	return commit(previous)
 
-func hatch() -> bool:
+func hatch(roll: RandomNumberGenerator = null) -> bool:
 	if int(data["eggs"]) < 1 and int(data["coins"]) < 30:
 		return false
 	last_hatch=""
@@ -199,8 +223,9 @@ func hatch() -> bool:
 		data["eggs"] = int(data["eggs"]) - 1
 	else:
 		data["coins"] = int(data["coins"]) - 30
-	var roll := RandomNumberGenerator.new()
-	roll.randomize()
+	if roll == null:
+		roll = RandomNumberGenerator.new()
+		roll.randomize()
 	var id := Catalog.hatch_id(roll)
 	_create_instance(id,1,0,roll.randi_range(0,TRAITS.size()-1))
 	_rebuild_family_projections()
@@ -242,6 +267,7 @@ func evolve(id: String,uid: String = "") -> bool:
 		if data["equipped_instances"][i]==pair[1]:
 			data["equipped_instances"][i] = "" if data["equipped_instances"].has(pair[0]) else pair[0]
 	_rebuild_family_projections()
+	_add_total("evolutions")
 	if not commit(previous):
 		return false
 	last_evolved_stage=int(next["stage"])
@@ -305,6 +331,7 @@ func quest_action(now: int,character_id: String="",pets: Array=[],route: String=
 		for resource in ["coins","eggs","energy"]:
 			data[resource]=int(data[resource])+int(spec[resource])
 		_add_total("expeditions")
+		_record_objectives(now,{"expeditions":1})
 	else:
 		return false
 	return commit(previous)
@@ -326,6 +353,13 @@ func _add_total(id: String,amount: int=1) -> void:
 	data["totals"][id]=int(data["totals"].get(id,0))+maxi(0,amount)
 
 func milestone_value(metric: String) -> int:
+	if metric=="companion_families":
+		return data["pets"].size()
+	if metric=="guardian_level":
+		var highest := 1
+		for id in data["owned"]:
+			highest = maxi(highest,1+practice_damage(id))
+		return highest
 	if metric=="best":
 		return maxi(maxi(int(data["best"]),int(data["prior_collection_best"])),floori(float(data["legacy_best"])/10.0))
 	return int(data.get(metric,0)) if metric=="runs" else int(data["totals"].get(metric,0))
@@ -340,6 +374,55 @@ func claim_milestone(id: String) -> bool:
 			data["coins"]=int(data["coins"])+int(spec["coins"])
 			data["eggs"]=int(data["eggs"])+int(spec["eggs"])
 			return commit(previous)
+	return false
+
+static func objective_period(kind: String, now: int) -> int:
+	var day := floori(float(now)/86400.0)
+	return (day+3)/7 if kind=="weekly" else day
+
+func _objective_bucket(kind: String, now: int, write: bool) -> Dictionary:
+	var number := objective_period(kind,now)
+	var journal: Dictionary = data["objectives"]
+	var bucket: Dictionary = journal.get(kind,{})
+	var previous := int(bucket.get("period",-1))
+	if previous>number:
+		return {}
+	if previous<number:
+		if write and previous>=0:
+			var history: Array = journal.get("history",[])
+			history.append({"kind":kind,"period":previous,"claimed":bucket["claimed"].keys()})
+			if history.size()>32:
+				history.pop_front()
+			journal["history"] = history
+		bucket = {"period":number,"counts":{},"claimed":{}}
+		if write:
+			journal[kind] = bucket
+	return bucket
+
+func _record_objectives(now: int, changes: Dictionary) -> void:
+	for kind in ["daily","weekly"]:
+		var bucket := _objective_bucket(kind,now,true)
+		if bucket.is_empty():
+			continue
+		for metric in changes:
+			bucket["counts"][metric] = mini(1000000,int(bucket["counts"].get(metric,0))+maxi(0,int(changes[metric])))
+
+func objective_status(spec: Dictionary, now: int) -> Dictionary:
+	var bucket := _objective_bucket(spec["period"],now,false)
+	var count := int(bucket.get("counts",{}).get(spec["metric"],0))
+	var claimed: bool = bucket.get("claimed",{}).has(spec["id"])
+	return {"progress":count,"claimed":claimed,"ready":not bucket.is_empty() and not claimed and count>=int(spec["goal"])}
+
+func claim_objective(id: String, now: int) -> bool:
+	for spec in PERIOD_OBJECTIVES:
+		if spec["id"] != id or not objective_status(spec,now)["ready"]:
+			continue
+		var before := data.duplicate(true)
+		var bucket := _objective_bucket(spec["period"],now,true)
+		bucket["claimed"][id] = true
+		data["coins"] = int(data["coins"]) + int(spec["coins"])
+		data["eggs"] = int(data["eggs"]) + int(spec["eggs"])
+		return commit(before)
 	return false
 
 func damage_upgrade_cost(id: String) -> int:
@@ -364,6 +447,8 @@ func remove_online_account_data(scope: String) -> bool:
 		return false
 	var previous:=data.duplicate(true)
 	data["online_attempts"].erase(scope)
+	if data["pending_backup"].get("scope","")==scope:
+		data["pending_backup"] = {}
 	for id in data["outbox"].keys():
 		if data["outbox"][id].get("scope","")==scope:
 			data["outbox"].erase(id)
@@ -444,12 +529,39 @@ func backup_payload() -> Dictionary:
 func backup_revision_for(scope: String) -> int:
 	return int(data["backup_revision"]) if data["backup_scope"]==scope else 0
 
+func prepare_backup(scope: String, replace_revision: int = -1) -> Dictionary:
+	if scope.is_empty() or (not str(data["backup_scope"]).is_empty() and data["backup_scope"]!=scope):
+		return {}
+	var pending: Dictionary = data["pending_backup"]
+	if not pending.is_empty() and pending.get("scope")!=scope:
+		return {}
+	if not pending.is_empty() and replace_revision<0:
+		return pending["request"].duplicate(true)
+	var request := {"expected_revision":backup_revision_for(scope) if replace_revision<0 else replace_revision,
+		"journal":backup_payload()}
+	if JSON.stringify(request["journal"]).to_utf8_buffer().size()>565000:
+		return {}
+	var before := data.duplicate(true)
+	data["pending_backup"] = {"scope":scope,"request":request}
+	return request.duplicate(true) if commit(before) else {}
+
+func reminder_enabled(kind: String) -> bool:
+	return bool(data["reminders"]) and bool(data["reminder_categories"].get(kind,true))
+
+func set_reminder_category(kind: String, enabled: bool) -> bool:
+	if not kind in ["expeditions","rewards","raids","events","announcements"]:
+		return false
+	var before := data.duplicate(true)
+	data["reminder_categories"][kind]=enabled
+	return commit(before)
+
 func record_backup(scope: String,revision: int) -> bool:
 	if scope.is_empty() or revision<1 or (not str(data["backup_scope"]).is_empty() and data["backup_scope"]!=scope):
 		return false
 	var previous := data.duplicate(true)
 	data["backup_scope"] = scope
-	data["backup_revision"] = revision
+	data["backup_revision"] = maxi(int(data["backup_revision"]),revision)
+	data["pending_backup"] = {}
 	return commit(previous)
 
 func restore_backup(scope: String, backup: Dictionary) -> bool:
@@ -465,6 +577,8 @@ func restore_backup(scope: String, backup: Dictionary) -> bool:
 	var restored: Dictionary = {}
 	for key in BACKUP_FIELDS:
 		var value: Variant = journal.get(key)
+		if key=="objectives" and value==null:
+			continue # Pre-0.9 backups predate periodic objectives.
 		if key=="settled":
 			if not value is Dictionary:
 				return false
@@ -489,6 +603,7 @@ func restore_backup(scope: String, backup: Dictionary) -> bool:
 	data.merge(restored,true)
 	data["backup_scope"] = scope
 	data["backup_revision"] = int(revision)
+	data["pending_backup"] = {}
 	_rebuild_family_projections()
 	_ensure_score_version()
 	# Keep a manual restore point even after the automatic previous copy rotates.
@@ -695,7 +810,8 @@ func _award_instance_xp(uid: String,amount: int) -> void:
 		return
 	var unit: Dictionary=data["crew_instances"][uid]
 	unit["xp"]=mini(int(XP_CAPS[int(unit["stage"])-1]),int(unit["xp"])+maxi(0,amount))
-	_rebuild_family_projections()
+	var family := str(unit["family"])
+	data["pet_xp"][family] = maxi(int(data["pet_xp"].get(family,0)),int(unit["xp"]))
 
 func companion_power(unit: Dictionary) -> int:
 	var base := int(unit.get("stage",1)) + floori(float(companion_level(unit)-1)/5.0)
@@ -739,7 +855,7 @@ func evolution_pair(family: String,primary_uid: String = "") -> Array:
 func _ensure_score_version() -> void:
 	if data["score_ruleset"]==Replay.RULESET:
 		return
-	if str(data["score_ruleset"]) in ["flight-0.8.2","flight-0.8.3","flight-0.8.4"]:
+	if str(data["score_ruleset"]) in ["flight-0.8.2","flight-0.8.3","flight-0.8.4","flight-0.8.6"]:
 		data["prior_collection_best"]=maxi(int(data["prior_collection_best"]),int(data["best"]))
 		data["prior_collection_assist_best"]=maxi(int(data["prior_collection_assist_best"]),int(data["assist_best"]))
 	else:
@@ -784,7 +900,7 @@ func recover_pending_defeat() -> bool:
 	var pending: Dictionary=data["pending_continuation"]
 	if pending.is_empty():
 		return true
-	if not str(pending.get("ruleset","")) in [Replay.RULESET,"flight-0.8.2","flight-0.8.3","flight-0.8.4"]:
+	if not str(pending.get("ruleset","")) in [Replay.RULESET,"flight-0.8.2","flight-0.8.3","flight-0.8.4","flight-0.8.6"]:
 		return false
 	var id:=str(pending.get("id",""))
 	if id.is_empty() or not pending.get("pets") is Array or not pending.get("stats") is Dictionary:
@@ -830,6 +946,17 @@ func _valid_snapshot(snapshot: Dictionary) -> bool:
 	for key in ["stacks","evolution","pet_xp","xp","settled","outbox","quest","upgrades","crew_instances","pending_continuation","online_attempts"]:
 		if snapshot.has(key) and not snapshot[key] is Dictionary:
 			return false
+	if not _valid_objectives(snapshot.get("objectives",{})):
+		return false
+	var upload: Variant = snapshot.get("pending_backup",{})
+	if not upload is Dictionary:
+		return false
+	if not upload.is_empty():
+		var request: Variant = upload.get("request")
+		if not upload.get("scope") is String or not request is Dictionary or not request.get("journal") is Dictionary:
+			return false
+		if not _whole_number(request.get("expected_revision"),0,999999999):
+			return false
 	for key in ["equipped","equipped_instances"]:
 		if snapshot.has(key) and (not snapshot[key] is Array or snapshot[key].size()!=2):
 			return false
@@ -869,6 +996,31 @@ func _valid_snapshot(snapshot: Dictionary) -> bool:
 			return false
 		for key in ["score","coins","energy","wave","ticks"]:
 			if not _whole_number(pending.get(key),0,9007199254740991):
+				return false
+	return true
+
+static func _valid_objectives(value: Variant) -> bool:
+	if not value is Dictionary:
+		return false
+	if value.has("history"):
+		if not value["history"] is Array or value["history"].size()>32:
+			return false
+		for entry in value["history"]:
+			if not entry is Dictionary or not entry.get("kind") in ["daily","weekly"] or not _whole_number(entry.get("period"),0,3000000) or not entry.get("claimed") is Array:
+				return false
+	for kind in ["daily","weekly"]:
+		if not value.has(kind):
+			continue
+		var bucket: Variant = value[kind]
+		if not bucket is Dictionary or not _whole_number(bucket.get("period"),0,3000000):
+			return false
+		if not bucket.get("counts") is Dictionary or not bucket.get("claimed") is Dictionary:
+			return false
+		for metric in bucket["counts"]:
+			if not metric in ["runs","formations","bosses","expeditions"] or not _whole_number(bucket["counts"][metric],0,1000000):
+				return false
+		for claim in bucket["claimed"]:
+			if not PERIOD_OBJECTIVES.any(func(spec: Dictionary) -> bool: return spec["period"]==kind and spec["id"]==claim):
 				return false
 	return true
 

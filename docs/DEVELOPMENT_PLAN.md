@@ -58,6 +58,12 @@ ffmpeg -version
 ```
 Godot app path may vary. VS Code can be opened from Applications. Verify Android SDK/JDK and matching Godot export templates before export. Use a project virtual environment for Python asset tooling; select a Python version supported by the required packages rather than assuming the newest Python is compatible.
 
-## Current status
+## v0.9.0
 
-Version 0.8.0 has offline flight, crew progression, expeditions, inventory, boss trials, sprite attachments, and a candidate online backend. Use the tracker for feature status and the stabilization backlog for dependency and validation work. [Gameplay parity tracker](GAMEPLAY_PARITY_TRACKER.md) · [Stabilization backlog](STABILIZATION_BACKLOG_V080.md)
+Desktop Content Studio covers sprite drafts, animation timelines, collision inspection, companion combinations, boss rehearsal, projectiles, and backgrounds. The economy simulator uses seeded flights and the actual practice journal methods. Both tools work with isolated profiles. [Studio workflow](SPRITE_ATTACHMENT_GUIDE.md)
+
+Flights add mixed formations and telegraphed support fire after the first bosses. Daily and weekly objectives, collection counts and additional lifetime milestones use the existing progression journal. Daily rewards reset at 00:00 UTC and weekly objectives reset on Monday UTC. Skipping a day carries no penalty. The app still opens on the live idle field, and all six destinations remain full-screen.
+
+Practice backup retries carry the original journal and revision. A conflicting revision opens a review for each copy. The local backend candidate adds authenticated reviewer and operator workflows for inspection, draft rules, announcements, events, raids and audit history. [Backend staging](BACKEND_STAGING.md)
+
+Next acceptance work includes original character and environment art, human testing of the late formations and all eight bosses, progression tuning with observed play, Android notification scheduling, physical-device QA, and dedicated Above All staging. Terms, Privacy Policy, provider backup retention and any production rollout need owner decisions. [Validation results](VALIDATION_LOG.md)

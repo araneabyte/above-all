@@ -277,3 +277,15 @@ The [implementation commit](https://github.com/araneabyte/above-all/commit/b4274
 - Mouse, Cat, Dog, Bird and Capybara join the existing companion pool. Same-family copies keep individual stages and XP. Capybara shares Crossbreed's bonus hit and has one short-lived emergency shield to limit stacking.
 - Previous 0.8.5 scores and continuation receipts are retained. Practice backups and private profiles are available in the dedicated staging schema. See [backend staging](BACKEND_STAGING.md) for the migration and remaining integration gates.
 - Remaining acceptance covers physical Android visuals, safe areas, touch, audio, the photo picker and notification delivery. Final art remains a separate deliverable. Closed-app notifications and hosted staging are still open.
+
+## v0.9.0 candidate
+
+| Area | Implemented and exercised | Open |
+| --- | --- | --- |
+| CORE-07 / ENC-01 | Mixed staggered, swept and wedge rows from wave eight after a boss defeat. Fast flanks and protected lanes leave an entry gap. Normal and ranked add telegraphed ranged support after two boss defeats. Assist uses lighter mixed rows. Seeded replay and formation regression passed. | Human readability and difficulty across loadouts. |
+| PWR-10 / BOSS-01 | Overlapping Rush, Shield, Slow and Magnet regression. All eight raids replay consistently. Content Studio can inspect both boss phases, restart a volley and advance individual ticks. | Human pacing and projectile density across all equipment. |
+| META | Daily and weekly objectives, completion history, a 10-coin daily reward, roster counts and new lifetime milestones. Existing expedition durations, eligibility and settlement remain in use. | Evaluate objective rewards and score gates after human playtests. |
+| UX-02 / UX-04 | All six full-screen destinations, nested inventory and character pages, live idle return, and Store and Characters scroll restoration rendered at two portrait sizes. Studio imports optional art by stable ID. | Final original assets and physical-device touch acceptance. |
+| Online and operations | Backup revision retry, cloud conflict review, account-scoped practice receipts, reviewer and operator permissions, event and raid scheduling. Local PostgreSQL and Edge fixtures passed. | Dedicated staging, closed-app notifications, verified push delivery and concurrent hosted acceptance. |
+
+The replay issuer and verifier use `flight-0.9.0`. Historical 0.8.5 and 0.8.6 scores stay in their existing archives. The economy simulation records provisional observations using fixed sample profiles. [Validation log](VALIDATION_LOG.md)

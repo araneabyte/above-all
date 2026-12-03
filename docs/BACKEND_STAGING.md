@@ -25,3 +25,21 @@ Batch 4 adds a guarded local validation runner and bumps Android version code to
 - Online rankings list verified scores and the player's selected emblem. Uploaded PNG avatars and private practice journals live in account-scoped tables and are removed on successful account deletion. Competitive wallet, raid contributions and ranks derive from verified server transactions.
 - Game reminders check local expedition and milestone state and signed-in event and raid records while the app is open. Android notifications require system permission. Background scheduling and remote push delivery still need device and provider integration.
 - No hosted Above All staging project was identified. Hosted rollout requires a dedicated project, approved Terms and Privacy Policy, and an owner decision on provider backup retention and account deletion handling.
+
+## v0.9.0 backup and operator workflow
+
+For a fresh dedicated environment, apply `backend/sql/above_all_schema.sql` followed by `backend/sql/above_all_admin.sql`. For a 0.8.6 environment, finish queued replays with the old worker, then apply `backend/sql/above_all_v090_staging.sql` and the admin SQL. Deploy the matching Edge handler and `flight-0.9.0` replay worker as one rollout. Run the account, raid and admin smoke fixtures on a disposable database.
+
+The device stores the exact pending backup payload before requesting a write. The server recognizes a retry for the same payload and revision after a lost acknowledgement. A different payload with a stale revision opens a choice between keeping the device journal and restoring the cloud journal. Restoring retains a separate device restore point. The practice journal and verified competitive data have separate settlement paths.
+
+Provision a role for a named Above All account through the dedicated database operator. The reviewer can inspect accounts, schedules, draft configs, verified scores, diagnostics and audit. The operator can also write validated content drafts and schedule windows. Guardian, companion, economy, reward and fruit drafts require a separate reviewed ruleset update to take effect. The scheduling endpoints publish event and announcement windows and create raid windows directly. Audit rows record the actor, time and before/after data. The CLI uses the same opaque session as the game and the project's publishable key.
+
+```sh
+python3 tools/admin.py diagnostics
+python3 tools/admin.py review_scores
+python3 tools/admin.py put_event --data event.json
+```
+
+Set `AA_PROJECT_URL` and `AA_PUBLISHABLE_KEY` for the dedicated environment. The CLI prompts for a current operator session, or accepts `AA_OPERATOR_SESSION` from the environment. Use an input file containing the operation fields, as shown in `backend/sql/admin_smoke.sql`.
+
+App-open notices have independent switches for expeditions, rewards, raids, events and announcements. Android notifications check OS permission. Sign-out or account deactivation clears online categories. Closed-app scheduling and remote push registration and delivery remain open. No hosted database or Edge function was deployed for this validation.

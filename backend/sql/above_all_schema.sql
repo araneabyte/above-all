@@ -239,7 +239,7 @@ grant execute on function aa_private.refresh_raid_energy(uuid) to service_role;
 
 create function public.aa_game(p_token_hash text,p_action text,p_payload jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
-declare uid uuid; target uuid; rid uuid; active_ruleset constant text := 'flight-0.8.6'; attempt aa_private.run_attempts%rowtype; r aa_private.raids%rowtype; run_mode text; deadline timestamptz; ev jsonb; eid text; old_payload jsonb; old_status text; receipts jsonb:='[]'::jsonb; rowcount integer; w aa_private.wallet%rowtype;
+declare uid uuid; target uuid; rid uuid; active_ruleset constant text := 'flight-0.9.0'; attempt aa_private.run_attempts%rowtype; r aa_private.raids%rowtype; run_mode text; deadline timestamptz; ev jsonb; eid text; old_payload jsonb; old_status text; receipts jsonb:='[]'::jsonb; rowcount integer; w aa_private.wallet%rowtype;
 begin
  if p_action='deactivate' then
   select s.account_id into uid from aa_private.sessions s join aa_private.accounts a on a.id=s.account_id and a.epoch=s.epoch
@@ -308,7 +308,13 @@ begin
     where account_id=uid and revision=rowcount
     returning jsonb_build_object('revision',revision) into ev;
   end if;
-  if ev is null then return jsonb_build_object('ok',false,'code','backup_conflict'); end if;
+  if ev is null then
+   -- Recover a lost acknowledgement for the same payload without another revision.
+   select jsonb_build_object('revision',b.revision,'replayed',true) into ev
+    from aa_private.practice_backups b where b.account_id=uid and b.revision=rowcount+1
+     and b.journal=p_payload->'journal';
+   if ev is null then return jsonb_build_object('ok',false,'code','backup_conflict'); end if;
+  end if;
   return ev || jsonb_build_object('ok',true);
  elsif p_action='sync' then
   if jsonb_typeof(p_payload->'events') is distinct from 'array' or jsonb_array_length(p_payload->'events')>50 then return jsonb_build_object('ok',false,'code','invalid_batch'); end if;

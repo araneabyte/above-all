@@ -7,6 +7,7 @@ var body := VBoxContainer.new()
 var header := HBoxContainer.new()
 var title := Label.new()
 var balance := Label.new()
+var icon := TextureRect.new()
 var back_button := Button.new()
 var backdrop := ColorRect.new()
 var header_fill := ColorRect.new()
@@ -28,6 +29,12 @@ func setup(caption: String, paper: Color, ink: Color, wallet: bool, back: Callab
 	back_button.custom_minimum_size = Vector2(78, 48)
 	back_button.pressed.connect(back)
 	header.add_child(back_button)
+	icon.custom_minimum_size = Vector2(30,30)
+	icon.size_flags_vertical = SIZE_SHRINK_CENTER
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.hide()
+	header.add_child(icon)
 	title.text = caption
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

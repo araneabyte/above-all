@@ -6,6 +6,7 @@ const ANCHORS := [Vector2(0.17, 0.28), Vector2(0.83, 0.33), Vector2(0.17, 0.46),
 	Vector2(0.83, 0.51), Vector2(0.17, 0.64), Vector2(0.83, 0.69)]
 
 var islands: Array[Button] = []
+var bank: RefCounted
 var profile_button: Button
 var coin_label: Label
 var heading: Label
@@ -48,6 +49,7 @@ func setup(destinations: Array, open_profile: Callable, open_settings: Callable)
 	for i in range(ANCHORS.size()):
 		var island := Island.new()
 		island.kind = i
+		island.bank = bank
 		island.pressed.connect(destinations[i])
 		islands.append(island)
 		add_child(island)

@@ -75,7 +75,7 @@ var return_button: Button
 var recovery_status: Label
 var reminder_until := 0
 var reminder_text := ""
-var reminder_online := false
+var reminder_kind := ""
 var guide_dialog: AcceptDialog
 var results_label: Label
 var leave_flight: Button
@@ -184,7 +184,7 @@ func _ready() -> void:
 	perf_since=Time.get_ticks_msec()
 	action_button.pressed.connect(_on_action)
 	pause_button.pressed.connect(_toggle_pause)
-	if OS.is_debug_build() and OS.has_feature("pc") and OS.get_cmdline_user_args().has("--lab"):
+	if OS.is_debug_build() and OS.has_feature("pc") and (OS.get_cmdline_user_args().has("--lab") or OS.get_cmdline_user_args().has("--studio")):
 		lab=Lab.new()
 		profile.path="user://above_all_lab_%s.json" % Crypto.new().generate_random_bytes(8).hex_encode()
 	profile.load_profile()
@@ -211,10 +211,11 @@ func _ready() -> void:
 		hud_notice="Loaded the previous flight journal." if profile.recovered_backup else profile.last_error
 	_sync_hud()
 	if lab!=null:
-		lab.theme=mobile_theme
 		$HUD.add_child(lab)
 		lab.setup(self)
 		welcome_dialog.hide()
+		if OS.get_cmdline_user_args().has("--studio"):
+			lab.open.call_deferred()
 	else:
 		online_panel.resume_if_remembered()
 	_refresh_lobby_status()
@@ -265,6 +266,8 @@ func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1, training: boo
 	queue_redraw()
 
 func _physics_process(delta: float) -> void:
+	if lab!=null and not lab.allows_tick():
+		return
 	if not perf_enabled:
 		_advance_flight(delta)
 		return
@@ -323,7 +326,7 @@ func _advance_flight(delta: float) -> void:
 			feedback.damage(combat.boss_damage-old_damage,combat.boss["pos"])
 	else:
 		feedback.observe_boss("",0.0)
-	flight_scroll+=3.2 if combat.rushing() else (0.45 if combat.active("slow") else lerpf(0.18,1.0,minf(run.ticks/15.0,1.0)))
+	flight_scroll+=float(combat.lab_tuning.get("dash_scroll",3.2)) if combat.rushing() else (0.45 if combat.active("slow") else lerpf(0.18,1.0,minf(run.ticks/15.0,1.0)))
 	boost_banner_ticks=maxi(0,boost_banner_ticks-1)
 	effects.advance()
 	if bool(profile.data["visual_effects"]):
@@ -404,12 +407,15 @@ func steer_by(relative: Vector2) -> void:
 		target_position = (target_position + relative).clamp(MIN_POSITION, MAX_POSITION)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if lab!=null and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_F10:
-		if run.phase!=RunState.Phase.RUNNING:
-			start_run()
-		lab.open()
-		get_viewport().set_input_as_handled()
-		return
+	if lab!=null and event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_F6: lab.hold = not lab.hold
+			KEY_F7: lab.step_game()
+			KEY_F10: lab.open()
+			_: pass
+		if event.keycode in [KEY_F6,KEY_F7,KEY_F10]:
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
 		if run.phase == RunState.Phase.RUNNING:
 			pending_skill=true
@@ -667,14 +673,16 @@ func _paint_frame() -> void:
 	var location_change:=changing and cleared>0 and cleared%3==0
 	var stage:=Combat.Tuning.environment(cleared-1 if location_change else cleared)
 	var blend:=1.0-float(combat.boss_recovery)/Combat.BOSS_RECOVERY_TICKS if location_change else 0.0
+	if lab!=null and changing:
+		blend=clampf(1.0-float(combat.boss_recovery)/float(lab.values.get("zone_blend",Combat.BOSS_RECOVERY_TICKS)),0,1)
 	if lab!=null and lab.zone>=0:
 		stage=lab.zone
 		blend=0.0
 	var motion:=bool(profile.data.get("motion",true))
 	var ready := run.phase == RunState.Phase.READY
-	if ready:
+	if ready and (lab==null or lab.zone<0):
 		stage = 0
-	Skies.paint(self,sprite_bank,stars,flight_scroll if motion else flight_scroll*0.24,stage,blend,field_bounds)
+	Skies.paint(self,sprite_bank,stars,flight_scroll if motion else flight_scroll*0.24,stage,blend,field_bounds,combat.lab_tuning)
 	if ready:
 		_draw_crew(true)
 		return
@@ -806,6 +814,10 @@ func _draw_combat() -> void:
 		ProjectileArt.paint(self,sprite_bank,shot,run.ticks)
 	for enemy in combat.enemies:
 		var p: Vector2 = enemy["pos"]
+		if enemy.has("aim"):
+			var aim: Vector2 = enemy["aim"]
+			draw_dashed_line(p,p.move_toward(aim,100),Color("#FFAA76"),2,5)
+			draw_arc(p,28,0,TAU,24,Color("#FFCA9A"),2,true)
 		var radius: float = enemy["radius"]
 		var color := Color("#e88c75") if bool(enemy["reward"]) else Color("#bb8ce8")
 		if p.y<-64.0 or p.y>914.0:
@@ -1002,6 +1014,7 @@ func _build_menu() -> void:
 	home_panel = IdleField.new()
 	home_panel.theme = mobile_theme
 	$HUD.add_child(home_panel)
+	home_panel.bank = sprite_bank
 	home_panel.setup([_open_store,_open_events,_open_characters,_open_ranks,_open_quests,_open_raids],
 		_open_player_profile,_open_settings)
 	player_button = home_panel.profile_button
@@ -1112,6 +1125,19 @@ func _build_menu() -> void:
 			_clear_reminders()
 	)
 	settings.add_child(notifications)
+	for entry in [["expeditions","Expedition completion"],["rewards","Available rewards"],["raids","Raids"],
+		["events","Events"],["announcements","Announcements"]]:
+		var kind: String = entry[0]
+		var toggle := CheckButton.new()
+		toggle.text = entry[1]
+		toggle.button_pressed = bool(profile.data["reminder_categories"].get(kind,true))
+		toggle.toggled.connect(func(enabled: bool) -> void:
+			if not profile.set_reminder_category(kind,enabled):
+				toggle.set_pressed_no_signal(not enabled)
+			elif not enabled:
+				_clear_reminder_category(kind)
+		)
+		settings.add_child(toggle)
 	if Reminders.android_available():
 		_menu_button(settings,"Android notification permission",Reminders.request_android_permission)
 	_setting_heading(settings,"Privacy & accessibility")
@@ -1573,11 +1599,11 @@ func _check_local_reminders(now: int) -> void:
 		return
 	var quest: Dictionary = profile.data["quest"]
 	if not quest.is_empty() and now>=int(quest.get("due",0)):
-		if _show_reminder("expedition:"+str(quest["due"]),"Expedition complete","Your crew has returned. Collect rewards in Quests."):
+		if _show_reminder("expedition:"+str(quest["due"]),"Expedition complete","Your crew has returned. Collect rewards in Quests.","expeditions"):
 			return
 	for milestone in Profile.MILESTONES:
 		if not profile.data["milestones"].has(milestone["id"]) and profile.milestone_value(milestone["metric"])>=int(milestone["goal"]):
-			if _show_reminder("milestone:"+str(milestone["id"]),"Reward ready",str(milestone["title"])):
+			if _show_reminder("milestone:"+str(milestone["id"]),"Reward ready",str(milestone["title"]),"rewards"):
 				return
 
 func _notify_online_activity(kind: String,items: Array) -> void:
@@ -1588,29 +1614,35 @@ func _notify_online_activity(kind: String,items: Array) -> void:
 		return
 	for item in items:
 		var name := str(item.get("title",""))
+		var category := "announcements" if kind=="events" and item.get("config",{}).get("kind","")=="announcement" else kind
 		if kind=="raids" and int(item.get("hp",0))==0 and int(item.get("your_damage",0))>0 and not bool(item.get("claimed",false)):
-			if _show_reminder(scope+":claim:"+str(item["id"]),"Raid reward ready",name,true):
+			if _show_reminder(scope+":claim:"+str(item["id"]),"Raid reward ready",name,"raids"):
 				return
 		elif kind=="events" or bool(item.get("open",false)):
 			if _show_reminder(scope+":"+kind+":"+str(item["id"])+":"+str(item.get("ends_at","")),
-				("Announcement" if item.get("config",{}).get("kind","")=="announcement" else "Event is open") if kind=="events" else "Raid is open",name,true):
+				("Announcement" if item.get("config",{}).get("kind","")=="announcement" else "Event is open") if kind=="events" else "Raid is open",name,category):
 				return
 
-func _show_reminder(key: String, subject: String, message: String, online: bool = false) -> bool:
-	if not profile.acknowledge_notice(key):
+func _show_reminder(key: String, subject: String, message: String, kind: String) -> bool:
+	if not profile.reminder_enabled(kind) or not profile.acknowledge_notice(key):
 		return false
 	reminder_text = subject + " · " + message
 	reminder_until = Time.get_ticks_msec() + 8000
-	reminder_online = online
+	reminder_kind = kind
 	_sync_idle_notice()
-	Reminders.send_android(Reminders.ONLINE_ID if online else Reminders.LOCAL_ID,subject,message)
+	Reminders.send_android(Reminders.CATEGORIES[kind],subject,message)
 	return true
 
 func _clear_reminders() -> void:
-	reminder_until = 0
-	Reminders.cancel_android(Reminders.LOCAL_ID)
-	Reminders.cancel_android(Reminders.ONLINE_ID)
-	_sync_idle_notice()
+	for kind in Reminders.CATEGORIES:
+		_clear_reminder_category(kind)
+
+func _clear_reminder_category(kind: String) -> void:
+	Reminders.cancel_android(Reminders.CATEGORIES[kind])
+	if reminder_kind == kind:
+		reminder_kind = ""
+		reminder_until = 0
+		_sync_idle_notice()
 
 func _account_notice_changed() -> void:
 	_refresh_lobby_status()
@@ -1622,10 +1654,8 @@ func _account_notice_changed() -> void:
 		_draw_online_screen(page)
 		_queue_feed(page)
 	if online_panel.client.token.is_empty():
-		Reminders.cancel_android(Reminders.ONLINE_ID)
-		if reminder_online:
-			reminder_until = 0
-			_sync_idle_notice()
+		for kind in Reminders.REMOTE_CATEGORIES:
+			_clear_reminder_category(kind)
 
 func _refresh_lobby_status() -> void:
 	var ready := false
@@ -1635,6 +1665,10 @@ func _refresh_lobby_status() -> void:
 	for spec in Profile.MILESTONES:
 		if not profile.data["milestones"].has(spec["id"]) and profile.milestone_value(spec["metric"]) >= int(spec["goal"]):
 			ready = true
+	if not ready:
+		var now := int(Time.get_unix_time_from_system())
+		ready = Profile.PERIOD_OBJECTIVES.any(func(goal: Dictionary) -> bool:
+			return goal["id"]!="daily_gift" and bool(profile.objective_status(goal,now)["ready"]))
 	var island := home_panel.islands[4]
 	island.has_reward = ready
 	island.queue_redraw()
@@ -1809,6 +1843,33 @@ func _draw_quests() -> void:
 		quest_claim = _menu_button(expedition, "Collect expedition rewards", _take_quest.bind(""))
 		VisualTheme.primary(quest_claim)
 		_update_quest_timer(int(Time.get_unix_time_from_system()))
+	var now := int(Time.get_unix_time_from_system())
+	for period in ["daily","weekly"]:
+		page.section(quest_items,"Daily objectives" if period=="daily" else "Weekly objectives")
+		for goal in Profile.PERIOD_OBJECTIVES:
+			if goal["period"] != period:
+				continue
+			var state := profile.objective_status(goal,now)
+			var card := page.card(quest_items)
+			page.label(card,str(goal["title"]),17)
+			var reward := _expedition_rewards(goal)
+			if bool(state["claimed"]):
+				page.label(card,"Claimed · "+reward,14)
+			elif bool(state["ready"]):
+				_menu_button(card,"Claim "+reward,_claim_period_goal.bind(goal["id"]))
+			else:
+				_progress_bar(card,mini(int(state["progress"]),int(goal["goal"])),int(goal["goal"]))
+				page.label(card,"%d / %d · %s" % [state["progress"],goal["goal"],reward],14)
+	var history: Array = profile.data["objectives"].get("history",[])
+	if not history.is_empty():
+		var lines := PackedStringArray()
+		for period in history.duplicate().slice(-8):
+			var start := int(period["period"])*86400
+			if period["kind"]=="weekly":
+				start = (int(period["period"])*7-3)*86400
+			lines.append("%s · %s · %d claimed" % [str(period["kind"]).capitalize(),
+				Time.get_date_string_from_unix_time(start),period["claimed"].size()])
+		_menu_button(quest_items,"Recent objective history",_notice.bind("\n".join(lines)))
 	page.section(quest_items, "Milestones")
 	for goal in Profile.MILESTONES:
 		var card := page.card(quest_items)
@@ -1860,18 +1921,24 @@ func _take_quest(route: String) -> void:
 	var now:=int(Time.get_unix_time_from_system())
 	if profile.quest_action(now,_selected_id(character_picker),[_selected_id(pet_pickers[0]),_selected_id(pet_pickers[1])],route):
 		if route.is_empty():
-			Reminders.cancel_android(Reminders.LOCAL_ID)
-			reminder_until = 0
+			_clear_reminder_category("expeditions")
 		_rebuild_pickers()
 		_refresh_wallet()
 		_draw_quests()
 	else:
 		_notice("Check the selected crew and journal before dispatching.")
 
+func _claim_period_goal(id: String) -> void:
+	if profile.claim_objective(id,int(Time.get_unix_time_from_system())):
+		_refresh_wallet()
+		_draw_quests()
+		audio.cue("victory")
+	else:
+		_draw_quests()
+
 func _claim_milestone(id: String) -> void:
 	if profile.claim_milestone(id):
-		Reminders.cancel_android(Reminders.LOCAL_ID)
-		reminder_until = 0
+		_clear_reminder_category("rewards")
 		audio.cue("victory")
 		_refresh_wallet()
 		_draw_quests()
@@ -1937,6 +2004,13 @@ func _build_island_screens() -> void:
 	detail_items = island_screens["detail"].body
 	quest_items = island_screens["quests"].body
 	trial_items = island_screens["trials"].body
+	_refresh_screen_icons()
+
+func _refresh_screen_icons() -> void:
+	for id in ["store","characters","quests","events","ranks","raids"]:
+		var page := island_screens[id]
+		page.icon.texture = sprite_bank.exact_texture("icon_"+id,"idle")
+		page.icon.visible = page.icon.texture != null
 
 func _current_screen() -> String:
 	return "" if screen_stack.is_empty() else screen_stack.back()
@@ -2060,11 +2134,16 @@ func _open_collection() -> void:
 	_draw_collection_grid()
 
 func _draw_collection_grid() -> void:
+	var count: int = profile.data["pets"].size() if collection_mode==1 else profile.data["owned"].size()
+	var total: int = Catalog.PETS.size() if collection_mode==1 else Catalog.CHARACTERS.size()
+	var hint := _detail_label(collection_items,"%d / %d %s discovered" % [count,total,"families" if collection_mode==1 else "Guardians"],14)
+	hint.modulate = VisualTheme.MUTED
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 5)
 	grid.add_theme_constant_override("v_separation", 8)
 	collection_items.add_child(grid)
+	collection_items.move_child(grid,0)
 	var keys := _collection_keys(collection_mode == 1)
 	if keys.is_empty():
 		_detail_label(collection_items, "No matching characters.", 17)
@@ -2353,6 +2432,11 @@ func _detail_swipe(event: InputEvent) -> void:
 func _character_texture(spec: Dictionary, pet: bool, stage: int) -> Texture2D:
 	var tint := _rarity_tint(str(spec["rarity"])) if pet else Color(spec["color"])
 	var id := ("companion_" if pet else "guardian_") + str(spec["id"])
+	var collection := sprite_bank.exact_texture(id+"_s"+str(stage),"collection") if pet and stage > 1 else null
+	if collection == null:
+		collection = sprite_bank.exact_texture(id,"collection")
+	if collection != null:
+		return collection
 	if pet and stage > 1 and sprite_bank.optional_texture(id+"_s"+str(stage),"flight",0) != null:
 		id += "_s" + str(stage)
 	var family := str(spec["id"])
@@ -2815,7 +2899,7 @@ func _test_continuation_allowed() -> bool:
 	return OS.is_debug_build() and DisplayServer.get_name()=="headless" and not test_policy.is_empty()
 
 func _flight_stats() -> Dictionary:
-	return {"bosses":combat.bosses_defeated,"formations":combat.formations_cleared,"cause":combat.defeat_cause,"kills":combat.enemy_kills,"instances":run_instances.duplicate(),"revives":revive.revived}
+	return {"bosses":combat.bosses_defeated,"formations":combat.formations_cleared,"cause":combat.defeat_cause,"kills":combat.enemy_kills,"instances":run_instances.duplicate(),"revives":revive.revived,"now":int(Time.get_unix_time_from_system())}
 
 func _local_best_key() -> String:
 	if revive.revived>0 and not online_run:

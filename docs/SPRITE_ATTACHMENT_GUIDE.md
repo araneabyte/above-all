@@ -50,3 +50,20 @@ The three `above_all_drops_source_*.zip` archives contain the 27 source images. 
 The five gem colors use poses 1, 2, 3, 2 at eight ticks per pose. The normal chest and boss chest have separate closed and open cells. The chest target opens when destroyed. Boss recovery opens the chest just before reward attraction. Existing combat IDs map to approved art in SpriteBank. Approved concepts for future items are available to preview without introducing pickups, currencies or store entries.
 
 Scenery supports Forest, Canyon, Frost, Volcanic and Abyss with procedural layers. For authored far layers, use `sky_<zone>` and vertically tile the texture. Layers scroll independently. Flight Lab can preview zone scrolling or an imported object ID, state and frame on desktop.
+
+## Content Studio in v0.9.0
+
+```sh
+godot --path game --resolution 1040x820 -- --studio
+```
+
+Content Studio opens on desktop debug builds. F10 reopens it, F6 toggles flight playback, and F7 advances one flight tick. Rehearsals use an isolated practice journal and the same combat code as the game.
+
+1. Open Assets & animation and select the entity and state. Import or drop a PNG or WebP. A matching filename preselects a known ID, and you can assign another ID manually before saving. Use the separate `collection` state for roster artwork.
+2. For a sheet, set columns and rows, then fill the timeline or add individual cells. Drag frames to reorder them. Select a frame to edit its duration and marker. At 60 ticks per second, six ticks are 100 ms. Set the pivot, position, scale, rotation, playback and next clip while watching the game-size preview. Markers label frames for art review.
+3. Save Clip keeps a draft in `user://content_studio/sprites`. Asset Report lists IDs using fallback art and duplicate draft images. Export Clip writes the chosen ID and state, a PNG, and its `clip.cfg` into the chosen folder. Review the output before adding it under `game/assets/sprites`. The existing pickup atlas and available fallback art continue to load.
+4. Combat rehearsal exposes collision, companion and boss settings. Use Phase 1 or Phase 2 to skip the entrance, or rehearse the full encounter. Use Hitboxes and Step tick to inspect a contact. The 0.9 editor changes boss timing, movement, and the starting index into the existing attack sequence. The attack variants and order come from the boss implementation.
+5. Projectiles uses live game shots against a stationary or moving target. Backgrounds shows two portrait ratios. Assign textures using the stable IDs under Backgrounds in Assets & animation.
+6. Save tuning keeps a validated `tuning.json` in the draft workspace. Import tuning previews a preset, Export tuning writes a portable JSON file, and Defaults resets the current preview. Reopen the Studio to load the saved tuning again.
+
+The [development plan](DEVELOPMENT_PLAN.md) records which areas still need artwork or balancing decisions.

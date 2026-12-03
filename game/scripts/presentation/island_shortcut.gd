@@ -4,6 +4,8 @@ const Palette = preload("res://scripts/presentation/mobile_theme.gd")
 const COLORS := ["#D99268", "#7465CE", "#699E6C", "#B18264", "#E0AE59", "#6056A1"]
 const LABELS := ["Store", "Events", "Characters", "Ranks", "Quests", "Raids"]
 
+const IDS := ["store","events","characters","ranks","quests","raids"]
+var bank: RefCounted
 var kind := 0
 var has_reward := false
 var motion := true
@@ -38,12 +40,13 @@ func _draw() -> void:
 	if emphasis > 0.0:
 		draw_circle(Vector2(0, -3), 47, Color(Palette.GOLD, 0.19 * emphasis), true, -1, true)
 		draw_arc(Vector2(0, -3), 47, 0, TAU, 40, Color(Palette.GOLD, 0.8 * emphasis), 2, true)
-	_poly([Vector2(-45, 11), Vector2(41, 10), Vector2(32, 27), Vector2(9, 45),
-		Vector2(-13, 45), Vector2(-34, 29)], Color("#66938C"))
-	_poly([Vector2(-45, 11), Vector2(41, 10), Vector2(19, 23), Vector2(-7, 28),
-		Vector2(-36, 20)], Color("#8CC181"))
-	_poly([Vector2(-13, 30), Vector2(4, 27), Vector2(9, 44), Vector2(-5, 48)], Color("#527A7D"))
-	_draw_landmark(accent)
+	if bank == null or not bank.paint(self,"island_"+IDS[kind],"idle",floori(age*60),anchor,Vector2(96,94)*(1.0+0.12*emphasis)):
+		_poly([Vector2(-45, 11), Vector2(41, 10), Vector2(32, 27), Vector2(9, 45),
+			Vector2(-13, 45), Vector2(-34, 29)], Color("#66938C"))
+		_poly([Vector2(-45, 11), Vector2(41, 10), Vector2(19, 23), Vector2(-7, 28),
+			Vector2(-36, 20)], Color("#8CC181"))
+		_poly([Vector2(-13, 30), Vector2(4, 27), Vector2(9, 44), Vector2(-5, 48)], Color("#527A7D"))
+		_draw_landmark(accent)
 	draw_set_transform(Vector2.ZERO)
 	var label: String = LABELS[kind]
 	var font := ThemeDB.fallback_font

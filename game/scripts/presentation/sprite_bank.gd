@@ -13,6 +13,7 @@ const DROP_ART := {
 	"enemy_chest":"treasure_chest"
 }
 var approved_drops: ConfigFile
+var preview_root := ""
 
 
 var cache: Dictionary={}
@@ -39,13 +40,16 @@ func _clip(folder: String) -> Dictionary:
 		int(config.get_value("clip","height",0))
 	)
 	var columns:=1
-	var has_sheet:=ResourceLoader.exists(folder+"/sheet.png","Texture2D") and region.x>0 and region.y>0
+	var sheet_name := str(config.get_value("clip","sheet_file","sheet.png"))
+	if sheet_name != sheet_name.get_file() or sheet_name.get_extension() != "png":
+		sheet_name = "sheet.png"
+	var has_sheet := _has_texture(folder + "/" + sheet_name) and region.x > 0 and region.y > 0
 	if has_sheet:
-		var sheet:=_load_texture(folder+"/sheet.png")
+		var sheet:=_load_texture(folder+"/"+sheet_name)
 		if sheet!=null and region.x<=sheet.get_width() and region.y<=sheet.get_height():
 			var rows:=sheet.get_height()/region.y
 			columns=maxi(1,sheet.get_width()/region.x)
-			count=clampi(int(config.get_value("clip","frames",columns*rows)),1,mini(MAX_CLIP_FRAMES,columns*rows))
+			count=clampi(int(config.get_value("clip","frames",columns*rows)),1,MAX_CLIP_FRAMES)
 	else:
 		for i in range(MAX_CLIP_FRAMES):
 			if not ResourceLoader.exists(folder+"/%02d.png" % i,"Texture2D"):
@@ -62,9 +66,23 @@ func _clip(folder: String) -> Dictionary:
 		clampf(float(config.get_value("clip","pivot_x",0.5)),0.0,1.0),
 		clampf(float(config.get_value("clip","pivot_y",0.5)),0.0,1.0)
 	)
-	clips[folder]={"count":count,"sheet":has_sheet,"region":region,"columns":columns,
+	var sequence: Variant = config.get_value("clip","sequence",[])
+	var capacity := 0
+	if has_sheet:
+		var sheet := _load_texture(folder+"/"+sheet_name)
+		if sheet != null:
+			capacity = columns * (sheet.get_height() / region.y)
+		if not sequence is Array or sequence.size() != count or sequence.any(func(frame: Variant) -> bool: return not frame is int or frame < 0 or frame >= capacity):
+			sequence = []
+			count = mini(count,capacity)
+	clips[folder]={"count":count,"sheet":has_sheet,"sheet_name":sheet_name,"region":region,"columns":columns,"sequence":sequence,
 		"durations":durations,"ticks":ticks,"pivot":pivot,"scale":clampf(float(config.get_value("clip","scale",1.0)),0.1,4.0),
 		"loop":bool(config.get_value("clip","loop",true)),"next":str(config.get_value("clip","next","")),
+		"ping_pong":bool(config.get_value("clip","ping_pong",false)),
+		"speed":clampf(float(config.get_value("clip","speed",1.0)),0.1,4.0),
+		"offset":Vector2(config.get_value("clip","offset_x",0.0),config.get_value("clip","offset_y",0.0)).clamp(Vector2(-300,-300),Vector2(300,300)),
+		"rotation":deg_to_rad(clampf(float(config.get_value("clip","rotation",0.0)),-180,180)),
+		"mirror":bool(config.get_value("clip","mirror",false)), "fit":bool(config.get_value("clip","fit",false)),
 		"underlay":_has_layer(folder+"/underlay"),"overlay":_has_layer(folder+"/overlay")}
 	return clips[folder]
 
@@ -77,11 +95,17 @@ func _remember(key: String, value: Texture2D) -> Texture2D:
 	cache[key]=value
 	return value
 
+func _has_texture(path: String) -> bool:
+	return FileAccess.file_exists(path) if path.begins_with("user://") else ResourceLoader.exists(path,"Texture2D")
+
 func _load_texture(path: String) -> Texture2D:
 	if cache.has(path):
 		return cache[path]
-	if not ResourceLoader.exists(path,"Texture2D"):
+	if not _has_texture(path):
 		return null
+	if path.begins_with("user://"):
+		var image := Image.load_from_file(path)
+		return _remember(path,ImageTexture.create_from_image(image)) if image != null and not image.is_empty() else null
 	return _remember(path,load(path) as Texture2D)
 
 func _frame(folder: String, clip: Dictionary, index: int, layer: String = "") -> Texture2D:
@@ -91,12 +115,15 @@ func _frame(folder: String, clip: Dictionary, index: int, layer: String = "") ->
 	var key:="%s#%d" % [source,index]
 	if cache.has(key):
 		return cache[key]
-	var sheet:=_load_texture(source+"/sheet.png")
+	var sheet_file := str(clip["sheet_name"]) if layer.is_empty() else "sheet.png"
+	var sheet:=_load_texture(source+"/"+sheet_file)
 	if sheet==null:
 		return null
 	var size: Vector2i=clip["region"]
 	var columns:=int(clip["columns"])
-	var rect:=Rect2(Vector2(index%columns,index/columns)*Vector2(size),Vector2(size))
+	var sequence: Array = clip["sequence"]
+	var cell := int(sequence[index]) if not sequence.is_empty() else index
+	var rect:=Rect2(Vector2(cell%columns,cell/columns)*Vector2(size),Vector2(size))
 	if not Rect2(Vector2.ZERO,sheet.get_size()).encloses(rect):
 		return null
 	var atlas:=AtlasTexture.new()
@@ -112,19 +139,50 @@ func _find(id: String, state: String) -> String:
 	if resolved_clips.has(key):
 		return str(resolved_clips[key])
 	var root:=ROOT+id
-	for folder in [root+"/"+state,root+"/idle",root]:
+	var folders := [_exact_folder(id,state), _exact_folder(id,"idle"), root]
+	for folder in folders:
+		if folder.is_empty():
+			continue
 		if int(_clip(folder)["count"])>0:
 			resolved_clips[key]=folder
 			return folder
 	resolved_clips[key]=""
 	return ""
 
-func _animated_frame(clip: Dictionary, elapsed: int) -> int:
-	var tick:=posmod(elapsed,int(clip["ticks"])) if bool(clip["loop"]) else clampi(elapsed,0,int(clip["ticks"])-1)
-	for i in range(int(clip["count"])):
-		if tick<int(clip["durations"][i]):
+func _exact_folder(id: String,state: String) -> String:
+	if not preview_root.is_empty():
+		var draft := preview_root.path_join(id).path_join(state)
+		if int(_clip(draft)["count"]) > 0:
+			return draft
+	var shipped := ROOT + id + "/" + state
+	return shipped if int(_clip(shipped)["count"]) > 0 else ""
+
+static func frame_at(durations: Array, tick: int, loop: bool, ping_pong: bool) -> int:
+	if durations.is_empty():
+		return 0
+	var forward := int(durations.back())
+	var start := int(durations[0])
+	var end := int(durations[-2]) if durations.size() > 2 else forward
+	var cycle := forward + end - start if ping_pong and durations.size() > 2 else forward
+	var playhead := posmod(tick, cycle) if loop else clampi(tick,0,cycle-1)
+	if playhead >= forward:
+		playhead = end - 1 - (playhead - forward)
+	for i in range(durations.size()):
+		if playhead < int(durations[i]):
 			return i
 	return 0
+
+func _animated_frame(clip: Dictionary, elapsed: int) -> int:
+	return frame_at(clip["durations"], floori(elapsed * float(clip["speed"])), bool(clip["loop"]), bool(clip["ping_pong"]))
+
+func exact_texture(id: String,state: String,frame: int = 0) -> Texture2D:
+	if not _valid(id) or not _valid(state):
+		return null
+	var folder := _exact_folder(id,state)
+	if folder.is_empty():
+		return null
+	var clip := _clip(folder)
+	return _frame(folder,clip,posmod(frame,int(clip["count"])))
 
 func optional_texture(id: String,state: String,frame: int) -> Texture2D:
 	var folder:=_find(id,state)
@@ -152,8 +210,8 @@ func texture(kind: String,tint: Color,frame: int=0) -> Texture2D:
 func paint_exact(canvas: CanvasItem,id: String,state: String,elapsed: int,p: Vector2,size: Vector2,modulate: Color=Color.WHITE) -> bool:
 	if not _valid(id) or not _valid(state):
 		return false
-	var folder:=ROOT+id+"/"+state
-	return int(_clip(folder)["count"])>0 and _paint_clip(canvas,id,folder,elapsed,p,size,modulate,0.0)
+	var folder:=_exact_folder(id,state)
+	return not folder.is_empty() and _paint_clip(canvas,id,folder,elapsed,p,size,modulate,0.0)
 
 func paint(canvas: CanvasItem,id: String,state: String,elapsed: int,p: Vector2,size: Vector2,modulate: Color=Color.WHITE,rotation: float=0.0) -> bool:
 	if _paint_clip(canvas,id,_find(id,state),elapsed,p,size,modulate,rotation):
@@ -193,11 +251,12 @@ func _paint_clip(canvas: CanvasItem,id: String,folder: String,elapsed: int,p: Ve
 		return false
 	var clip:=_clip(folder)
 	var next_state:=str(clip["next"])
-	if not bool(clip["loop"]) and elapsed>=int(clip["ticks"]) and _valid(next_state):
-		var next_folder:=ROOT+id+"/"+next_state
-		var next_clip:=_clip(next_folder)
-		if next_folder!=folder and int(next_clip["count"])>0:
-			elapsed-=int(clip["ticks"])
+	var first_duration := ceili(float(clip["ticks"]) / float(clip["speed"]))
+	if not bool(clip["loop"]) and elapsed>=first_duration and _valid(next_state):
+		var next_folder:=_exact_folder(id,next_state)
+		if not next_folder.is_empty() and next_folder!=folder:
+			var next_clip:=_clip(next_folder)
+			elapsed-=first_duration
 			folder=next_folder
 			clip=next_clip
 	var index:=_animated_frame(clip,elapsed)
@@ -205,8 +264,12 @@ func _paint_clip(canvas: CanvasItem,id: String,folder: String,elapsed: int,p: Ve
 	if base_texture==null:
 		return false
 	var draw_size:=size*float(clip["scale"])
+	if bool(clip["fit"]):
+		var original := base_texture.get_size()
+		draw_size = original * minf(draw_size.x / original.x, draw_size.y / original.y)
 	var pivot: Vector2=clip["pivot"]
-	canvas.draw_set_transform(p,rotation)
+	var offset: Vector2=clip["offset"]
+	canvas.draw_set_transform(p+offset,rotation+float(clip["rotation"]),Vector2(-1,1) if bool(clip["mirror"]) else Vector2.ONE)
 	var rect:=Rect2(-draw_size*pivot,draw_size)
 	if bool(clip["underlay"]):
 		_paint_layer(canvas,_frame(folder,clip,index,"underlay"),rect,modulate)

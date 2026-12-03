@@ -93,6 +93,7 @@ func call_api(action: String,payload: Dictionary = {}) -> Error:
 	if not token.is_empty() and not action in AUTH_ACTIONS:
 		headers.append("Authorization: Bearer "+token)
 	pending=action
+	request.body_size_limit = 820000 if action=="backup_get" else 262144
 	var err:=request.request(endpoint,headers,HTTPClient.METHOD_POST,JSON.stringify({"action":action,"payload":payload}))
 	if err!=OK:
 		pending=""

@@ -63,7 +63,21 @@ func _test() -> void:
 	c.spawn_drop(player,1,"rush")
 	c.step(player)
 	check(c.pickup_serial==1 and c.last_pickup=="rush" and c.rushing(),"pickup event")
-	check(Replay.RULESET=="flight-0.8.6","updated replay version")
+	c.reset(10)
+	c.apply_boost("shield")
+	c.apply_boost("slow")
+	c.apply_boost("magnet")
+	c.apply_boost("multi")
+	c.apply_boost("rush")
+	c._take_hit()
+	check(c.active("shield") and c.active("magnet") and c.active("slow"),"rush preserves overlapping pickup timers")
+	c.effects["rush"]=0
+	c._take_hit()
+	check(not c.active("shield") and c.active("grace"),"one hit consumes one shield after Rush")
+	c.effects["grace"]=0
+	c._take_hit()
+	check(c.defeated,"combined effects cannot create permanent protection")
+	check(Replay.RULESET=="flight-0.9.0","updated replay version")
 	if failures==0:
 		print("PASS: rush, blast and power-up mechanics tests")
 	quit(0 if failures==0 else 1)

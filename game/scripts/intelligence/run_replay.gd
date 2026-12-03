@@ -1,7 +1,7 @@
 extends RefCounted
 # Local evidence format; NEVER trust a client replay or score without server validation.
 const Combat = preload("res://scripts/combat/combat_world.gd")
-const RULESET := "flight-0.8.6"
+const RULESET := "flight-0.9.0"
 const MAX_TICKS: int = Combat.RANKED_TICKS
 const START := Vector2(240,700)
 var config: Dictionary = {}

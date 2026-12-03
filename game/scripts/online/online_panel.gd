@@ -31,6 +31,8 @@ var background_request := ""
 var cloud_action: ConfirmationDialog
 var cloud_backup: Dictionary = {}
 var cloud_intent := ""
+var conflict_review := false
+var keep_device: Button
 var player_id := ""
 signal journal_changed
 signal activity_received(kind: String, items: Array)
@@ -106,6 +108,15 @@ func setup(owner_profile: RefCounted) -> void:
 	cloud_action.theme = theme
 	cloud_action.confirmed.connect(_confirm_cloud_action)
 	add_child(cloud_action)
+	keep_device = cloud_action.add_button("Keep device progress",true,"keep_device")
+	keep_device.hide()
+	cloud_action.custom_action.connect(func(action: StringName) -> void:
+		if action=="keep_device" and cloud_intent=="restore":
+			cloud_intent = "replace"
+			keep_device.hide()
+			cloud_action.title = "Replace the account backup?"
+			cloud_action.dialog_text = "Keep this device’s practice progress and replace the reviewed account backup."
+	)
 	policy_button=_button(content,"Refresh signed policy",_call.bind("aime_policy",{}))
 	policy_button.hide()
 	online_buttons.append(policy_button)
@@ -241,6 +252,8 @@ func _backup_progress() -> void:
 	if not bound.is_empty() and bound!=scope:
 		status.text = "This device journal is already linked to another account."
 		return
+	conflict_review=false
+	keep_device.hide()
 	cloud_intent = "save"
 	cloud_action.title = "Back up device progress?"
 	cloud_action.dialog_text = "Save this device’s practice progress to the signed-in account. Online wallet and ranks use server records."
@@ -248,12 +261,14 @@ func _backup_progress() -> void:
 
 func _confirm_cloud_action() -> void:
 	match cloud_intent:
-		"save":
+		"save","replace":
 			var scope: String = client.session_scope()
-			var revision: int = profile.backup_revision_for(scope)
-			if scope.is_empty():
-				return
-			_call("backup_put",{"expected_revision":revision,"journal":profile.backup_payload()})
+			var expected := int(cloud_backup.get("revision",-1)) if cloud_intent=="replace" else -1
+			var request: Dictionary = profile.prepare_backup(scope,expected)
+			if request.is_empty():
+				status.text = "Could not stage the journal. Check the account, journal size and available storage."
+			else:
+				_call("backup_put",request)
 		"restore":
 			if profile.restore_backup(client.session_scope(),cloud_backup):
 				status.text="Cloud progress restored to this device."
@@ -395,6 +410,8 @@ func _forget_session_view() -> void:
 	background_request=""
 	cloud_backup={}
 	cloud_intent=""
+	conflict_review=false
+	keep_device.hide()
 	cloud_action.hide()
 	pending_record={}
 	pending_attempt=""
@@ -457,7 +474,9 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 		elif error_code=="network":
 			status.text="Connection unavailable. Your local flight journal is ready to use."
 		elif error_code=="backup_conflict":
-			status.text="A newer backup exists. Load that backup before saving again."
+			conflict_review=true
+			status.text="A newer account backup exists. Review both copies before choosing."
+			_call("backup_get",{})
 		elif error_code=="active_attempt":
 			var existing:=str(body.get("attempt_id",""))
 			if not existing.is_empty() and pending_record.is_empty():
@@ -518,6 +537,7 @@ func _completed(action: String,code: int,body: Dictionary) -> void:
 			if action != "leaderboard":
 				activity_received.emit(action, body.get("items", []))
 		"profile_get":
+			keep_device.hide()
 			player_id = str(body.get("player_id",""))
 			var identity: Dictionary = body.get("profile",{})
 			if identity.is_empty():
@@ -538,9 +558,14 @@ Player ID "+player_id
 				status.text="No backup saved to this account yet."
 				return
 			cloud_intent = "restore"
-			cloud_action.title = "Restore this journal?"
-			cloud_action.dialog_text = "Replace local practice progress with backup %d. A copy of this device’s journal will be kept." % int(cloud_backup.get("revision",0))
-			cloud_action.popup_centered(Vector2i(396,192))
+			keep_device.visible = conflict_review
+			conflict_review = false
+			var remote: Dictionary = cloud_backup.get("journal",{})
+			cloud_action.title = "Review practice journals"
+			cloud_action.dialog_text = ("This device · %d flights · %d coins\nAccount backup %d · %d flights · %d coins\n"
+				+ "Restoring saves a separate copy of this device’s journal.") % [profile.data["runs"],profile.data["coins"],
+				int(cloud_backup.get("revision",0)),int(remote.get("runs",0)),int(remote.get("coins",0))]
+			cloud_action.popup_centered(Vector2i(414,230))
 		"backup_put":
 			var revision := int(body.get("revision",0))
 			status.text = "Backup %d saved." % revision if profile.record_backup(client.session_scope(),revision) else "Server saved the backup. Load it again to update this device."
