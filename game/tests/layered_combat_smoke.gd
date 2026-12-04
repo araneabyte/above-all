@@ -15,7 +15,7 @@ func _initialize() -> void:
 
 func _world(slot: int, seed_value: int = 42, phase: int = 1) -> World:
 	var world := World.new()
-	world.configure("fairy", [], {}, 0, false, 0.0, slot, false, true)
+	world.configure("fairy", [], {}, 0, false, 0.0, slot, false, true, true, true, false)
 	world.reset(seed_value)
 	world.rehearse_phase(phase)
 	while world.boss_phase_shift > 0:
@@ -181,7 +181,7 @@ func _replays_and_journal() -> void:
 	for ruleset in Replay.LOCAL_ROSTER_RULESETS:
 		var world := World.new()
 		world.configure("fairy", ["spark", "wisp"], {}, 0, false, 0.0, 13, false, true,
-			ruleset != Replay.PRIOR_ROSTER_RULESET, ruleset == Replay.ROSTER_RULESET)
+			ruleset != Replay.PRIOR_ROSTER_RULESET, ruleset in [Replay.LAYERED_ROSTER_RULESET, Replay.ROSTER_RULESET], ruleset == Replay.ROSTER_RULESET)
 		world.reset(42)
 		var replay := Replay.new()
 		replay.begin(42, world)
@@ -199,6 +199,8 @@ func _replays_and_journal() -> void:
 			_check(world.ticks == 1200 and not world.defeated and world.boss_damage == 299, "Original v0.10.0 replay outcome is preserved")
 		elif ruleset == Replay.BALANCED_ROSTER_RULESET:
 			_check(world.ticks == 725 and world.defeated and world.boss_damage == 79, "Original v0.10.1 replay outcome is preserved")
+		elif ruleset == Replay.LAYERED_ROSTER_RULESET:
+			_check(world.ticks == 402 and world.defeated and world.boss_damage == 29, "Original v0.10.2 replay outcome is preserved")
 	var profile := Profile.new()
 	profile.path = "user://layered_legacy_%d.json" % Time.get_ticks_usec()
 	profile.load_profile()

@@ -81,6 +81,7 @@ var last_player: Vector2=Vector2(240,700)
 var last_boss_name: String = ""
 var cinematic_boss: bool = false
 var next_boss_wave: int = 6
+var rush_resume_tick := 0
 var hostile: Array[Dictionary] = []
 var character_id: String = ""
 var pet_ids: Array = []
@@ -102,6 +103,7 @@ var visual_rng := RandomNumberGenerator.new()
 var original_roster := false
 var balanced_roster := false
 var layered_roster := false
+var continuous_roster := false
 var practice_boost := ""
 var boost_revived := false
 const GEM_DROPS := {"gem":"gem_green","gem20":"gem_blue","gem40":"gem_purple","energy":"diamond",
@@ -158,6 +160,7 @@ func reset(seed_value: int) -> void:
 	last_boss_name = ""
 	cinematic_boss = raid_boss>=0
 	next_boss_wave = 6
+	rush_resume_tick = 0
 	hostile.clear()
 	spare_life = character_id == "crossbreed"
 	capy_heart = pet_ids.has("capybara") and not spare_life
@@ -252,12 +255,14 @@ func spawn_meteor(x: float, speed: float = 490.0) -> void:
 	meteors.append({"pos":Vector2(x,-36.0),"radius":23.0,"speed":speed})
 
 func spawn_drop(p: Vector2, value: int, kind: String = "coin", drift: Vector2 = Vector2.ZERO) -> void:
+	if kind in ["rush", "speed_rush"] and not rush_available():
+		return
 	var drop := {"pos":p,"value":maxi(1,value),"kind":kind,"drift":drift,"born":ticks}
 	if GEM_DROPS.has(kind):
 		drop["pose"] = visual_rng.randi_range(0, 2)
 	drops.append(drop)
 
-func configure(id: String, pets: Array, stages: Dictionary, damage: int, assist: bool, relief: float = 0.2, raid_slot: int = -1, ranked_flight: bool = false, use_original_roster: bool = false, use_roster_balance: bool = true, use_layered_attacks: bool = true) -> void:
+func configure(id: String, pets: Array, stages: Dictionary, damage: int, assist: bool, relief: float = 0.2, raid_slot: int = -1, ranked_flight: bool = false, use_original_roster: bool = false, use_roster_balance: bool = true, use_layered_attacks: bool = true, use_continuous_flight: bool = true) -> void:
 	character_id = id
 	pet_ids = pets.duplicate()
 	pet_stages = stages.duplicate()
@@ -266,6 +271,7 @@ func configure(id: String, pets: Array, stages: Dictionary, damage: int, assist:
 	original_roster = use_original_roster and not ranked_flight
 	balanced_roster = original_roster and use_roster_balance
 	layered_roster = balanced_roster and use_layered_attacks
+	continuous_roster = layered_roster and use_continuous_flight
 	var count := OriginalBosses.ROSTER.size() if original_roster else Catalog.BOSSES.size()
 	raid_boss=raid_slot if raid_slot>=0 and raid_slot<count else -1
 	ranked=ranked_flight
@@ -275,7 +281,7 @@ func arm_practice_boost(id: String) -> void:
 	if not original_roster or ranked or raid_boss >= 0 or not practice_boost.is_empty():
 		return
 	practice_boost = id
-	if id == "head_start":
+	if id == "head_start" and rush_available():
 		apply_boost("speed_rush")
 		effects["speed_rush"] = 180
 
@@ -284,6 +290,9 @@ func active(kind: String) -> bool:
 
 func rushing() -> bool:
 	return active("rush") or active("speed_rush")
+
+func rush_available() -> bool:
+	return not continuous_roster or (ticks >= rush_resume_tick and boss_alert == 0 and boss_entry == 0 and boss_phase_shift == 0 and boss_recovery == 0 and boss.is_empty())
 
 func unrestricted_steering_speed() -> float:
 	return (RUSH_STEER_SPEED if rushing() else STEER_SPEED) * (1.0 + float(lab_tuning.get("bird_speed",5))*0.01 if pet_ids.has("bird") else 1.0)
@@ -298,6 +307,8 @@ func drift_position(origin: Vector2) -> Vector2:
 	return RosterAttack.drift(boss, origin, balanced_roster) if original_roster and not rushing() else origin
 
 func move_guardian(origin: Vector2, target: Vector2, delta: float) -> Vector2:
+	if continuous_roster:
+		target = target.clamp(RosterAttack.FLOOR, RosterAttack.CEILING)
 	return drift_position(origin).move_toward(target, steering_speed() * delta)
 
 func player_radius() -> float:
@@ -314,11 +325,14 @@ func apply_boost(kind: String) -> void:
 			var duration:=600 if kind=="multi" else 360
 			effects[kind]=maxi(int(effects.get(kind,0)),roundi(float(duration)*(1.0+0.40*Catalog.passive(pet_ids,"duration"))))
 		"rush","speed_rush":
+			if not rush_available():
+				return
 			var duration:=RUSH_TICKS if kind=="rush" else SPEED_RUSH_TICKS
 			effects[kind]=maxi(int(effects.get(kind,0)),roundi(float(duration)*(1.0+0.40*Catalog.passive(pet_ids,"duration"))))
-			shots.clear()
-			blade.clear()
-			_clear_field()
+			if not continuous_roster:
+				shots.clear()
+				blade.clear()
+				_clear_field()
 		"blast":
 			effects["blast"]=BLAST_TICKS
 			if not rushing():
@@ -331,8 +345,8 @@ func apply_boost(kind: String) -> void:
 			score += value
 		"star":
 			if character_id=="festival":
-				festival_stars += 1
-				if festival_stars>=5:
+				festival_stars = mini(5, festival_stars + 1)
+				if festival_stars>=5 and rush_available():
 					festival_stars=0
 					apply_boost("rush")
 			else:
@@ -383,6 +397,8 @@ func activate_skill() -> void:
 		return
 	match character_id:
 		"ascendant":
+			if not rush_available():
+				return
 			apply_boost("rush")
 		"echo":
 			effects["echo"] = 360
@@ -396,8 +412,9 @@ func activate_skill() -> void:
 			return
 	charge = 0
 
-static func companion_position(player: Vector2,slot: int) -> Vector2:
-	return Vector2(clampf(player.x+(-COMPANION_OFFSET if slot==0 else COMPANION_OFFSET),COMPANION_SIZE.x*0.5,WIDTH-COMPANION_SIZE.x*0.5),player.y+4)
+static func companion_position(player: Vector2,slot: int, fixed_formation: bool = false) -> Vector2:
+	var x := player.x + (-COMPANION_OFFSET if slot == 0 else COMPANION_OFFSET)
+	return Vector2(x if fixed_formation else clampf(x, COMPANION_SIZE.x*0.5, WIDTH-COMPANION_SIZE.x*0.5), player.y+4)
 
 func fire(p: Vector2, damage: int, role: String = "", element: String = "", velocity: Vector2 = Vector2(0,-780), size_scale: float = 1.0, critical: bool = false) -> void:
 	if rushing():
@@ -407,7 +424,8 @@ func fire(p: Vector2, damage: int, role: String = "", element: String = "", velo
 func step(player: Vector2) -> void:
 	if defeated:
 		return
-	var travel := player.distance_to(last_player)
+	var previous_player := last_player
+	var travel := player.distance_to(previous_player)
 	last_player=player
 	ticks += 1
 	if pet_ids.has("bird") and travel >= 20.0:
@@ -426,6 +444,9 @@ func step(player: Vector2) -> void:
 		_begin_boss_alert()
 		_step_boss_transition(player)
 		return
+	if continuous_roster and festival_stars >= 5 and rush_available():
+		festival_stars = 0
+		apply_boost("rush")
 	# No normal Guardian or companion attacks during dash.
 	if not rushing():
 		_advance_companions(player)
@@ -439,13 +460,13 @@ func step(player: Vector2) -> void:
 		if bosses_defeated>=(4 if balanced_roster else 2) and wave%2==0:
 			warn_meteor(70.0 if player.x>WIDTH*0.5 else WIDTH-70.0,false,meteor_speed)
 		next_meteor_tick=ticks+(maxi(282,432-bosses_defeated*12) if balanced_roster else Tuning.meteor_interval(bosses_defeated))
-	_move_entities(player)
+	_move_entities(player, previous_player)
 	_update_boss(player)
 	_update_zones()
 	_update_blade(player)
 	_resolve_shots()
 	if rushing():
-		if ticks%12==0:
+		if not continuous_roster and ticks%12==0:
 			_clear_field()
 	elif active("blast"):
 		if ticks%6==0:
@@ -531,7 +552,7 @@ func fire_companions(player: Vector2, allow_spawn: bool = true) -> void:
 		var role := str(pet["role"])
 		var interval:=practice_companion_interval(role) if balanced_roster else companion_interval(role)
 		if ticks % interval == posmod(slot*3,interval):
-			var origin := companion_position(player,slot)
+			var origin := companion_position(player,slot,continuous_roster)
 			var d := basic_companion_damage(id, companion_power(slot))
 			if id == "capybara":
 				if companion_state(slot) != "activation":
@@ -552,9 +573,10 @@ func fire_companions(player: Vector2, allow_spawn: bool = true) -> void:
 		if role=="power" and ticks%300==slot*30:
 			if not rushing():
 				companion_fired_at[slot] = ticks
-			fire(companion_position(player,slot),(5 if balanced_roster else 10)*companion_power(slot),"power",str(pet["element"]))
+			fire(companion_position(player,slot,continuous_roster),(5 if balanced_roster else 10)*companion_power(slot),"power",str(pet["element"]))
 		if role=="clear" and ticks%300==slot*30:
-			_clear_companion_cone(companion_position(player,slot))
+			if allow_spawn or not continuous_roster:
+				_clear_companion_cone(companion_position(player,slot,continuous_roster))
 
 func _advance_companions(player: Vector2) -> void:
 	for slot in range(pet_ids.size()):
@@ -568,7 +590,7 @@ func _advance_companions(player: Vector2) -> void:
 				companion_active[slot] = ticks
 				effects["mouse_burst"] = mouse_duration
 				for side in [-1,0,1]:
-					fire(companion_position(player,slot),basic_companion_damage(id,companion_power(slot)),
+					fire(companion_position(player,slot,continuous_roster),basic_companion_damage(id,companion_power(slot)),
 						"homing","light",Vector2(side*125,-730))
 		elif id == "dog" and age >= int(lab_tuning.get("dog_cooldown",300)) and ticks >= 320:
 			companion_active[slot] = ticks
@@ -598,11 +620,13 @@ func companion_state(slot: int) -> String:
 		return "recovery"
 	return "flight"
 
-func _move_entities(player: Vector2) -> void:
+func _move_entities(player: Vector2, previous_player: Vector2 = Vector2.INF) -> void:
 	var rate := 2.4 if rushing() else (0.45 if active("slow") else 1.0)
+	var rush_contact := continuous_roster and rushing() and previous_player.is_finite()
 	for i in range(enemies.size()-1,-1,-1):
 		var e: Dictionary = enemies[i]
 		var p: Vector2 = e["pos"]
+		var previous_enemy := p
 		if e.get("kind","")=="fragment" and e.has("branch_budget") and not boss.is_empty():
 			var depth:=int(e["split_depth"])
 			var slot:=int(e["split_slot"])
@@ -639,6 +663,11 @@ func _move_entities(player: Vector2) -> void:
 			p.y += (-float(e["speed"]) if windup<38 else 240.0)*DT*rate
 		e["pos"] = p
 		e["flash"] = maxi(0,int(e["flash"])-1)
+		if rush_contact and _enemy_targetable(e):
+			var closest := Geometry2D.get_closest_point_to_segment(Vector2.ZERO, previous_enemy - previous_player, p - player)
+			if closest.length_squared() <= pow(float(e["radius"]) + player_radius() + 14.0, 2.0):
+				_kill_enemy(i, true)
+				continue
 		if _poison_tick(e):
 			if int(e["hp"])<=0:
 				_kill_enemy(i,e["kind"]=="bomb")
@@ -679,6 +708,10 @@ func _move_entities(player: Vector2) -> void:
 		meteors[i]["pos"] = p
 		if p.y > HEIGHT+45:
 			meteors.remove_at(i)
+	_move_hostile(player, rate)
+	_move_drops(player)
+
+func _move_hostile(player: Vector2, rate: float) -> void:
 	for i in range(hostile.size()-1,-1,-1):
 		var h: Dictionary = hostile[i]
 		var p: Vector2 = h["pos"]
@@ -710,7 +743,6 @@ func _move_entities(player: Vector2) -> void:
 			continue
 		if int(h["life"]) <= 0 or p.y > HEIGHT+50 or p.y < -80 or p.x < -70 or p.x > WIDTH+70:
 			hostile.remove_at(i)
-	_move_drops(player)
 
 func _enemy_volley(enemy: Dictionary,p: Vector2,target: Vector2) -> void:
 	if balanced_roster and (hostile.size()>=6 or target.distance_to(p)<125.0):
@@ -758,21 +790,34 @@ func _boss_slot() -> int:
 	return raid_boss if raid_boss>=0 else boss_count % (OriginalBosses.ROSTER.size() if original_roster else Catalog.BOSSES.size())
 
 func boss_targetable() -> bool:
-	return not boss.is_empty() and boss_entry == 0 and not bool(boss.get("split_active", false)) and _visible_target(boss["pos"]) and not RosterAttack.invisible(boss)
+	if boss.is_empty() or boss_entry > 0 or bool(boss.get("split_active", false)):
+		return false
+	var p: Vector2 = boss["pos"]
+	return _visible_target(p) and not RosterAttack.invisible(boss) and (not continuous_roster or (boss_phase_shift == 0 and p.y >= 18.0))
 
 func _begin_boss_alert() -> void:
 	boss_alert=BOSS_ALERT_TICKS
 	cinematic_boss=true
-	# Retreat surviving enemies without granting kill rewards. Expire hostile threats.
-	hostile.clear()
+	# Retreat surviving enemies and cancel hazards that have yet to spawn.
+	if continuous_roster:
+		effects.erase("rush")
+		effects.erase("speed_rush")
+	else:
+		hostile.clear()
 	warnings.clear()
 	meteors.clear()
 	zones.clear()
 
 func _step_boss_transition(player: Vector2) -> void:
-	# Continue player fire through the warning and entrance. No hostile spawns,
-	# homing acquisition or damage until the boss settles; recovery stays quiet.
-	if boss_alert>0 or boss_entry>0:
+	# Continue firing during cinematic beats with target acquisition disabled.
+	if continuous_roster:
+		_advance_companions(player)
+		fire_guardian(player)
+		fire_companions(player, false)
+		_update_blade(player)
+		_resolve_shots(false)
+		_move_hostile(player, 0.45 if active("slow") else 1.0)
+	elif boss_alert>0 or boss_entry>0:
 		if not rushing():
 			fire_guardian(player)
 			fire_companions(player,false)
@@ -781,7 +826,8 @@ func _step_boss_transition(player: Vector2) -> void:
 	else:
 		shots.clear()
 		blade.clear()
-	hostile.clear()
+	if not continuous_roster:
+		hostile.clear()
 	warnings.clear()
 	meteors.clear()
 	zones.clear()
@@ -814,6 +860,7 @@ func _step_boss_transition(player: Vector2) -> void:
 			fallen_boss.clear()
 			last_row_tick=ticks
 			next_row_tick=ticks+45
+			rush_resume_tick = next_row_tick
 			next_meteor_tick=ticks+Tuning.meteor_interval(bosses_defeated)
 			if raid_boss>=0:
 				defeat_cause="victory"
@@ -829,6 +876,8 @@ func _spawn_boss(with_entrance: bool = false) -> void:
 	var hp:=410 if raid_boss>=0 else Tuning.boss_hp(boss_count)
 	if balanced_roster:
 		hp = Tuning.practice_boss_hp(spec["hp"], bosses_defeated if raid_boss<0 else 0, assist_relief if assisted else 0.0)
+	if continuous_roster:
+		hp = _encounter_hp(spec)
 	boss_phase_shift=0
 	boss = {"name":spec["name"],"pattern":spec["pattern"],"weakness":spec["weakness"],"hp":hp,"max_hp":hp,"pos":Vector2(240,BOSS_ENTRY_Y),"radius":float(lab_tuning.get("boss_radius",BOSS_RADIUS)),"phase":1,"warning":false,"flash":0,"attack_age":0,"target":Vector2.ZERO,"lane":-1,"attack_index":int(lab_tuning.get("attack_offset",0)),"attack_side":1}
 
@@ -840,6 +889,24 @@ func _spawn_boss(with_entrance: bool = false) -> void:
 		if layered_roster:
 			RosterAttack.reset_schedule(self, boss)
 
+func _encounter_hp(spec: Dictionary) -> int:
+	# Estimate full-hit crew output from current fire intervals and per-hit damage.
+	# Use a discounted share so upgrades retain an advantage over the HP curve.
+	var output := 60.0 * Catalog.guardian_shot_damage(character_id, attack_level - 1) / guardian_interval()
+	if character_id == "steampunk":
+		output *= 1.45
+	for slot in range(pet_ids.size()):
+		var id := str(pet_ids[slot])
+		var pet := Catalog.pet(id)
+		if not pet.is_empty():
+			var role := str(pet["role"])
+			var projectiles := 1.65 if role in ["triple", "multi"] else 1.0
+			output += 60.0 * basic_companion_damage(id, companion_power(slot)) * projectiles / practice_companion_interval(role)
+	var progression := 34 * bosses_defeated + 4 * maxi(0, bosses_defeated - 6)
+	var archetype := roundi((float(spec["hp"]) - 150.0) * 0.13)
+	var relief := assist_relief if assisted else 0.0
+	return roundi((280 + progression + archetype + 4.8 * output) * (1.0 - relief * 0.20))
+
 # A cinematic encounter opens with a readable tell, then keeps its usual cadence.
 func rehearse_phase(phase: int) -> void:
 	boss_alert = 0
@@ -847,7 +914,7 @@ func rehearse_phase(phase: int) -> void:
 	boss["pos"] = Vector2(240,float(lab_tuning.get("boss_y",BOSS_ARENA_Y)))
 	cinematic_boss = true
 	if phase == 2:
-		boss_ticks = _boss_opening_ticks()+55
+		boss_ticks = 360 if continuous_roster else _boss_opening_ticks()+55
 		_damage_boss(int(boss["max_hp"]))
 
 func rehearse_attack() -> void:
@@ -877,6 +944,9 @@ func _boss_opening_ticks() -> int:
 	return 36+roundi(24.0*assist_relief) if assisted else 36
 
 func _boss_opening_protected() -> bool:
+	if continuous_roster:
+		var state: String = boss["special"].get("state", "idle")
+		return (not bool(boss.get("completed_signature", false)) and boss_ticks < 315) or (boss["phase"] == 1 and state in ["lock", "active"])
 	# Prevent a high-DPS loadout from skipping the entire opening volley.
 	# Allow the volley a brief travel window before a phase change/defeat.
 	return cinematic_boss and boss_ticks<_boss_opening_ticks()+54
@@ -1188,10 +1258,10 @@ func _damage_boss(damage: int) -> void:
 		boss_ticks=0
 		if layered_roster:
 			RosterAttack.reset_schedule(self, boss)
-		# Retain dangerous shots already in flight. Cancel unresolved spawns and tells.
-		for i in range(hostile.size()-1,-1,-1):
-			if hostile[i]["kind"] in ["ice_seed","drone"]:
-				hostile.remove_at(i)
+		if not continuous_roster:
+			for i in range(hostile.size()-1,-1,-1):
+				if hostile[i]["kind"] in ["ice_seed","drone"]:
+					hostile.remove_at(i)
 		for i in range(zones.size()-1,-1,-1):
 			if int(zones[i]["delay"])>0:
 				zones.remove_at(i)
@@ -1219,7 +1289,8 @@ func _finish_boss() -> void:
 			enemies.remove_at(i)
 	fallen_boss=boss.duplicate()
 	boss.clear()
-	hostile.clear()
+	if not continuous_roster:
+		hostile.clear()
 	zones.clear()
 	warnings.clear()
 	meteors.clear()
@@ -1299,15 +1370,53 @@ func collision_center(item: Dictionary) -> Vector2:
 func shot_radius(shot: Dictionary) -> float:
 	return float(lab_tuning.get("shot_radius",3))*float(shot.get("size_scale",1.0))
 
+func _shot_expired(shot: Dictionary, p: Vector2) -> bool:
+	var margin := COMPANION_OFFSET if continuous_roster else 30.0
+	return p.y < -25 or p.x < -margin or p.x > WIDTH + margin or (shot.has("expires") and ticks >= int(shot["expires"]))
+
+func _visible_homing_target(shot: Dictionary, from: Vector2, allow_hits: bool) -> Vector2:
+	var existing := int(shot.get("target_id", 0))
+	shot.erase("target_id")
+	if not allow_hits:
+		return Vector2.INF
+	var target := Vector2.INF
+	var best_id := 0
+	var distance := pow(float(shot.get("homing_range", 1000.0)), 2.0)
+	for enemy in enemies:
+		var p: Vector2 = enemy["pos"]
+		if not _enemy_targetable(enemy) or p.y >= from.y:
+			continue
+		var id := int(enemy["id"])
+		if id == existing:
+			shot["target_id"] = id
+			return p
+		var square := from.distance_squared_to(p)
+		if square < distance:
+			target = p
+			best_id = id
+			distance = square
+	if boss_targetable():
+		var p: Vector2 = boss["pos"]
+		if p.y < from.y and (existing == -boss_count or from.distance_squared_to(p) < distance):
+			target = p
+			best_id = -boss_count
+	if best_id != 0:
+		shot["target_id"] = best_id
+	return target
+
 func _resolve_shots(allow_hits: bool = true) -> void:
 	for i in range(shots.size()-1,-1,-1):
-		if boss_recovery>0:
+		if boss_recovery>0 and not continuous_roster:
 			return
 		var s: Dictionary = shots[i]
 		var p: Vector2 = s["pos"]
 		var v: Vector2 = s.get("vel",Vector2(0,-780))
 		var role := str(s.get("role",""))
-		if allow_hits and role == "homing":
+		if continuous_roster and role == "homing":
+			var target := _visible_homing_target(s, p, allow_hits)
+			if target.is_finite():
+				v = v.move_toward(p.direction_to(target) * float(s.get("homing_speed",780)), 100)
+		elif allow_hits and role == "homing":
 			var target := Vector2(-999,-999)
 			var distance := pow(float(s["homing_range"]),2) if s.has("homing_range") else 999999.0
 			for e in enemies:
@@ -1324,7 +1433,7 @@ func _resolve_shots(allow_hits: bool = true) -> void:
 		s["pos"] = p
 		s["vel"] = v
 		if not allow_hits:
-			if p.y < -25 or p.x < -30 or p.x > WIDTH+30 or (s.has("expires") and ticks>=int(s["expires"])):
+			if _shot_expired(s, p):
 				shots.remove_at(i)
 			continue
 		var hit := false
@@ -1377,7 +1486,7 @@ func _resolve_shots(allow_hits: bool = true) -> void:
 			if Geometry2D.get_closest_point_to_segment(bp,previous,p).distance_squared_to(bp)<=pow(float(boss["radius"])+shot_radius(s),2):
 				_damage_boss(_boss_shot_damage(s))
 				hit = true
-		if hit or p.y < -25 or p.x < -30 or p.x > WIDTH+30 or (s.has("expires") and ticks>=int(s["expires"])):
+		if hit or _shot_expired(s, p):
 			shots.remove_at(i)
 
 func _dog_splash(origin: Vector2,damage: int,source_id: int) -> void:
@@ -1498,6 +1607,8 @@ func _collect_drops(player: Vector2) -> void:
 		var p: Vector2 = drops[i]["pos"]
 		if p.distance_squared_to(player) <= pow(float(lab_tuning.get("pickup_radius",PLAYER_RADIUS+10.0)),2):
 			var kind := str(drops[i].get("kind","coin"))
+			if kind in ["rush", "speed_rush"] and not rush_available():
+				continue
 			pickup_serial+=1
 			last_pickup=kind
 			last_pickup_pos=p

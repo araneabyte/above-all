@@ -74,6 +74,7 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 			for side in [-1,1]:
 				Art.diamond(canvas, Vector2(side*24,-50), 15, face)
 			_eyes(canvas, Vector2(0,-25), face, dark, true)
+			Art.oval(canvas, Vector2(0,-4), Vector2(12,7 if state == "attack" else 3), dark)
 		"scorpio":
 			for side in [-1,1]:
 				for i in range(4):
@@ -92,6 +93,11 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 			_oval(canvas, Vector2(0,12), Vector2(49,45), Color("#18162D", alpha), dark)
 			_eyes(canvas, Vector2(0,2), Color("#E6E88E", alpha), Color("#190F27", alpha), true)
 			Art.diamond(canvas, Vector2(0,19), 7, shine, 1.25)
+			if state == "attack":
+				for side in [-1, 1]:
+					for claw in range(3):
+						var root := Vector2(side * (26 + claw * 7), 35 - claw * 2)
+						canvas.draw_line(root, root + Vector2(side * 8, 19), face, 3.0, true)
 		"banana_capybara":
 			_oval(canvas, Vector2(0,19), Vector2(58,40), dark, Color("#B98666", alpha))
 			for side in [-1,1]:
@@ -209,7 +215,7 @@ static func telegraph(canvas: CanvasItem, bank: RefCounted, unit: Dictionary, bo
 		var edge := Color(tint.darkened(0.38), 0.79)
 		var fill := Color(tint, 0.30 if damaging else (0.22 if active else 0.13))
 		if id == "toxic_toad" and active and age < 20:
-			var from: Vector2 = special["from"]
+			var from: Vector2 = region.get("from", special["from"])
 			var prog := clampf(age / 20.0,0.0,1.0)
 			var blob := from.lerp(point,prog) - Vector2(0,sin(prog * PI) * 74.0)
 			Art.oval(canvas,blob,Vector2(13,10),edge)
@@ -219,7 +225,19 @@ static func telegraph(canvas: CanvasItem, bank: RefCounted, unit: Dictionary, bo
 			"disc":
 				canvas.draw_circle(point, radius, fill, true, -1, true)
 				canvas.draw_arc(point, radius, 0, TAU, 44, edge, 3 if damaging else 2, true)
-				if damaging or (active and id in ["astral_manta","toxic_toad","frost_bear"]):
+				if id == "octopus" and active and local_age >= 0 and region.has("from"):
+					var from: Vector2 = region["from"]
+					var tip := from.lerp(point, smoothstep(0.0, 3.0, local_age))
+					var arc := from.lerp(tip, 0.53) + Vector2(-32 if point.x < from.x else 32, -34)
+					var spine := PackedVector2Array()
+					for i in range(11):
+						var t := i / 10.0
+						spine.append(from.lerp(arc, t).lerp(arc.lerp(tip, t), t))
+					canvas.draw_polyline(spine, edge, 19, true)
+					canvas.draw_polyline(spine, tint.lightened(0.25), 11, true)
+					if damaging:
+							Art.oval(canvas, tip, Vector2(18, 10), edge)
+				elif damaging or (active and id in ["astral_manta","toxic_toad","frost_bear"]):
 					if id != "octopus" or not bank.paint_exact(canvas,"boss_octopus_tentacle","attack",local_age,
 							point-Vector2(0,23),Vector2(93,104)):
 						_danger(canvas, id, point, radius, tint, damaging)
@@ -262,6 +280,17 @@ static func telegraph(canvas: CanvasItem, bank: RefCounted, unit: Dictionary, bo
 				_poly(canvas, [from,left,right], fill)
 				canvas.draw_dashed_line(from,left,edge,2,12,true)
 				canvas.draw_dashed_line(from,right,edge,2,12,true)
+
+static func foreground_attack(canvas: CanvasItem, unit: Dictionary) -> void:
+	var special: Dictionary = unit["special"]
+	if unit["pattern"] != "fat_dragon" or special.get("state") != "active" or special["regions"].size() < 2 or not Attack.harmful("fat_dragon", special["age"]):
+		return
+	# Draw the mouth and its short flame jet above the body. The lane stays behind it.
+	var jet: Dictionary = special["regions"][1]
+	var from: Vector2 = jet["from"]
+	var tip: Vector2 = jet["point"]
+	canvas.draw_line(from, tip, Color("#B9623F", 0.9), float(jet["radius"]) * 1.7, true)
+	canvas.draw_line(from, tip, Color("#F8BD65", 0.9), float(jet["radius"]) * 0.86, true)
 
 static func _danger(canvas: CanvasItem, id: String, point: Vector2, radius: float, tint: Color, damaging: bool) -> void:
 	var shade := tint.darkened(0.42)

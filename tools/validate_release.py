@@ -28,6 +28,7 @@ SUITES = [
     ("studio_smoke", "PASS: Content Studio, objective periods, backup recovery and formation regressions"),
     ("roster_smoke", "PASS: original boss roster, elemental combat, gem poses and market journal"),
     ("layered_combat_smoke", "PASS: layered boss schedules, dodge routes and legacy replay compatibility"),
+    ("continuous_flight_smoke", "PASS: continuous flight, contact Rush, targeting and all 15 boss rehearsals"),
     ("combat_balance_smoke", "PASS: measured practice balance and Guardian-speed dodge routes"),
     ("companion_smoke", "PASS: companion abilities, slot independence and 0.8.5 save migration"),
     ("aime_smoke", "PASS: AIME policy and continuation tests"),

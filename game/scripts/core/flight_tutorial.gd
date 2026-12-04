@@ -20,9 +20,12 @@ func begin(world: RefCounted, player: Vector2) -> void:
 	start_position=player
 	# Only the lesson spawns enemies. All hits and pickups use normal combat.
 	world.next_row_tick=2147483647
+	world.last_row_tick=world.next_row_tick
 	world.next_meteor_tick=2147483647
 
-func instruction() -> String:
+func instruction(rushing: bool = false) -> String:
+	if stage == 7 and rushing:
+		return "Steer through the enemies while Rush is active"
 	return STEPS[stage] if stage<STEPS.size() else ""
 
 func advance(world: RefCounted, player: Vector2) -> bool:
@@ -43,6 +46,8 @@ func advance(world: RefCounted, player: Vector2) -> bool:
 					world.warn_meteor(lane)
 				elif stage==7:
 					world.effects.erase("shield")
+					for x in [96, 240, 384]:
+						world.spawn_enemy(Vector2(x, maxf(32.0, player.y - 160.0)), 3, 112.0)
 			elif world.drops.is_empty():
 				world.spawn_drop(Vector2(240,clampf(player.y-150,300,640)),1,kind)
 		5:

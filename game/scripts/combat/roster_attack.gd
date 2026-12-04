@@ -32,14 +32,35 @@ const NORMAL := {
 	"sonic_bat":[62, "alternate", 0.19, 0],
 }
 const ENCORES := {"tortoise":24, "black_cat":28, "sonic_bat":30}
+const ATTACHMENTS := {
+	"octopus":Vector2(26, 34), "tortoise":Vector2(13, 43), "jellyfish":Vector2(0, 28),
+	"fat_dragon":Vector2(0, -4), "scorpio":Vector2(47, -55), "black_cat":Vector2(34, 42),
+	"banana_capybara":Vector2(3, 16), "frost_bear":Vector2(42, 31), "thornback_gorilla":Vector2(46, 26),
+	"thunder_butterfly":Vector2(46, 15), "toxic_toad":Vector2(0, 25), "radiant_axolotl":Vector2(0, -36),
+	"steel_porcupine":Vector2(33, 38), "astral_manta":Vector2(0, 8), "sonic_bat":Vector2(0, 17),
+}
+
+static func attachment(boss: Dictionary, target: Vector2) -> Vector2:
+	var id: String = boss["pattern"]
+	var p: Vector2 = boss["pos"]
+	var offset: Vector2 = ATTACHMENTS[id]
+	if target.x < p.x and id in ["octopus", "black_cat", "frost_bear", "thornback_gorilla", "thunder_butterfly", "steel_porcupine"]:
+		offset.x = -offset.x
+	return p + offset * (float(boss["spec"]["size"]) / 64.0)
 
 static func reset_schedule(world: RefCounted, boss: Dictionary) -> void:
 	var spec: Dictionary = boss["spec"]
 	boss.erase("normal_fired_at")
 	boss.erase("normal_origin")
+	if world.continuous_roster:
+		boss["completed_signature"] = false
 	boss["schedule"] = {"normal":38 if boss["phase"] == 1 else 54,
 		"signature": int(spec["idle"]) - 32 - _pressure(world, boss),
 		"follow":-1, "burst":-1, "volley_index":0}
+	if world.continuous_roster:
+		var variation := int(spec["idle"]) - 164
+		boss["schedule"]["normal"] = 14 + variation / 4 if boss["phase"] == 1 else 20 + variation / 4
+		boss["schedule"]["signature"] = 48 + variation / 2 - _pressure(world, boss) + (10 if world.assisted else 0)
 
 static func _pressure(world: RefCounted, boss: Dictionary) -> int:
 	return mini(15, world.bosses_defeated * 3) + (12 if boss["phase"] == 2 else 0)
@@ -102,6 +123,8 @@ static func step(world: RefCounted, boss: Dictionary, player: Vector2) -> void:
 			if layered:
 				_emit_signature(world, boss, player, t)
 			if t >= _duration(boss, timeline):
+				if world.continuous_roster:
+					boss["completed_signature"] = true
 				timeline.merge({"state":"recover","age":0,"exposure":0}, true)
 				if layered and not timeline.get("encore", false) and ENCORES.has(id) and (phase == 2 or id == "tortoise" or id == "sonic_bat"):
 					boss["schedule"]["follow"] = world.boss_ticks + int(ENCORES[id])
@@ -139,7 +162,10 @@ static func _layered_step(world: RefCounted, boss: Dictionary, player: Vector2, 
 		_begin(world, boss, track_point, true)
 	elif state == "idle" and tick >= int(schedule["signature"]):
 		var spec: Dictionary = boss["spec"]
-		schedule["signature"] = tick + int(spec["idle"]) + 94 - pressure + (18 if world.assisted else 0)
+		var gap := 94
+		if world.continuous_roster:
+			gap = 86 if boss["pattern"] == "jellyfish" else 24
+		schedule["signature"] = tick + int(spec["idle"]) + gap - pressure + (18 if world.assisted else 0)
 		_begin(world, boss, track_point)
 	var burst := int(schedule["burst"]) >= 0 and tick >= int(schedule["burst"])
 	if not burst and tick < int(schedule["normal"]):
@@ -152,7 +178,7 @@ static func _layered_step(world: RefCounted, boss: Dictionary, player: Vector2, 
 		schedule["burst"] = -1
 	else:
 		schedule["volley_index"] += 1
-		schedule["normal"] = tick + int(rhythm[0]) - pressure / 2 + (12 if world.assisted else 0)
+		schedule["normal"] = tick + int(rhythm[0]) - pressure / 2 - (16 if world.continuous_roster else 0) + (12 if world.assisted else 0)
 	var shots := _normal_shots(world, boss, player, rhythm, int(schedule["volley_index"]), burst)
 	if not shots.is_empty() and dodge_route(world, boss, timeline, player, shots):
 		world.hostile.append_array(shots)
@@ -178,8 +204,9 @@ static func _can_fire(boss: Dictionary, timeline: Dictionary) -> bool:
 
 static func _normal_shots(world: RefCounted, boss: Dictionary, player: Vector2, rhythm: Array, index: int, burst: bool) -> Array[Dictionary]:
 	var from: Vector2 = boss["pos"]
-	from += Vector2(float(world.lab_tuning.get("roster_origin_x", 0.0)),
-		float(world.lab_tuning.get("roster_origin_y", float(boss["radius"]) * 0.72)))
+	var default_offset := attachment(boss, player) - from if world.continuous_roster else Vector2(0, float(boss["radius"]) * 0.72)
+	from += Vector2(float(world.lab_tuning.get("roster_origin_x", default_offset.x)),
+		float(world.lab_tuning.get("roster_origin_y", default_offset.y)))
 	var shots: Array[Dictionary] = []
 	if from.distance_to(player) < 110.0:
 		return shots
@@ -194,7 +221,7 @@ static func _normal_shots(world: RefCounted, boss: Dictionary, player: Vector2, 
 			var side := -1.0 if index % 2 == 0 else 1.0
 			angles = [side * edge, side * edge * 0.35] if phase_two or index % 2 == 0 else [side * edge]
 		"stagger": angles = [-edge, edge] if burst else ([0.0, edge] if phase_two else [0.0])
-		"aim": angles = [-edge, 0.0] if phase_two and index % 2 == 0 else [0.0]
+		"aim": angles = [(edge if world.continuous_roster and index % 4 == 0 else -edge), 0.0] if phase_two and index % 2 == 0 else [0.0]
 	for angle: float in angles:
 		shots.append(world.hostile_shot(from, from.direction_to(player).rotated(angle) * speed, 8.0, spec["projectile"]))
 	return shots
@@ -202,7 +229,7 @@ static func _normal_shots(world: RefCounted, boss: Dictionary, player: Vector2, 
 static func _lock_signature(world: RefCounted, boss: Dictionary, timeline: Dictionary, player: Vector2) -> void:
 	if dodge_route(world, boss, timeline, player):
 		return
-	if (timeline["regions"] as Array).size() > 1:
+	if (timeline["regions"] as Array).size() > 1 and (not world.continuous_roster or boss["pattern"] != "fat_dragon"):
 		timeline["regions"] = [timeline["regions"][0]]
 		if dodge_route(world, boss, timeline, player):
 			return
@@ -239,15 +266,20 @@ static func _path(from: Vector2, target: Vector2, radius: float) -> Dictionary:
 static func _regions(world: RefCounted, boss: Dictionary, target: Vector2, locked: bool) -> Array:
 	var id: String = boss["pattern"]
 	var p: Vector2 = boss["pos"]
+	var origin := attachment(boss, target) if world.continuous_roster else p
 	match id:
 		"tortoise", "black_cat", "steel_porcupine", "banana_capybara":
 			var reach := 29.0 if id != "banana_capybara" else 19.0
 			if world.balanced_roster:
 				reach = float({"black_cat":35.0,"steel_porcupine":47.0}.get(id,reach))
-			return [_path(p, target, reach)]
+			return [_path(origin if id in ["tortoise", "banana_capybara"] else p, target, reach)]
 		"fat_dragon":
 			var x := clampf(target.x, 60, 420)
-			return [{"shape":"lane","point":Vector2(x,p.y + 31),"radius":60.0}]
+			var start := Vector2(x, p.y + (61.0 if world.continuous_roster else 31.0))
+			var regions := [{"shape":"lane","point":start,"radius":60.0}]
+			if world.continuous_roster:
+				regions.append(_path(origin, start, 15.0))
+			return regions
 		"jellyfish":
 			return [_disc(target, 59.0)]
 		"astral_manta":
@@ -255,8 +287,8 @@ static func _regions(world: RefCounted, boss: Dictionary, target: Vector2, locke
 		"radiant_axolotl":
 			return []
 		"sonic_bat":
-			var direction := p.direction_to(target)
-			return [{"shape":"cone","from":p,"point":p + direction * 570.0,"radius":0.24}]
+			var direction := origin.direction_to(target)
+			return [{"shape":"cone","from":origin,"point":origin + direction * 570.0,"radius":0.24}]
 	var radius := 44.0 if id != "toxic_toad" else 52.0
 	var regions: Array = [_disc(target, radius)]
 	if locked:
@@ -277,6 +309,9 @@ static func _regions(world: RefCounted, boss: Dictionary, target: Vector2, locke
 		if world.layered_roster and id == "octopus" and int(boss["attack_index"]) % 2 == 1:
 			for i in range(regions.size()):
 				regions[i]["delay"] = i * 9
+	if world.continuous_roster and id in ["octopus", "toxic_toad"]:
+		for region in regions:
+			region["from"] = attachment(boss, region["point"])
 	return regions
 
 static func _active(world: RefCounted, boss: Dictionary, timeline: Dictionary, age: int) -> void:
@@ -309,6 +344,8 @@ static func _signature_shots(world: RefCounted, boss: Dictionary, timeline: Dict
 	var shots: Array[Dictionary] = []
 	var from: Vector2 = timeline["from"]
 	var target: Vector2 = timeline["target"]
+	if world.continuous_roster and boss["pattern"] in ["banana_capybara", "sonic_bat"]:
+		from = timeline["regions"][0]["from"]
 	if from.y < 18 or from.y > CEILING.y:
 		return shots
 	var direction := from.direction_to(target)
@@ -341,6 +378,9 @@ static func _emit_signature(world: RefCounted, boss: Dictionary, player: Vector2
 	var shots := _signature_shots(world, boss, timeline, age)
 	if not shots.is_empty() and dodge_route(world, boss, timeline, player, shots):
 		world.hostile.append_array(shots)
+		if world.continuous_roster and boss["pattern"] in ["banana_capybara", "sonic_bat"]:
+			boss["normal_origin"] = shots[0]["pos"]
+			boss["normal_fired_at"] = world.boss_ticks
 
 # Test paths with a reaction delay and less than full steering speed. Include
 # committed projectiles, scheduled signature emissions, collision regions and
@@ -485,7 +525,7 @@ static func active_regions(boss: Dictionary) -> Array:
 static func _active_regions(id: String, timeline: Dictionary, age: int) -> Array:
 	match id:
 		"tortoise":
-			var from: Vector2 = timeline["from"]
+			var from: Vector2 = timeline["regions"][0]["from"]
 			var target: Vector2 = timeline["target"]
 			return [_path(from, from.lerp(target, smoothstep(0.0, 4.0, age)), 29)]
 		"black_cat", "steel_porcupine":

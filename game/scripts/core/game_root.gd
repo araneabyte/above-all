@@ -264,7 +264,7 @@ func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1, training: boo
 	revive.provider.preload_reward()
 	settlement_ok = true
 	var id := profile.flight_guardian()
-	combat.configure(id, profile.flight_families(), profile.equipped_combat_stages(), profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])),trial_slot,false,not training)
+	combat.configure(id, profile.flight_families(), profile.equipped_combat_stages(), profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])),trial_slot,false,true)
 	combat.reset(seed_value)
 	if not training and trial_slot < 0 and lab == null:
 		combat.arm_practice_boost(profile.consume_armed_boost())
@@ -421,7 +421,7 @@ func _advance_flight(delta: float) -> void:
 		if tutorial.advance(combat,player_position):
 			_finish_tutorial(true)
 			return
-		var instruction:=tutorial.instruction()
+		var instruction := tutorial.instruction(combat.rushing())
 		if tutorial_tip.text!=instruction:
 			tutorial_tip.text=instruction
 	elif combat.defeated:
@@ -677,7 +677,7 @@ func _sync_hud() -> void:
 
 # Only the visible in-flight controls need periodic updates.
 func _sync_flight_hud() -> void:
-	var skill_ready:=combat.charge>=10
+	var skill_ready:=combat.charge>=10 and (combat.character_id != "ascendant" or combat.rush_available())
 	var skill_visible:=run.phase==RunState.Phase.RUNNING and skill_ready and combat.character_id in ["ascendant","echo","glacier","rebound"]
 	if skill_button.visible!=skill_visible:
 		skill_button.visible=skill_visible
@@ -782,7 +782,7 @@ func _draw_crew(idle: bool) -> void:
 		opacity=1.0-clampf(float(defeat_age)/54,0,1)
 		if motion:
 			flap+=float(defeat_age)*0.8
-	elif combat.boss_recovery>0:
+	elif combat.boss_recovery>0 and not combat.continuous_roster:
 		flight_state="victory"
 		elapsed=Combat.BOSS_RECOVERY_TICKS-combat.boss_recovery
 	elif combat.ticks-hit_at<20:
@@ -817,7 +817,7 @@ func _draw_crew(idle: bool) -> void:
 		var shot_age := 60 if idle else tick - combat.companion_fired_at[slot]
 		var companion_state:=("attack" if not idle and shot_age<5 else "flight") if flight_state in ["flight","attack"] else flight_state
 		var companion_tick:=shot_age if companion_state=="attack" else elapsed
-		var pos:=Combat.companion_position(character_position,slot)+Vector2(0,flap+(sin(float(pose_tick+slot*12)*0.16)*5.0 if motion else 0.0))
+		var pos:=Combat.companion_position(character_position,slot,not idle and combat.continuous_roster)+Vector2(0,flap+(sin(float(pose_tick+slot*12)*0.16)*5.0 if motion else 0.0))
 		var stage_id:="companion_"+id
 		var evolution:=int(stages.get("slot:"+str(slot),stages.get(id,1)))
 		var animal := Catalog.ANIMALS.has(id)
@@ -1040,6 +1040,7 @@ func _draw_roster_boss() -> void:
 		age = Combat.BOSS_PHASE_TICKS - combat.boss_phase_shift
 	RosterArt.telegraph(self, sprite_bank, unit, field_bounds, motion, bool(profile.data["visual_effects"]))
 	RosterArt.boss(self, sprite_bank, spec, state, age, point, motion)
+	RosterArt.foreground_attack(self, unit)
 	var fired_age := combat.boss_ticks - int(unit.get("normal_fired_at", -30))
 	if combat.boss_phase_shift == 0 and fired_age >= 0 and fired_age < 10 and combat.boss_targetable():
 		var origin: Vector2 = unit["normal_origin"]
