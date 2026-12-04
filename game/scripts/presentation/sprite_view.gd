@@ -12,6 +12,7 @@ var age := 0.0
 var reduced_motion := false
 var effects := true
 var showcase := Color.TRANSPARENT
+var guardian_scene := false
 var fruit_rarity := "common"
 
 func show_clip(id: String, state: String, kind: String, color: Color) -> void:
@@ -37,7 +38,9 @@ func _draw() -> void:
 	var reveal_age := 60.0 if reduced_motion else age
 	var radius := fit.x * 0.43
 	var accent := showcase if showcase.a > 0.0 else tint
-	if showcase.a > 0.0:
+	if guardian_scene:
+		_draw_guardian_scene(center, fit.x, showcase)
+	elif showcase.a > 0.0:
 		Art.halo(self, center + Vector2(0, -3), radius, showcase)
 		Art.oval(self, center + Vector2(0, fit.x * 0.42), Vector2(radius * 0.66, 8), Color("#372A53", 0.16))
 	if one_shot and effects and not reduced_motion:
@@ -66,9 +69,31 @@ func _draw() -> void:
 	var state := "idle" if art_state == "hatch" else art_state
 	if bank.paint(self, art_id, state, elapsed, center, fit):
 		return
-	var picture: Texture2D = bank.texture(fallback, tint, elapsed / 7)
+	var picture: Texture2D = bank.texture(fallback, tint, elapsed / 7, 3 if guardian_scene else 1)
 	if picture != null:
 		draw_texture_rect(picture, Rect2(center - fit * 0.5, fit), false)
+
+func _draw_guardian_scene(center: Vector2, span: float, accent: Color) -> void:
+	var halo_color := Color("#6C547D").lerp(accent, 0.42)
+	var orb := center - Vector2(0, 16)
+	for i in range(10, 0, -1):
+		draw_circle(orb, span * (0.34 + i * 0.015), Color(accent, 0.032), true, -1, true)
+	Art.halo(self, orb, span * 0.46, Color(halo_color, 0.53))
+	for side in [-1.0, 1.0]:
+		var wing := Vector2(side, 1)
+		var hill := center + Vector2(0, span * 0.34)
+		var edge := PackedVector2Array([hill + Vector2(18, 0) * wing, hill + Vector2(49, -11) * wing,
+			hill + Vector2(83, -2) * wing, hill + Vector2(114, -24) * wing,
+			hill + Vector2(145, -13) * wing, hill + Vector2(185, -35) * wing,
+			hill + Vector2(185, 6) * wing, hill + Vector2(18, 8) * wing])
+		var colors := PackedColorArray()
+		for alpha in [0.0, 0.11, 0.22, 0.20, 0.14, 0.0, 0.0, 0.0]:
+			colors.append(Color(halo_color, alpha))
+		draw_polygon(edge, colors)
+		for i in range(4):
+			var star := center + Vector2((span * 0.36 + i * 15.0) * side, -72.0 + (i * 43) % 125)
+			Art.glint(self, star, 4.0 + i % 3, Color(halo_color, 0.32 + i * 0.1))
+	Art.oval(self, center + Vector2(0, span * 0.40), Vector2(span * 0.28, 9), Color(halo_color, 0.15))
 
 func _burst(center: Vector2, radius: float, progress: float, accent: Color) -> void:
 	var fade := 1.0 - progress

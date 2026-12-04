@@ -53,7 +53,7 @@ static func animal_shape(kind: String, color: String) -> String:
 	shapes += '<path d="M58 70H70L64 77Z" fill="#293D52"/>' if kind!="bird" else '<path d="M56 70H72L64 81Z" fill="#FFC95C"/>'
 	return shapes
 
-static func texture(kind: String, tint: Color, frame: int = 0) -> Texture2D:
+static func texture(kind: String, tint: Color, frame: int = 0, raster_scale: int = 1) -> Texture2D:
 	var c := "#"+tint.to_html(false)
 	var body := ""
 	match kind:
@@ -86,6 +86,6 @@ static func texture(kind: String, tint: Color, frame: int = 0) -> Texture2D:
 	var transform := "translate(64 0) scale(%.2f 1) translate(-64 0)" % scale_x
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><g transform="'+transform+'">'+body+'</g></svg>'
 	var im := Image.new()
-	if im.load_svg_from_string(svg) != OK:
+	if im.load_svg_from_string(svg, float(raster_scale)) != OK:
 		return null
 	return ImageTexture.create_from_image(im)

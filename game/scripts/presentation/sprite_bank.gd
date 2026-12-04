@@ -191,20 +191,20 @@ func optional_texture(id: String,state: String,frame: int) -> Texture2D:
 	var clip:=_clip(folder)
 	return _frame(folder,clip,posmod(frame,int(clip["count"])))
 
-func object_texture(id: String,state: String,tint: Color,frame: int,fallback: String) -> Texture2D:
+func object_texture(id: String,state: String,tint: Color,frame: int,fallback: String,raster_scale: int = 1) -> Texture2D:
 	var value:=optional_texture(id,state,frame)
 	if value==null:
 		value=approved_drop(str(DROP_ART.get(id,id)),frame*8,state)
-	return value if value!=null else texture(fallback,tint,frame)
+	return value if value!=null else texture(fallback,tint,frame,raster_scale)
 
-func texture(kind: String,tint: Color,frame: int=0) -> Texture2D:
+func texture(kind: String,tint: Color,frame: int=0,raster_scale: int = 1) -> Texture2D:
 	# Boss and coin procedural art have no frame-dependent geometry.
 	var index:=0 if kind=="boss" or kind.begins_with("boss_") or kind=="coin" else posmod(frame,FRAME_COUNT)
-	var key:=kind+":"+tint.to_html()+":"+str(index)
+	var key:=kind+":"+tint.to_html()+":"+str(index)+":"+str(raster_scale)
 	if cache.has(key):
 		return cache[key]
 	var value:=optional_texture(kind,"idle",frame)
-	return value if value!=null else _remember(key,Art.texture(kind,tint,index))
+	return value if value!=null else _remember(key,Art.texture(kind,tint,index,raster_scale))
 
 # Returns false so the caller can draw an original procedural effect in place.
 func paint_exact(canvas: CanvasItem,id: String,state: String,elapsed: int,p: Vector2,size: Vector2,modulate: Color=Color.WHITE,rotation: float=0.0) -> bool:

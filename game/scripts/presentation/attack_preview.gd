@@ -13,6 +13,8 @@ var elapsed := 0
 var damage := 0
 var stage := 1
 var icon_only := false
+var compact := false
+var reduced_motion := false
 
 func setup(id: String, pet: String, power: int, evolution: int) -> void:
 	guardian = id
@@ -26,7 +28,7 @@ func _restart() -> void:
 		{"power:" + companion: damage, companion: stage}, damage if companion.is_empty() else 0, false, 0.0, -1, false, true)
 	world.reset(18)
 	elapsed = 0
-	if icon_only:
+	if icon_only or compact:
 		world.ticks = 1 if companion.is_empty() else 0
 		_emit()
 	else:
@@ -35,6 +37,11 @@ func _restart() -> void:
 
 func _physics_process(_delta: float) -> void:
 	if icon_only or not is_visible_in_tree():
+		return
+	if compact:
+		if not reduced_motion:
+			elapsed = (elapsed + 1) % 90
+			queue_redraw()
 		return
 	elapsed += 1
 	if elapsed > 650:
@@ -54,6 +61,9 @@ func _emit() -> void:
 		world.fire_companions(Vector2(240,700))
 
 func _draw() -> void:
+	if compact:
+		_draw_compact()
+		return
 	if icon_only:
 		if not world.shots.is_empty():
 			var sample := world.shots[0].duplicate()
@@ -77,3 +87,25 @@ func _draw() -> void:
 	for shot in world.shots:
 		Art.paint(self, bank, shot, elapsed)
 	draw_set_transform(Vector2.ZERO)
+
+func _draw_compact() -> void:
+	var mid := size.y * 0.5
+	var left := Vector2(22, mid)
+	var right := Vector2(size.x - 22, mid)
+	var gold := Color("#E9CB9B")
+	draw_line(left, right, Color(gold, 0.30), 1.0, true)
+	Fantasy.diamond(self, left, 5, Color(gold, 0.68), 0.7)
+	Fantasy.diamond(self, right, 5, Color(gold, 0.68), 0.7)
+	if world.shots.is_empty():
+		return
+	var progress := 0.56 if reduced_motion else elapsed / 90.0
+	var source: Dictionary = world.shots[0]
+	var point := left.lerp(right, 0.15 + 0.70 * progress)
+	Fantasy.oval(self, point, Vector2(24, 19), Color(gold, 0.16))
+	for i in range(world.shots.size()):
+		var shot := world.shots[i].duplicate()
+		var velocity: Vector2 = shot["vel"]
+		shot["pos"] = point + Vector2(-13 * i, -signf(velocity.x) * 13 * i)
+		shot["vel"] = velocity.rotated(PI * 0.5)
+		shot["size_scale"] = float(source.get("size_scale", 1.0)) * (1.95 if i == 0 else 1.5)
+		Art.paint(self, bank, shot, elapsed)

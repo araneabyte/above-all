@@ -66,6 +66,12 @@ func _test() -> void:
 	game.crew_dialog.hide()
 	game._open_characters()
 	check(game._current_screen()=="characters" and game.detail_id==game.profile.flight_guardian(),"Characters opens on the equipped Guardian")
+	var hero: Control = game.detail_items.get_node_or_null("GuardianArtwork")
+	var demo = game.detail_items.find_child("ProjectileDemo", true, false)
+	check(hero != null and hero.get_parent() == game.detail_items and demo != null and demo.compact,
+		"Guardian artwork sits directly in the showcase with a compact attack preview")
+	check(demo.world.shots.size() > 0 and demo.world.shots[0]["guardian"] == game.detail_id,
+		"Compact Guardian preview draws the live combat projectile")
 	game._step_detail(1)
 	check(game.detail_id!="fairy","Showcase arrows browse Guardians directly")
 	game._switch_collection(0)
@@ -207,6 +213,13 @@ func _test_island_routes(game) -> void:
 		check(game.home_panel.visible and game.screen_stack.is_empty() and game.run.phase==game.RunState.Phase.READY,
 			"Android Back returns to idle flight")
 	game._open_store()
+	var cards := game.island_screens["store"].body.get_node("GuardianCards") as GridContainer
+	check(cards.columns == 2 and cards.get_child_count() == 10, "Store Guardians form a two-column card grid")
+	var offer := cards.get_child(4) as Button
+	check(offer.accessibility_name.contains("250 coins") and offer.accessibility_description.contains("150"), "Locked card exposes price and score gate")
+	offer.pressed.emit()
+	check(game.screen_stack == ["store", "detail"] and game.detail_id == "ascendant", "A Store card opens its dedicated purchase detail")
+	game._back_screen()
 	game._open_inventory()
 	game._open_fruit()
 	check(game.screen_stack==["store","inventory","fruit"],"fruit opening keeps its route history")

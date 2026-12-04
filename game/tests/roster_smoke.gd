@@ -19,7 +19,7 @@ func _initialize() -> void:
 
 func _world(slot: int, seed_value: int = 771) -> World:
 	var world := World.new()
-	world.configure("fairy",["spark","wisp"],{},0,false,0.0,slot,false,true)
+	world.configure("fairy",["spark","wisp"],{},0,false,0.0,slot,false,true,true,false)
 	world.reset(seed_value)
 	return world
 
@@ -170,7 +170,7 @@ func _test_replay() -> void:
 		pos = world.move_guardian(pos, Vector2(x,700),World.DT)
 		replay.append_frame(pos,false)
 		world.step(pos)
-	check(replay.config["ruleset"]==Replay.ROSTER_RULESET and Replay.verify(replay.export_run(world))["ok"],
+	check(replay.config["ruleset"]==Replay.BALANCED_ROSTER_RULESET and Replay.verify(replay.export_run(world))["ok"],
 		"Original roster replay validates forced movement")
 
 func _test_market_journal() -> void:

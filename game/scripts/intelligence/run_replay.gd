@@ -3,16 +3,24 @@ extends RefCounted
 const Combat = preload("res://scripts/combat/combat_world.gd")
 const RULESET := "flight-0.9.2"
 const PRIOR_ROSTER_RULESET := "flight-0.10.0"
-const ROSTER_RULESET := "flight-0.10.1"
+const BALANCED_ROSTER_RULESET := "flight-0.10.1"
+const ROSTER_RULESET := "flight-0.10.2"
+const LOCAL_ROSTER_RULESETS := [PRIOR_ROSTER_RULESET, BALANCED_ROSTER_RULESET, ROSTER_RULESET]
 const MAX_TICKS: int = Combat.RANKED_TICKS
 const START := Vector2(240,700)
 var config: Dictionary = {}
 var frames: Array = []
 var overflow: bool = false
 
+static func ruleset_for(world: RefCounted) -> String:
+	if world.layered_roster:
+		return ROSTER_RULESET
+	if world.balanced_roster:
+		return BALANCED_ROSTER_RULESET
+	return PRIOR_ROSTER_RULESET if world.original_roster else RULESET
+
 func begin(seed_value: int, world: RefCounted) -> void:
-	var ruleset := (ROSTER_RULESET if world.balanced_roster else PRIOR_ROSTER_RULESET) if world.original_roster else RULESET
-	config={"ruleset":ruleset,"seed":seed_value,"character":world.character_id,"pets":world.pet_ids.duplicate(),"stages":world.pet_stages.duplicate(),"damage":world.permanent_damage,"assist":world.assisted,"relief":world.assist_relief}
+	config={"ruleset":ruleset_for(world),"seed":seed_value,"character":world.character_id,"pets":world.pet_ids.duplicate(),"stages":world.pet_stages.duplicate(),"damage":world.permanent_damage,"assist":world.assisted,"relief":world.assist_relief}
 	if world.raid_boss>=0:
 		config["raid_boss"]=world.raid_boss
 	if world.ranked:
@@ -40,11 +48,12 @@ static func verify(record: Dictionary) -> Dictionary:
 	var expected: Variant = record.get("result",{})
 	if not spec is Dictionary or not inputs is Array or not expected is Dictionary:
 		return {"ok":false,"reason":"format"}
-	var modern: bool = spec.get("ruleset") in [ROSTER_RULESET, PRIOR_ROSTER_RULESET]
-	if (spec.get("ruleset") != RULESET and not modern) or (modern and spec.get("ranked", false)) or inputs.size()>MAX_TICKS:
+	var ruleset: Variant = spec.get("ruleset")
+	var modern: bool = ruleset in LOCAL_ROSTER_RULESETS
+	if (ruleset != RULESET and not modern) or (modern and spec.get("ranked", false)) or inputs.size()>MAX_TICKS:
 		return {"ok":false,"reason":"ruleset_or_length"}
 	var world := Combat.new()
-	world.configure(str(spec.get("character","fairy")),spec.get("pets",[]),spec.get("stages",{}),int(spec.get("damage",0)),bool(spec.get("assist",false)),float(spec.get("relief",0.0)),int(spec.get("raid_boss",-1)),bool(spec.get("ranked",false)),modern,spec.get("ruleset")==ROSTER_RULESET)
+	world.configure(str(spec.get("character","fairy")),spec.get("pets",[]),spec.get("stages",{}),int(spec.get("damage",0)),bool(spec.get("assist",false)),float(spec.get("relief",0.0)),int(spec.get("raid_boss",-1)),bool(spec.get("ranked",false)),modern,ruleset != PRIOR_ROSTER_RULESET,ruleset == ROSTER_RULESET)
 	world.reset(int(spec.get("seed",0)))
 	var prev := START
 	for frame in inputs:

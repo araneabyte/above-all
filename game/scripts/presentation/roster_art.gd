@@ -198,9 +198,12 @@ static func telegraph(canvas: CanvasItem, bank: RefCounted, unit: Dictionary, bo
 	if state == "recover":
 		return
 	var active := state == "active"
-	var damaging := active and Attack.harmful(id, age)
 	var regions: Array = Attack.active_regions(unit) if active else special["regions"]
 	for region in regions:
+		var local_age := Attack.region_age(region, age)
+		if active and id == "octopus" and special.has("encore") and local_age >= 22:
+			continue
+		var damaging := active and Attack.harmful(id, local_age)
 		var point: Vector2 = region["point"]
 		var radius: float = region["radius"]
 		var edge := Color(tint.darkened(0.38), 0.79)
@@ -217,7 +220,7 @@ static func telegraph(canvas: CanvasItem, bank: RefCounted, unit: Dictionary, bo
 				canvas.draw_circle(point, radius, fill, true, -1, true)
 				canvas.draw_arc(point, radius, 0, TAU, 44, edge, 3 if damaging else 2, true)
 				if damaging or (active and id in ["astral_manta","toxic_toad","frost_bear"]):
-					if id != "octopus" or not bank.paint_exact(canvas,"boss_octopus_tentacle","attack",age,
+					if id != "octopus" or not bank.paint_exact(canvas,"boss_octopus_tentacle","attack",local_age,
 							point-Vector2(0,23),Vector2(93,104)):
 						_danger(canvas, id, point, radius, tint, damaging)
 				else:

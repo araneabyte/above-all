@@ -101,6 +101,7 @@ var critical_rng := RandomNumberGenerator.new()
 var visual_rng := RandomNumberGenerator.new()
 var original_roster := false
 var balanced_roster := false
+var layered_roster := false
 var practice_boost := ""
 var boost_revived := false
 const GEM_DROPS := {"gem":"gem_green","gem20":"gem_blue","gem40":"gem_purple","energy":"diamond",
@@ -256,7 +257,7 @@ func spawn_drop(p: Vector2, value: int, kind: String = "coin", drift: Vector2 = 
 		drop["pose"] = visual_rng.randi_range(0, 2)
 	drops.append(drop)
 
-func configure(id: String, pets: Array, stages: Dictionary, damage: int, assist: bool, relief: float = 0.2, raid_slot: int = -1, ranked_flight: bool = false, use_original_roster: bool = false, use_roster_balance: bool = true) -> void:
+func configure(id: String, pets: Array, stages: Dictionary, damage: int, assist: bool, relief: float = 0.2, raid_slot: int = -1, ranked_flight: bool = false, use_original_roster: bool = false, use_roster_balance: bool = true, use_layered_attacks: bool = true) -> void:
 	character_id = id
 	pet_ids = pets.duplicate()
 	pet_stages = stages.duplicate()
@@ -264,6 +265,7 @@ func configure(id: String, pets: Array, stages: Dictionary, damage: int, assist:
 	assisted = assist
 	original_roster = use_original_roster and not ranked_flight
 	balanced_roster = original_roster and use_roster_balance
+	layered_roster = balanced_roster and use_layered_attacks
 	var count := OriginalBosses.ROSTER.size() if original_roster else Catalog.BOSSES.size()
 	raid_boss=raid_slot if raid_slot>=0 and raid_slot<count else -1
 	ranked=ranked_flight
@@ -283,8 +285,11 @@ func active(kind: String) -> bool:
 func rushing() -> bool:
 	return active("rush") or active("speed_rush")
 
+func unrestricted_steering_speed() -> float:
+	return (RUSH_STEER_SPEED if rushing() else STEER_SPEED) * (1.0 + float(lab_tuning.get("bird_speed",5))*0.01 if pet_ids.has("bird") else 1.0)
+
 func steering_speed() -> float:
-	var base := (RUSH_STEER_SPEED if rushing() else STEER_SPEED) * (1.0 + float(lab_tuning.get("bird_speed",5))*0.01 if pet_ids.has("bird") else 1.0)
+	var base := unrestricted_steering_speed()
 	if not original_roster or rushing():
 		return base
 	return 0.0 if active("boss_stun") else base * RosterAttack.movement_factor(boss, last_player)
@@ -737,8 +742,11 @@ func _move_drops(player: Vector2) -> void:
 			drops.remove_at(i)
 
 func emit_hostile(p: Vector2, velocity: Vector2, bounce: bool = false, radius: float = 7.0, kind: String = "hostile") -> void:
+	hostile.append(hostile_shot(p, velocity, radius, kind, bounce))
+
+func hostile_shot(p: Vector2, velocity: Vector2, radius: float, kind: String, bounce: bool = false) -> Dictionary:
 	var scale := minf(1.28,1.0+bosses_defeated*0.018) if balanced_roster else Tuning.hostile_speed_factor(bosses_defeated)
-	hostile.append({"pos":p,"vel":velocity*float(lab_tuning.get("hostile_speed",1.0))*scale,"radius":radius,"bounce":bounce,"life":600,"kind":kind})
+	return {"pos":p,"vel":velocity*float(lab_tuning.get("hostile_speed",1.0))*scale,"radius":radius,"bounce":bounce,"life":600,"kind":kind}
 
 func upcoming_boss_name() -> String:
 	return str(boss_spec(_boss_slot())["name"])
@@ -829,6 +837,8 @@ func _spawn_boss(with_entrance: bool = false) -> void:
 		boss["special"] = {}
 		boss["radius"] = float(lab_tuning.get("roster_boss_radius", spec["size"]))
 		boss["flash"] = 0
+		if layered_roster:
+			RosterAttack.reset_schedule(self, boss)
 
 # A cinematic encounter opens with a readable tell, then keeps its usual cadence.
 func rehearse_phase(phase: int) -> void:
@@ -848,7 +858,12 @@ func rehearse_attack() -> void:
 		boss["pos"] = lab_attack["pos"]
 		boss_ticks = int(lab_attack["tick"])
 		rng.state = int(lab_attack["rng"])
-		hostile.clear()
+		if layered_roster:
+			boss["schedule"] = lab_attack["schedule"].duplicate(true)
+			boss["attack_index"] = int(lab_attack["index"])
+			hostile.assign(lab_attack["hostile"].duplicate(true))
+		else:
+			hostile.clear()
 		return
 	boss_ticks = int(lab_attack["tick"])
 	boss["attack_index"] = int(lab_attack["index"])
@@ -1166,11 +1181,13 @@ func _damage_boss(damage: int) -> void:
 		boss["attack_age"]=0
 		if original_roster:
 			boss["special"] = {"state":"recover","age":0}
-			if balanced_roster:
+			if balanced_roster and not layered_roster:
 				hostile.clear()
 		boss["attack_index"]=int(lab_tuning.get("attack_offset",0))
 		boss_phase_shift=int(lab_tuning.get("phase_ticks",BOSS_PHASE_TICKS))
 		boss_ticks=0
+		if layered_roster:
+			RosterAttack.reset_schedule(self, boss)
 		# Retain dangerous shots already in flight. Cancel unresolved spawns and tells.
 		for i in range(hostile.size()-1,-1,-1):
 			if hostile[i]["kind"] in ["ice_seed","drone"]:

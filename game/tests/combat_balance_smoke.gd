@@ -55,7 +55,7 @@ func _run() -> void:
 
 func _world(slot: int, seed_value: int, assist: bool = false, guardian: String = "fairy", pets: Array = []) -> World:
 	var world := World.new()
-	world.configure(guardian,pets,{},0,assist,0.25,slot,false,true)
+	world.configure(guardian,pets,{},0,assist,0.25,slot,false,true,true,false)
 	world.reset(seed_value)
 	return world
 
