@@ -1,5 +1,6 @@
 extends AcceptDialog
 
+const RosterAttack = preload("res://scripts/combat/roster_attack.gd")
 const Project = preload("res://scripts/dev/studio_project.gd")
 const Canvas = preload("res://scripts/dev/studio_canvas.gd")
 const Timeline = preload("res://scripts/dev/studio_timeline.gd")
@@ -192,8 +193,8 @@ func _build_rehearsal(page: VBoxContainer) -> void:
 	guarantee.toggled.connect(func(enabled: bool) -> void: immune = enabled)
 	controls.add_child(guarantee)
 	var bosses: Array = []
-	for boss in game.Catalog.BOSSES:
-		bosses.append(boss["name"])
+	for slot in range(game.OriginalBosses.ROSTER.size()):
+		bosses.append(game.OriginalBosses.at(slot)["name"])
 	rehearsal_boss = _picker(page,bosses)
 	rehearsal_phase = _picker(page,["Full entrance","Phase 1","Phase 2"])
 	_button(page,"Rehearse selected phase",_rehearse)
@@ -690,3 +691,11 @@ func paint(canvas: Node2D) -> void:
 		canvas.draw_arc(game.player_position,float(values.get("shield_radius",34)),0,TAU,30,Color("#93DFF9"),2,true)
 	if not world.boss.is_empty() and not bool(world.boss.get("split_active",false)):
 		canvas.draw_arc(world.boss["pos"],float(world.boss["radius"]),0,TAU,32,Color("#F49A74"),2,true)
+		if world.original_roster and world.boss.get("special",{}).get("state","") == "active":
+			for region in RosterAttack.active_regions(world.boss):
+				var point: Vector2 = region["point"]
+				var radius: float = region["radius"]
+				match region["shape"]:
+					"disc": canvas.draw_arc(point,radius,0,TAU,32,Color("#F49A74"),2,true)
+					"path": canvas.draw_line(region["from"],point,Color("#F49A74",0.24),radius*2,true)
+					"lane": canvas.draw_rect(Rect2(point.x-radius,point.y,radius*2,854-point.y),Color("#F49A74"),false,2)

@@ -26,6 +26,7 @@ SUITES = [
     ("boss_pacing_smoke", "PASS: boss entrance, telegraph and victory pacing tests"),
     ("boost_smoke", "PASS: rush, blast and power-up mechanics tests"),
     ("studio_smoke", "PASS: Content Studio, objective periods, backup recovery and formation regressions"),
+    ("roster_smoke", "PASS: original boss roster, elemental combat, gem poses and market journal"),
     ("companion_smoke", "PASS: companion abilities, slot independence and 0.8.5 save migration"),
     ("aime_smoke", "PASS: AIME policy and continuation tests"),
 ]

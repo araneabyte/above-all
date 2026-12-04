@@ -289,3 +289,29 @@ The [implementation commit](https://github.com/araneabyte/above-all/commit/b4274
 | Online and operations | Backup revision retry, cloud conflict review, account-scoped practice receipts, reviewer and operator permissions, event and raid scheduling. Local PostgreSQL and Edge fixtures passed. | Dedicated staging, closed-app notifications, verified push delivery and concurrent hosted acceptance. |
 
 The replay issuer and verifier use `flight-0.9.0`. Historical 0.8.5 and 0.8.6 scores stay in their existing archives. The economy simulation records provisional observations using fixed sample profiles. [Validation log](VALIDATION_LOG.md)
+
+## Original roster and economy checkpoint
+
+| Boss | Element | Normal projectile | Signature attack |
+| --- | --- | --- | --- |
+| Octopus | Water | Black ink | Tentacle Slam |
+| Tortoise | Wind | Compressed air | Neck Snap |
+| Jellyfish | Water | Translucent jelly | Aerial Dive |
+| Fat Dragon | Fire | Flame | Focused Flame Sweep |
+| Scorpio | Earth | Stinger spike | Rising Spikes |
+| Black Cat | Shadow | Claw slice | Slice Rush |
+| Banana Capybara | Water | Saliva droplet | Stun Saliva |
+| Frost Bear | Ice | Ice crystal | Frozen Field |
+| Thornback Gorilla | Plant | Thorn seed | Vine Trap |
+| Thunder Butterfly | Lightning | Electric spark | Electric Wing Pulse |
+| Toxic Toad | Poison | Toxic droplet | Toxic Pollution |
+| Radiant Axolotl | Light | Light orb | Flash Bloom |
+| Steel Porcupine | Metal | Metal quill | Iron Ball Rush |
+| Astral Manta Ray | Gravity | Gravity orb | Gravity Vortex |
+| Sonic Bat | Sound | Echo wave | Sonic Scream |
+
+- Free Flight, Assist and solo boss trials use the original roster under `flight-0.10.0`. Original boss specials share the tracking, lock, active and recovery timeline. Its hit geometry drives both the warning and the active effect, and Flight Lab can inspect it. Target locks, representative dodge routes, stun recovery, frost slow, and steerable gravity pull have automated coverage. Staged Raid Token boosts affect practice only. The online ranked and raid rules remain at `flight-0.9.2`.
+- The initial release list enables Fairy (Neutral), Mech (Wind/Lightning), Crossbreed (Fire/Earth), Glacier (Water/Ice), Treasurer (Plant/Poison), Echo (Light/Shadow), Ascendant (Gravity/Sound), Steampunk (Metal/Fire), Scout (Shadow/Wind), and Mentor (Light/Water). Saved owners can still use Guardians outside the release list. Damage uses 150%, 100%, or 75%, with 70/30 weighting for dual affinities and direct advantage taking precedence for Light and Shadow. Cadence, damage, boss timing, drop rates and release availability are provisional.
+- Characters opens the equipped Guardian with a live projectile preview and upgrade comparison. The optional collection, Companion showcase and both equipment slots remain available. The Store has dedicated Guardian details plus Pets, Skins, Mystic Fruits, and Boosts. Gem offers and Raid Token boosts use the staging server wallet. Existing companion hatching, evolution and saved fruit counts are preserved. The former coin fruit offer has moved to Gems. See [backend staging](BACKEND_STAGING.md) for the promotional reward and audit flow.
+- Approved coin spin and Rush artwork are retained. Each gem retains one approved perspective pose selected by a presentation-only RNG. The new living meteor and original boss roster use replaceable procedural drawings. Flesh out the final sprite clips, sound, recovery and defeat animations in Content Studio. Toxic clouds use exposure buildup to fit the single-hit combat model. Flash Bloom uses a gradual low-opacity gold haze with a reduced-effects border.
+- Consolidated Godot smoke checks and disposable PostgreSQL fixtures cover migration, combat, replays and transactional rewards. The Guardian and Store flow, all 15 boss specials, the reduced Flash Bloom effect and the meteor/drop separation were rendered at 480×854 and 432×936. Physical-device touch, audio, accessibility acceptance and hosted staging are still pending.

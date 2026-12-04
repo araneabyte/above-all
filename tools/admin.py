@@ -13,7 +13,7 @@ from urllib.request import Request, urlopen
 
 OPERATIONS = (
     "inspect_player", "diagnostics", "review_scores", "audit", "drafts", "schedule",
-    "put_draft", "put_event", "create_raid",
+    "put_draft", "put_event", "create_raid", "reward_issue", "reward_revoke", "reward_history",
 )
 
 
@@ -39,7 +39,8 @@ def main():
         parser.error("Enter a current Above All session token.")
     request = Request(
         args.project.rstrip("/") + "/functions/v1/above-all-api",
-        data=json.dumps({"action": "admin", "payload": {"operation": args.operation, "data": data}}).encode(),
+        data=json.dumps({"action": "reward_admin" if args.operation.startswith("reward_") else "admin",
+        "payload": {"operation": args.operation.removeprefix("reward_"), "data": data}}).encode(),
         headers={"apikey": key, "Authorization": "Bearer " + token, "Content-Type": "application/json"},
         method="POST",
     )

@@ -441,6 +441,8 @@ func finish_challenge(record: Dictionary) -> void:
 			status.text="Replay save failed; submit before closing the app."
 
 func _completed(action: String,code: int,body: Dictionary) -> void:
+	if action in ["market","market_buy","market_arm","redeem_code"]:
+		return
 	busy=false
 	_refresh()
 	if action==background_request and not background_request.is_empty():

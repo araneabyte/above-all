@@ -4,6 +4,10 @@ const Lab = preload("res://scripts/core/flight_lab.gd")
 const Tutorial = preload("res://scripts/core/flight_tutorial.gd")
 const RunState = preload("res://scripts/core/run_state.gd")
 const Combat = preload("res://scripts/combat/combat_world.gd")
+const Market = preload("res://scripts/data/market_catalog.gd")
+const RosterArt = preload("res://scripts/presentation/roster_art.gd")
+const OriginalBosses = preload("res://scripts/data/original_bosses.gd")
+const Elements = preload("res://scripts/data/elements.gd")
 const Catalog = preload("res://scripts/data/catalog.gd")
 const Profile = preload("res://scripts/progression/profile.gd")
 const Intelligence = preload("res://scripts/intelligence/player_model.gd")
@@ -45,6 +49,13 @@ var recorder := Replay.new()
 var pending_skill: bool = false
 var record_toggle: CheckButton
 var status_dialog: AcceptDialog
+var redeem_dialog: AcceptDialog
+var redeem_entry: LineEdit
+var redeem_status: Label
+var market_dialog: ConfirmationDialog
+var market_offer_id := ""
+var market_request_scope := ""
+var market_message := ""
 var audio := Audio.new()
 var sprite_bank:=SpriteBank.new()
 var flight_scroll: float=0.0
@@ -94,7 +105,6 @@ var avatar_picker: FileDialog
 var profile_status: Label
 var purchase_dialog: ConfirmationDialog
 var purchase_id: String=""
-var fruit_purchase: ConfirmationDialog
 var trial_items: VBoxContainer
 var quest_items: VBoxContainer
 var quest_refresh_at: int=-1
@@ -114,6 +124,10 @@ var collection_filters := [0, 0]
 var collection_items: VBoxContainer
 var detail_items: VBoxContainer
 var fruit_revealed := false
+var store_category := 0
+var showcase_key := ""
+var showcase_companion := false
+var swipe_held := false
 var collection_mode: int=0
 var collection_filter := 0
 var detail_id := ""
@@ -249,8 +263,10 @@ func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1, training: boo
 	revive.provider.preload_reward()
 	settlement_ok = true
 	var id := profile.flight_guardian()
-	combat.configure(id, profile.flight_families(), profile.equipped_combat_stages(), profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])),trial_slot)
+	combat.configure(id, profile.flight_families(), profile.equipped_combat_stages(), profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])),trial_slot,false,not training)
 	combat.reset(seed_value)
+	if not training and trial_slot < 0 and lab == null:
+		combat.arm_practice_boost(profile.consume_armed_boost())
 	if tutorial!=null:
 		tutorial.begin(combat,PLAYER_START)
 		tutorial_tip.text=tutorial.instruction()
@@ -291,7 +307,7 @@ func _advance_flight(delta: float) -> void:
 		return
 	run.advance()
 	var previous_player:=player_position
-	player_position = player_position.move_toward(target_position, combat.steering_speed() * delta)
+	player_position = combat.move_guardian(player_position, target_position, delta)
 	var old_pickup:=combat.pickup_serial
 	var was_rushing:=combat.rushing()
 	var was_blast:=combat.active("blast")
@@ -305,9 +321,10 @@ func _advance_flight(delta: float) -> void:
 	var old_phase := int(combat.boss.get("phase",0))
 	var old_formations:=combat.formations_cleared
 	var old_grace:=combat.active("grace")
+	var old_stun := combat.active("boss_stun")
 	var old_warnings:=combat.warnings.size()
 	var previous_boss_pos: Vector2= combat.boss.get("pos",Vector2(240,185))
-	if online_run or (lab==null and tutorial==null and trial_slot<0 and revive.revived==0 and bool(profile.data["record_replay"])):
+	if online_run or (combat.practice_boost.is_empty() and lab==null and tutorial==null and trial_slot<0 and revive.revived==0 and bool(profile.data["record_replay"])):
 		recorder.append_frame(player_position,pending_skill)
 	if pending_skill:
 		var charge_before:=combat.charge
@@ -319,6 +336,10 @@ func _advance_flight(delta: float) -> void:
 	if lab!=null and lab.immune:
 		combat.effects["grace"]=maxi(2,int(combat.effects.get("grace",0)))
 	combat.step(player_position)
+	if combat.practice_boost == "double_coins":
+		combat.coins += combat.coins - old_coins
+	elif combat.practice_boost == "double_score":
+		combat.score += combat.score - old_score
 	dash_pose=move_toward(dash_pose,1.0 if combat.rushing() else 0.0,0.13)
 	feedback.advance(player_position,player_position-previous_player,combat.rushing(),bool(profile.data.get("motion",true)))
 	if combat.coins>old_coins:
@@ -341,6 +362,10 @@ func _advance_flight(delta: float) -> void:
 	formation_banner=maxi(0,formation_banner-1)
 	if combat.formations_cleared>old_formations and not combat.rushing():
 		formation_banner=65
+	if not old_stun and combat.active("boss_stun"):
+		feedback.notice("Stunned", player_position - Vector2(0, 54), Color("#BDECF8"))
+	if combat.defeated and combat.defeat_cause == "meteor":
+		effects.emit(player_position, Color("#FF965F"), 61, "meteor_impact")
 	if not old_grace and combat.active("grace"):
 		hit_at=combat.ticks
 		effects.emit(player_position,Color("#9defff"),90,"shield_break")
@@ -616,12 +641,12 @@ func _sync_hud() -> void:
 		var heading := "Personal best" if new_record and settlement_ok else "Flight results"
 		var reason := str(PAST_TENSE.get(combat.defeat_cause, "Flight ended"))
 		if combat.raid_boss >= 0:
-			var boss_name := str(Catalog.BOSSES[combat.raid_boss]["name"])
+			var boss_name := str(combat.boss_spec(combat.raid_boss)["name"])
 			reason = boss_name if victory else boss_name + " · " + reason
 		elif victory:
 			reason = combat.last_boss_name
-		var xp := 0 if online_run or trial_slot >= 0 else maxi(1, combat.score / 10)
-		results_title.text = "Boss defeated" if victory else heading
+		var xp := 0 if online_run or trial_slot >= 0 else maxi(1, combat.score / 10) * (2 if combat.practice_boost == "double_xp" else 1)
+		results_title.text = "Boss defeated" if victory else ("Boosted flight" if not combat.practice_boost.is_empty() else heading)
 		results_score.text = "%s points" % combat.score
 		results_score.add_theme_color_override("font_color", Color("#936132") if new_record else VisualTheme.INK)
 		results_label.text = "%s\n\n%d coins  ·  %d Guardian XP\n%d bosses defeated  ·  Wave %d" % [
@@ -797,6 +822,9 @@ func _draw_crew(idle: bool) -> void:
 		var animal := Catalog.ANIMALS.has(id)
 		var tint := Color(Catalog.ANIMAL_COLORS.get(id, "#eac981" if slot==0 else "#94ddff"))
 		var size := Combat.COMPANION_SIZE * scale_factor
+		var costume := Color.WHITE
+		if not online_run and id == "mouse" and profile.data["companion_skin"] == "skin_mouse_twilight":
+			costume = Color("#C49CF0")
 		var fallback := id if animal else "pet"
 		if animal:
 			var special := "flight" if idle else combat.companion_state(slot)
@@ -822,7 +850,7 @@ func _draw_crew(idle: bool) -> void:
 			if not idle and id == "mouse" and combat.mouse_charge[slot]>0:
 				draw_rect(Rect2(pos+Vector2(-14,27),Vector2(28,3)),Color("#566878"))
 				draw_rect(Rect2(pos+Vector2(-14,27),Vector2(28.0*combat.mouse_charge[slot]/360.0,3)),VisualTheme.VIOLET)
-		if evolution>1 and sprite_bank.paint(self,stage_id+"_s"+str(evolution),companion_state,companion_tick,pos,size,Color(1,1,1,opacity)):
+		if evolution>1 and sprite_bank.paint(self,stage_id+"_s"+str(evolution),companion_state,companion_tick,pos,size,Color(costume,opacity)):
 			continue
 		_draw_object(stage_id,companion_state,fallback,tint,pos,size,companion_tick,Color(1,1,1,opacity))
 	if not idle and combat.active("capy_shield"):
@@ -875,17 +903,19 @@ func _draw_combat() -> void:
 	for meteor in combat.meteors:
 		var p: Vector2=meteor["pos"]
 		var radius: float=meteor["radius"]
-		if not sprite_bank.paint(self,"fx_meteor_trail","flight",run.ticks,p-Vector2(0,32),Vector2(42,85)):
-			draw_line(p-Vector2(0,83),p,Color(1.0,0.36,0.16,0.45),16,true)
-			draw_line(p-Vector2(0,54),p,Color("#ffbf75"),6,true)
-		if not sprite_bank.paint(self,"meteor","flight",run.ticks,p,Vector2.ONE*(radius+5.0)*2.0):
-			draw_circle(p,radius+5.0,Color("#e76d3c"))
-			draw_circle(p,radius,Color("#733b43"))
-			draw_circle(p+Vector2(-7,5),7,Color("#4b2b38"))
+		if sprite_bank.paint_exact(self, "hazard_living_meteor", "flight", run.ticks, p, Vector2.ONE * (radius + 5.0) * 2.0):
+			sprite_bank.paint_exact(self, "fx_meteor_trail", "flight", run.ticks, p - Vector2(0, 32), Vector2(42,85))
+		else:
+			RosterArt.meteor(self, p, radius)
 	for drop in combat.drops:
 		var p: Vector2=drop["pos"]
 		var kind:=str(drop.get("kind","coin"))
 		var size:=Vector2.ONE*(22 if kind=="coin" else 44)
+		if Combat.GEM_DROPS.has(kind):
+			var gem := sprite_bank.approved_pose(Combat.GEM_DROPS[kind], int(drop.get("pose", 0)))
+			if gem != null:
+				draw_texture_rect(gem, Rect2(p - size * 0.5, size), false)
+				continue
 		if not sprite_bank.paint(self,"pickup_"+kind,"idle",run.ticks-int(drop.get("born",0)),p,size):
 			if kind=="coin":
 				var coin:=sprite_bank.texture("coin",Color("#f6c85f"),0)
@@ -910,13 +940,15 @@ func _draw_combat() -> void:
 		var chest_state:="open" if recovery_age>=12 else "idle"
 		var chest_pos: Vector2=combat.fallen_boss["pos"]
 		sprite_bank.paint(self,"boss_chest",chest_state,recovery_age,chest_pos,Vector2(86,86),Color(1,1,1,clampf(combat.boss_recovery/18.0,0.0,1.0)))
-	if not combat.boss.is_empty():
+	if not combat.boss.is_empty() and combat.original_roster:
+		_draw_roster_boss()
+	elif not combat.boss.is_empty():
 		var b: Dictionary = combat.boss
 		var p: Vector2 = b["pos"]
 		var colors: Dictionary={"spread":"#d7a66c","arc":"#cb8aed","split":"#79c9a8","summon":"#9f8be9","ice":"#83d8f3","freeze":"#b3c8ff","mechanical":"#d69c77","labyrinth":"#edbf71"}
 		var tint:=Color(colors.get(str(b["pattern"]),"#e9a6b4"))
-		if int(b.get("flash",0))>0:
-			tint=Color.WHITE
+		if int(b.get("flash",0))>0 and bool(profile.data["visual_effects"]):
+			tint = tint.lightened(0.18)
 		elif bool(b["warning"]):
 			tint=tint.lerp(Color("#ff765f"),0.65)
 		var pattern:=str(b["pattern"])
@@ -980,11 +1012,45 @@ func _draw_combat() -> void:
 			var motion:=bool(profile.data.get("motion",true))
 			var shake:=Vector2(sin(elapsed*2.0)*8*(1-t),-t*22) if motion else Vector2.ZERO
 			var tint:=FlightFX.boss_victory_tint(str(fallen["pattern"]))
-			_draw_object(id,"death",id,tint,p+shake,Vector2.ONE*Combat.BOSS_SIZE*(1.0+t*0.17),elapsed,Color(1,1,1,1-t))
+			if combat.original_roster:
+				RosterArt.boss(self, sprite_bank, fallen["spec"], "death", elapsed, p + Vector2(0,-t*20) if motion else p, motion, 1.0-t)
+			else:
+				_draw_object(id,"death",id,tint,p+shake,Vector2.ONE*Combat.BOSS_SIZE*(1.0+t*0.17),elapsed,Color(1,1,1,1-t))
 			if bool(profile.data["visual_effects"]):
 				FlightFX.boss_destruction(self,p,str(fallen["pattern"]),elapsed,Combat.BOSS_DEATH_TICKS,motion)
 		else:
 			_boss_banner("BOSS DEFEATED",combat.last_boss_name,250.0,Color("#f8d375"))
+
+func _draw_roster_boss() -> void:
+	var unit := combat.boss
+	var spec: Dictionary = unit["spec"]
+	var point: Vector2 = unit["pos"]
+	var motion := bool(profile.data["motion"])
+	var timeline: Dictionary = unit.get("special", {})
+	var phase := int(unit["phase"])
+	var state: String = {"track":"tell","lock":"tell","active":"attack","recover":"recovery"}.get(timeline.get("state",""), "idle")
+	var age := int(timeline.get("age", combat.boss_ticks))
+	var tint := Elements.color(spec["element"])
+	if combat.boss_entry > 0:
+		state = "enter"
+		age = Combat.BOSS_ENTRY_TICKS - combat.boss_entry
+	elif combat.boss_phase_shift > 0:
+		state = "phase_transition"
+		age = Combat.BOSS_PHASE_TICKS - combat.boss_phase_shift
+	RosterArt.telegraph(self, sprite_bank, unit, field_bounds, motion, bool(profile.data["visual_effects"]))
+	RosterArt.boss(self, sprite_bank, spec, state, age, point, motion)
+	if combat.boss_entry > 0:
+		_boss_banner(str(unit["name"]), Elements.label(spec["element"]), 530.0, tint)
+	elif not combat.boss_targetable():
+		if timeline.get("state") in ["track","lock","active"]:
+			_center_text(str(spec["signature"]), 176.0, 19, VisualTheme.TEXT)
+	else:
+		var bar := Vector2(clampf(point.x - 120.0, 17.0, 223.0), clampf(point.y + float(unit["radius"]) + 16, 113, 816))
+		_draw_boss_health(bar, float(unit["hp"]) / float(unit["max_hp"]), phase)
+		if state == "phase_transition":
+			_center_text("Second phase", bar.y + 38, 18, VisualTheme.TEXT)
+		elif state == "tell":
+			_center_text(str(spec["signature"]), bar.y + 38, 18, VisualTheme.TEXT)
 
 func _draw_hostile() -> void:
 	for bullet in combat.hostile:
@@ -995,6 +1061,8 @@ func _draw_hostile() -> void:
 		var size:=Vector2.ONE*r*2.5
 		var elapsed:=600-int(bullet["life"])
 		if sprite_bank.paint(self,"projectile_"+kind,"flight",elapsed,p,size,Color.WHITE,velocity.angle()-PI*0.5):
+			continue
+		if combat.original_roster and RosterArt.projectile(self, kind, p, velocity, r):
 			continue
 		if kind!="hostile" and sprite_bank.paint(self,"projectile_hostile","flight",elapsed,p,size,Color.WHITE,velocity.angle()-PI*0.5):
 			continue
@@ -1043,7 +1111,7 @@ func _settle_run() -> void:
 	if trial_slot>=0:
 		settlement_ok=profile.record_trial(trial_slot,combat.boss_damage,combat.bosses_defeated>0)
 		return
-	settlement_ok = profile.settle(run_id,combat.score,combat.coins,combat.energy,combat.assisted,combat.character_id,combat.pet_ids,combat.wave,combat.ticks,recorder.export_run(combat) if revive.revived==0 and bool(profile.data["record_replay"]) else {},_flight_stats())
+	settlement_ok = profile.settle(run_id,combat.score,combat.coins,combat.energy,combat.assisted,combat.character_id,combat.pet_ids,combat.wave,combat.ticks,recorder.export_run(combat) if combat.practice_boost.is_empty() and revive.revived==0 and bool(profile.data["record_replay"]) else {},_flight_stats())
 	if settlement_ok:
 		aime_metrics.record("settlement_completed")
 	_refresh_wallet()
@@ -1235,6 +1303,7 @@ func _build_menu() -> void:
 	)
 	settings.add_child(mode)
 	_menu_button(settings,"Tutorial & controls",_open_guide)
+	_menu_button(settings,"Redeem Code",_open_redeem)
 	_setting_heading(settings,"App information")
 	var app_version:=Label.new()
 	app_version.text="Version "+str(ProjectSettings.get_setting("application/config/version"))
@@ -1254,6 +1323,8 @@ func _build_menu() -> void:
 	online_panel.session_changed.connect(_account_notice_changed)
 	online_panel.activity_received.connect(_notify_online_activity)
 	online_panel.client.completed.connect(_online_action_finished)
+	online_panel.client.completed.connect(_market_completed)
+	_build_market_dialogs()
 	online_panel.destination_updated.connect(_update_feed)
 	online_panel.challenge_ready.connect(_start_online)
 	online_panel.policy_envelope.connect(_receive_policy)
@@ -1269,12 +1340,6 @@ func _build_menu() -> void:
 	purchase_dialog.theme=mobile_theme
 	purchase_dialog.confirmed.connect(_purchase_confirmed)
 	$HUD.add_child(purchase_dialog)
-	fruit_purchase=ConfirmationDialog.new()
-	fruit_purchase.title="Open a Mystic Fruit?"
-	fruit_purchase.dialog_text="Spend 30 earned coins to find a companion."
-	fruit_purchase.confirmed.connect(_hatch_companion)
-	fruit_purchase.theme=mobile_theme
-	$HUD.add_child(fruit_purchase)
 	attack_dialog = AcceptDialog.new()
 	attack_dialog.title = "Attack preview"
 	attack_dialog.theme = mobile_theme
@@ -1966,15 +2031,26 @@ func _open_trials() -> void:
 
 func _draw_trials() -> void:
 	_clear_children(trial_items)
-	for slot in range(Catalog.BOSSES.size()):
-		var boss: Dictionary = Catalog.BOSSES[slot]
+	for slot in range(OriginalBosses.ROSTER.size()):
+		var boss := OriginalBosses.at(slot)
 		var record: Dictionary = profile.data["trials"].get(boss["pattern"], {})
 		var detail := "Cleared" if bool(record.get("cleared", false)) else ("Best damage %d" % int(record["damage"]) if record.has("damage") else "Unplayed")
 		var button := _menu_button(trial_items, "%s · %s\n%s weakness" % [boss["name"], detail, str(boss["weakness"]).capitalize()], _start_trial.bind(slot))
-		button.icon = _boss_texture(slot)
-		button.add_theme_constant_override("icon_max_width", 56)
+		button.add_theme_stylebox_override("normal", VisualTheme.frame(Color("#FFF3DD"), Elements.color(boss["element"])))
+		var preview := Control.new()
+		preview.position = Vector2(10, 6)
+		preview.size = Vector2(58, 60)
+		preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		preview.draw.connect(_draw_boss_medallion.bind(preview, boss))
+		button.add_child(preview)
+		button.text = "              " + button.text.replace("\n", "\n              ")
 		button.custom_minimum_size.y = 73
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+func _draw_boss_medallion(preview: Control, spec: Dictionary) -> void:
+	var small := spec.duplicate()
+	small["size"] = 21.0
+	RosterArt.boss(preview, sprite_bank, small, "idle", 0, preview.size * 0.5, false)
 
 func _start_trial(slot: int) -> void:
 	if not _save_loadout():
@@ -2036,6 +2112,7 @@ func _build_island_screens() -> void:
 	for entry in [
 		["store", "Store", "#FFF0CF", "#87503A", true],
 		["characters", "Characters", "#F0E7F7", "#62498A", true],
+		["collection", "Collection", "#F0E7F7", "#62498A", true],
 		["quests", "Quests", "#E7F1D9", "#365C4E", false],
 		["events", "Events", "#F7E5F4", "#7D3D79", false],
 		["ranks", "Ranks", "#EDF2EF", "#2D566C", false],
@@ -2052,7 +2129,7 @@ func _build_island_screens() -> void:
 			VisualTheme.coin_icon(page.balance, sprite_bank.approved_drop("coin"))
 		$HUD.add_child(page)
 		island_screens[entry[0]] = page
-	var collection := island_screens["characters"].body
+	var collection := island_screens["collection"].body
 	var controls := HBoxContainer.new()
 	collection.add_child(controls)
 	for caption in ["Guardians", "Companions"]:
@@ -2125,7 +2202,8 @@ func _show_screen() -> void:
 		page.enter(bool(profile.data["motion"]))
 		match id:
 			"store": _draw_store()
-			"characters": _open_collection()
+			"characters": _open_character_detail(showcase_key, showcase_companion)
+			"collection": _open_collection()
 			"quests": _draw_quests()
 			"inventory": _draw_inventory()
 			"trials": _draw_trials()
@@ -2137,54 +2215,152 @@ func _show_screen() -> void:
 	queue_redraw()
 
 func _open_characters() -> void:
+	showcase_key = str(profile.data["character"])
+	showcase_companion = false
+	screen_offsets["characters"] = 0
 	_push_screen("characters")
+
+func _showcase_category(pet: bool) -> void:
+	var key := profile.flight_guardian()
+	if pet:
+		key = "mouse"
+		for uid in profile.flight_instances():
+			if not str(uid).is_empty():
+				key = str(uid)
+				break
+	_open_character_detail(key, pet)
 
 func _open_store() -> void:
 	_push_screen("store")
+	if not _market_scope().is_empty() and profile.data["market_wallets"].get(_market_scope(),{}).is_empty():
+		_refresh_market.call_deferred()
 
 func _open_inventory() -> void:
 	_push_screen("inventory")
+
+func _select_store_category(index: int) -> void:
+	store_category = index
+	island_screens["store"].scroll.scroll_vertical = 0
+	_draw_store()
 
 func _draw_store() -> void:
 	var page := island_screens["store"]
 	var offset := page.scroll.scroll_vertical
 	_clear_children(page.body)
-	var feature := page.card(page.body, Color("#FBE7BA"))
-	var row := HBoxContainer.new()
-	feature.add_child(row)
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(copy)
-	page.section(copy, "Mystic Fruit")
-	var owned := int(profile.data["eggs"])
-	page.label(copy, "%d ready to open" % owned if owned > 0 else "Find a companion for 30 coins.")
-	page.picture(row, sprite_bank.approved_drop("fruit_common"), Vector2(115, 104))
-	VisualTheme.primary(_menu_button(feature, "Open a fruit", _open_fruit))
-	_menu_button(page.body, "View inventory", _open_inventory)
-	page.section(page.body, "Guardian unlocks")
-	for item in Catalog.CHARACTERS:
-		var id := str(item["id"])
-		if profile.data["owned"].has(id):
-			continue
-		var offer := page.card(page.body)
-		var line := HBoxContainer.new()
-		offer.add_child(line)
-		page.picture(line, _character_texture(item, false, 1), Vector2(56, 60))
-		var text := VBoxContainer.new()
-		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		line.add_child(text)
-		page.label(text, str(item["name"]), 19)
-		page.label(text, "%d coins · Best score %d" % [item["price"], Catalog.score_gate(item)], 14)
-		_menu_button(offer, "View Guardian", _open_guardian_detail.bind(id))
+	var tabs := GridContainer.new()
+	tabs.columns = 3
+	page.body.add_child(tabs)
+	for index in range(Market.CATEGORIES.size()):
+		var tab := _menu_button(tabs, Market.CATEGORIES[index], _select_store_category.bind(index))
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.toggle_mode = true
+		tab.button_pressed = index == store_category
+		tab.theme_type_variation = &"ArcadeViolet"
+	VisualTheme.quiet(_menu_button(page.body, "View inventory", _open_inventory))
+	if store_category == 0:
+		for item in Catalog.CHARACTERS:
+			var id := str(item["id"])
+			var owned: bool = profile.data["owned"].has(id)
+			if not Catalog.guardian_available(id, profile.data["owned"]):
+				continue
+			var offer := page.card(page.body, Color("#FFF2DE").lerp(Color(item["color"]), 0.17))
+			var row := HBoxContainer.new()
+			offer.add_child(row)
+			page.picture(row, _character_texture(item, false, 1), Vector2(154, 136))
+			var info := VBoxContainer.new()
+			info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(info)
+			page.section(info, str(item["name"]))
+			_element_badges(info, Catalog.guardian_elements(id))
+			page.label(info, ("Owned · %d coins" % item["price"] if int(item["price"]) > 0 else "Owned · Starter")
+				if owned else "%d coins" % item["price"], 17)
+			if not owned:
+				page.label(info, "Best score %d" % Catalog.score_gate(item), 14)
+			_menu_button(offer, "View Guardian", _open_guardian_detail.bind(id))
+	elif store_category == 3:
+		var feature := page.card(page.body, Color("#FBE7BA"))
+		page.picture(feature, sprite_bank.approved_drop("fruit_common"), Vector2(120, 122))
+		page.section(feature, "Mystic Fruit")
+		page.label(feature, "%d ready to open" % int(profile.data["eggs"]))
+		VisualTheme.primary(_menu_button(feature, "Open a fruit", _open_fruit))
+		_draw_store_offers(page)
+	else:
+		_draw_store_offers(page)
 	page.restore_scroll(offset)
 
+func _element_badges(parent: Control, affinities: Array) -> void:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	for affinity in affinities:
+		if str(affinity).is_empty():
+			continue
+		var chip := Label.new()
+		chip.text = "◆ " + Elements.label(affinity)
+		chip.add_theme_font_size_override("font_size", 13)
+		var tint := Elements.color(affinity)
+		var backing := VisualTheme.style(tint.lightened(0.59), tint.darkened(0.25), 12)
+		backing.content_margin_left = 7
+		backing.content_margin_right = 7
+		backing.content_margin_top = 4
+		backing.content_margin_bottom = 4
+		chip.add_theme_stylebox_override("normal", backing)
+		chip.add_theme_color_override("font_color", VisualTheme.INK)
+		row.add_child(chip)
+
+func _draw_store_offers(page: IslandScreen) -> void:
+	var goods := page.card(page.body)
+	page.label(goods, _market_balance(), 15, page.accent)
+	if not market_message.is_empty():
+		page.label(goods, market_message)
+	_menu_button(goods, "Refresh wallet", _refresh_market)
+	var pending: Dictionary = profile.data["market_pending"].get(_market_scope(), {})
+	if not pending.is_empty():
+		_menu_button(goods, "Retry pending transaction", _retry_market)
+	var armed := str(profile.data["armed_boost"])
+	if not armed.is_empty():
+		page.label(goods, armed.replace("_"," ").capitalize() + " ready for the next free flight.")
+	for offer in Market.OFFERS:
+		if offer[1] != store_category:
+			continue
+		var card := page.card(page.body, Color("#F0E6F6") if offer[1] == 4 else VisualTheme.PAPER)
+		var row := HBoxContainer.new()
+		card.add_child(row)
+		var texture: Texture2D
+		if str(offer[5]).begins_with("companion_"):
+			texture = _character_texture(Catalog.pet(str(offer[5]).trim_prefix("companion_")), true, 1)
+		else:
+			texture = sprite_bank.approved_drop(offer[5])
+		var picture := page.picture(row, texture, Vector2(92, 86))
+		if offer[1] == 2:
+			picture.modulate = Color("#C49CEB")
+		var copy := VBoxContainer.new()
+		copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(copy)
+		page.section(copy, offer[2])
+		page.label(copy, "%d %s" % [offer[4], offer[3]])
+		if offer[1] == 2:
+			page.label(copy, "Cosmetic · no stat changes", 14)
+		if offer[1] == 4:
+			page.label(copy, "One free flight · separate results", 14)
+		var wallet: Dictionary = profile.data["market_wallets"].get(_market_scope(), {})
+		var items: Dictionary = wallet.get("items", {})
+		var amount := int(items.get(offer[0],0))
+		if offer[1] == 2 and profile.data["market_skins"].has(offer[0]):
+			var equipped: bool = profile.data["companion_skin"] == offer[0]
+			_menu_button(card, "Remove skin" if equipped else "Equip skin", _equip_market_skin.bind("" if equipped else offer[0]))
+		else:
+			VisualTheme.primary(_menu_button(card, "Get " + str(offer[2]), _confirm_market_offer.bind(offer[0])))
+		if offer[1] == 4 and amount > 0:
+			var arm := _menu_button(card, "Arm for next flight · %d available" % amount, _arm_market_boost.bind(offer[0]))
+			arm.disabled = not armed.is_empty()
+
 func _switch_collection(index: int) -> void:
-	if _current_screen() != "characters":
-		_push_screen("characters")
+	if _current_screen() != "collection":
+		_push_screen("collection")
 	if collection_mode == index:
 		collection_sections[index].set_pressed_no_signal(true)
 		return
-	var page := island_screens["characters"]
+	var page := island_screens["collection"]
 	collection_offsets[collection_mode] = page.scroll.scroll_vertical
 	collection_mode = index
 	collection_filter = collection_filters[index]
@@ -2195,7 +2371,7 @@ func _filter_collection(index: int) -> void:
 	collection_filter = index
 	collection_filters[collection_mode] = index
 	_open_collection()
-	island_screens["characters"].scroll.scroll_vertical = 0
+	island_screens["collection"].scroll.scroll_vertical = 0
 
 func _open_collection() -> void:
 	for index in range(collection_sections.size()):
@@ -2206,7 +2382,7 @@ func _open_collection() -> void:
 
 func _draw_collection_grid() -> void:
 	var count: int = profile.data["pets"].size() if collection_mode==1 else profile.data["owned"].size()
-	var total: int = Catalog.PETS.size() if collection_mode==1 else Catalog.CHARACTERS.size()
+	var total: int = Catalog.PETS.size() if collection_mode==1 else _collection_guardian_total()
 	var progress := _detail_label(collection_items, "%d / %d %s discovered" % [count, total,
 		"families" if collection_mode == 1 else "Guardians"], 14)
 	progress.add_theme_color_override("font_color", VisualTheme.MUTED)
@@ -2267,8 +2443,14 @@ func _draw_collection_grid() -> void:
 		else:
 			badge.add_theme_color_override("font_color", VisualTheme.MUTED)
 
-func _collection_keys(companion: bool) -> Array[String]:
-	var filter: int = collection_filters[int(companion)]
+func _collection_guardian_total() -> int:
+	var count := 0
+	for guardian in Catalog.CHARACTERS:
+		count += int(Catalog.guardian_available(guardian["id"], profile.data["owned"]))
+	return count
+
+func _collection_keys(companion: bool, ignore_filter: bool = false) -> Array[String]:
+	var filter: int = 0 if ignore_filter else collection_filters[int(companion)]
 	var keys: Array[String] = []
 	if companion:
 		if filter != 2:
@@ -2286,6 +2468,8 @@ func _collection_keys(companion: bool) -> Array[String]:
 		for guardian in Catalog.CHARACTERS:
 			var id := str(guardian["id"])
 			var owned: bool = profile.data["owned"].has(id)
+			if not Catalog.guardian_available(id, profile.data["owned"]):
+				continue
 			if filter in [0,3] or (filter == 1 and owned) or (filter == 2 and not owned):
 				keys.append(id)
 		if filter == 3:
@@ -2315,7 +2499,10 @@ func _draw_inventory() -> void:
 		button.custom_minimum_size = Vector2(112,112)
 	var fruit := page.card(page.body, Color("#FBE7BA"))
 	page.section(fruit, "Mystic Fruit")
-	page.label(fruit, "Earn fruit in flights and expeditions, or open one for 30 coins.")
+	page.label(fruit, "Earn fruit in flights and expeditions, or get one with Gems.")
+	page.label(page.body, _market_balance())
+	for resource in profile.data["market_resources"]:
+		page.label(page.body, "%s · %d" % [str(resource).replace("_"," ").capitalize(),profile.data["market_resources"][resource]])
 	VisualTheme.primary(_menu_button(fruit, "Open a fruit", _open_fruit))
 
 func _open_guardian_detail(id: String) -> void:
@@ -2325,12 +2512,27 @@ func _open_companion_detail(key: String) -> void:
 	_open_character_detail(key, true)
 
 func _open_character_detail(key: String, pet: bool, upgraded: bool = false) -> void:
-	var page := island_screens["detail"]
-	var offset := page.scroll.scroll_vertical if _current_screen() == "detail" and key == detail_id else 0
+	var route := "characters" if _current_screen() == "characters" else "detail"
+	var page := island_screens[route]
+	detail_items = page.body
+	if route == "characters":
+		showcase_key = key
+		showcase_companion = pet
+	var offset := page.scroll.scroll_vertical if _current_screen() == route and key == detail_id else 0
 	detail_id = key
 	detail_is_companion = pet
 	page.title.text = "Companion" if pet else "Guardian"
 	_clear_children(detail_items)
+	if route == "characters":
+		var tabs := HBoxContainer.new()
+		detail_items.add_child(tabs)
+		for index in range(2):
+			var category := _menu_button(tabs, "Guardian" if index == 0 else "Companion", _showcase_category.bind(index == 1))
+			category.theme_type_variation = &"ArcadeViolet"
+			category.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			category.toggle_mode = true
+			category.button_pressed = pet == (index == 1)
+		VisualTheme.quiet(_menu_button(tabs, "Collection", _switch_collection.bind(int(pet))))
 	var unit: Dictionary = profile.data["crew_instances"].get(key, {})
 	var id := str(unit.get("family", key))
 	var spec := Catalog.pet(id) if pet else Catalog.character(id)
@@ -2351,11 +2553,13 @@ func _open_character_detail(key: String, pet: bool, upgraded: bool = false) -> v
 	VisualTheme.heading(heading)
 	var rarity := VisualTheme.rarity(str(spec["rarity"])) if pet else Color(spec["color"])
 	var detail := _detail_label(detail_items, ("Lv %d · " % level if owned else "Locked · ") +
-		("%s · %s" % [spec["rarity"], str(spec["element"]).capitalize()] if pet else str(spec["role"])), 16)
+		("%s · %s" % [spec["rarity"], Elements.label(Elements.normalize(spec["element"]))] if pet else Elements.label(
+			Catalog.guardian_elements(id)[0], Catalog.guardian_elements(id)[1])), 16)
 	detail.add_theme_color_override("font_color", VisualTheme.INK.lerp(rarity, 0.21))
 	var portrait := page.card(detail_items, Color("#E8DFF3").lerp(rarity, 0.22))
 	var artwork := _preview_sprite(spec, pet, stage, "flight")
 	artwork.showcase = rarity
+	artwork.custom_minimum_size.y = 248.0
 	portrait.add_child(artwork)
 	artwork.mouse_filter = Control.MOUSE_FILTER_STOP
 	artwork.gui_input.connect(_detail_swipe)
@@ -2366,7 +2570,7 @@ func _open_character_detail(key: String, pet: bool, upgraded: bool = false) -> v
 		_draw_companion_controls(spec, unit, key, stage)
 	else:
 		_draw_guardian_controls(spec, owned)
-	_push_screen("detail")
+	_push_screen(route)
 	page.restore_scroll(offset)
 
 func _draw_guardian_controls(spec: Dictionary, owned: bool) -> void:
@@ -2384,9 +2588,16 @@ func _draw_guardian_controls(spec: Dictionary, owned: bool) -> void:
 		"rebound":"Spend charge to launch a returning blade.", "festival":"Collect five stars to trigger Rush."
 	}
 	_detail_label(detail_items, descriptions.get(id, ""), 16)
+	var fire_rate := 60.0 / Catalog.guardian_fire_interval(id)
+	_detail_label(detail_items, "%.1f shots per second" % fire_rate, 14)
 	_attack_action(id,"",profile.practice_damage(id),1,"%d damage per shot%s" % [
 		shot_damage, ("  ›  %d after upgrade" % (shot_damage + 1)) if cost > 0 else ""
 	])
+	var shot := AttackPreview.new()
+	shot.bank = sprite_bank
+	shot.custom_minimum_size.y = 130
+	detail_items.add_child(shot)
+	shot.setup(id,"",profile.practice_damage(id),1)
 	if not owned:
 		var required := "Best %d and %d coins" % [Catalog.score_gate(spec), int(spec["price"])]
 		var unlock := _menu_button(detail_items, "Unlock · " + required, _confirm_character_purchase.bind(id))
@@ -2520,20 +2731,27 @@ func _confirm_evolution() -> void:
 		_notice("Evolution requires two matching companions with full stage XP.")
 
 func _step_detail(amount: int) -> void:
-	var keys := _collection_keys(detail_is_companion)
+	var keys := _collection_keys(detail_is_companion, _current_screen() == "characters")
 	if keys.is_empty():
 		return
 	var index := keys.find(detail_id)
 	_open_character_detail(keys[posmod(index+amount,keys.size())],detail_is_companion)
 
 func _detail_swipe(event: InputEvent) -> void:
-	if event is InputEventScreenTouch and not event.canceled:
-		if event.pressed:
-			detail_swipe_origin = event.position
-		else:
-			var movement: Vector2 = event.position - detail_swipe_origin
-			if absf(movement.x) >= 42 and absf(movement.x) > absf(movement.y) * 1.5:
-				_step_detail(-1 if movement.x > 0 else 1)
+	if event is InputEventScreenTouch and event.canceled:
+		swipe_held = false
+		return
+	var pointer: bool = event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.device != -1)
+	if not pointer:
+		return
+	if event.pressed:
+		swipe_held = true
+		detail_swipe_origin = event.position
+	elif swipe_held:
+		swipe_held = false
+		var movement: Vector2 = event.position - detail_swipe_origin
+		if absf(movement.x) >= 42 and absf(movement.x) > absf(movement.y) * 1.5:
+			_step_detail(-1 if movement.x > 0 else 1)
 
 func _character_texture(spec: Dictionary, pet: bool, stage: int) -> Texture2D:
 	var tint := _rarity_tint(str(spec["rarity"])) if pet else Color(spec["color"])
@@ -2671,20 +2889,18 @@ func _draw_fruit(announce: bool = false) -> void:
 	card.add_child(unopened)
 	page.section(card, "Find a companion")
 	var owned := int(profile.data["eggs"])
-	page.label(card, "%d fruit in inventory" % owned if owned > 0 else "One fruit costs 30 coins.")
-	var open_button := _menu_button(card, "Open Mystic Fruit" if owned > 0 else "Spend 30 coins", _request_fruit)
-	open_button.disabled = owned == 0 and int(profile.data["coins"]) < 30
+	page.label(card, "%d fruit in inventory" % owned if owned > 0 else "Get one for 18 Gems or earn it in flight.")
+	var open_button := _menu_button(card, "Open Mystic Fruit" if owned > 0 else "Get Mystic Fruit", _request_fruit)
 	VisualTheme.primary(open_button)
 
 func _request_fruit() -> void:
 	if int(profile.data["eggs"]) > 0:
 		_hatch_companion()
 	else:
-		VisualTheme.primary(fruit_purchase.get_ok_button())
-		fruit_purchase.popup_centered(Vector2i(384, 167))
+		_confirm_market_offer("fruit")
 
 func _hatch_companion() -> void:
-	if _current_screen() != "fruit" or fruit_revealed:
+	if _current_screen() != "fruit" or fruit_revealed or int(profile.data["eggs"]) < 1:
 		return
 	if profile.hatch():
 		fruit_revealed = true
@@ -2782,7 +2998,7 @@ func _online_action_finished(action: String, _code: int, body: Dictionary) -> vo
 	var id := _current_screen()
 	if id in ["raids", "ranks"] and action in ["raid_claim", "issue_raid", "issue_run", "submit_run", "run_status", "abandon_run"]:
 		online_action_messages[id] = online_panel.status.text if not bool(body.get("ok", false)) else (
-			"Raid reward claimed." if action == "raid_claim" else online_panel.output.text)
+			"Raid reward claimed. Refresh the Store wallet for Raid Tokens." if action == "raid_claim" else online_panel.output.text)
 		_draw_online_screen(id)
 
 func _draw_online_screen(id: String) -> void:
@@ -2877,9 +3093,14 @@ func _draw_personal_records(page: IslandScreen) -> void:
 	if int(profile.data["revived_best"]) > 0 or int(profile.data["revived_assist_best"]) > 0:
 		page.label(log, "Continued bests · %d free flight · %d Assist" % [
 			profile.data["revived_best"], profile.data["revived_assist_best"]], 14)
+	if int(profile.data["boosted_best"]) > 0:
+		page.label(log, "Boosted practice best · %d pts" % profile.data["boosted_best"], 14)
 	for record in profile.data["records"].slice(0, 5):
+		var mode := " · Assist" if bool(record["assist"]) else ""
+		if not str(record.get("boost", "")).is_empty():
+			mode += " · Boosted"
 		page.label(log, "%d pts · Wave %d · %s%s" % [record["score"], record["wave"],
-			Catalog.character(str(record["character"]))["name"], " · Assist" if bool(record["assist"]) else ""], 14)
+			Catalog.character(str(record["character"]))["name"], mode], 14)
 
 func _draw_raids(page: IslandScreen, feed: Dictionary, signed_in: bool, error: String) -> void:
 	var feature := page.card(page.body, Color("#DADEF0"))
@@ -2910,7 +3131,7 @@ func _draw_raids(page: IslandScreen, feed: Dictionary, signed_in: bool, error: S
 		_add_refresh(page, "raids", error)
 	var trials := page.card(page.body)
 	page.section(trials, "Boss trials")
-	page.label(trials, "Practice solo against any of the eight bosses.")
+	page.label(trials, "Practice solo against all 15 original bosses.")
 	_menu_button(trials, "Choose a boss", _open_trials)
 
 func _draw_raid_entry(page: IslandScreen, item: Dictionary, energy: int) -> void:
@@ -2976,6 +3197,152 @@ func _progress_bar(parent: Control, value: int, maximum: int, style: StringName 
 	bar.custom_minimum_size.y = 10
 	parent.add_child(bar)
 
+func _build_market_dialogs() -> void:
+	redeem_dialog = AcceptDialog.new()
+	redeem_dialog.title = "Redeem Code"
+	redeem_dialog.theme = mobile_theme
+	redeem_dialog.wrap_controls = false
+	redeem_dialog.dialog_hide_on_ok = false
+	redeem_dialog.ok_button_text = "Redeem"
+	redeem_dialog.confirmed.connect(_redeem_code)
+	$HUD.add_child(redeem_dialog)
+	var box := VBoxContainer.new()
+	redeem_dialog.add_child(box)
+	redeem_entry = LineEdit.new()
+	redeem_entry.placeholder_text = "Enter your code"
+	redeem_entry.max_length = 64
+	redeem_entry.custom_minimum_size.y = 45
+	redeem_entry.text_submitted.connect(func(_submitted: String) -> void: _redeem_code())
+	box.add_child(redeem_entry)
+	redeem_status = Label.new()
+	redeem_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(redeem_status)
+	market_dialog = ConfirmationDialog.new()
+	market_dialog.title = "Confirm reward exchange"
+	market_dialog.theme = mobile_theme
+	market_dialog.wrap_controls = false
+	market_dialog.dialog_autowrap = true
+	market_dialog.confirmed.connect(func() -> void: _request_market("market_buy", market_offer_id))
+	$HUD.add_child(market_dialog)
+
+func _market_scope() -> String:
+	if not is_instance_valid(online_panel) or online_panel.client.token.is_empty():
+		return ""
+	return online_panel.client.session_scope()
+
+func _market_balance() -> String:
+	var scope := _market_scope()
+	if scope.is_empty():
+		return "Sign in to access Gems and Raid Tokens."
+	var wallet: Dictionary = profile.data["market_wallets"].get(scope, {})
+	if wallet.is_empty():
+		return "Wallet balance available after refresh."
+	return "%d Gems  ·  %d Raid Tokens" % [wallet["gems"], wallet["raid_tokens"]]
+
+func _open_redeem() -> void:
+	settings_dialog.hide()
+	redeem_entry.clear()
+	redeem_status.text = _market_balance()
+	redeem_dialog.popup_centered(Vector2i(405,202))
+
+func _redeem_code() -> void:
+	var code := redeem_entry.text.strip_edges()
+	if code.is_empty():
+		redeem_status.text = "Enter a redemption code."
+		return
+	_send_market("redeem_code", {"code":code})
+
+func _confirm_market_offer(id: String) -> void:
+	var offer := Market.offer(id)
+	if offer.is_empty():
+		return
+	if _market_scope().is_empty():
+		_notice("Sign in from Settings to exchange Gems or Raid Tokens.")
+		return
+	market_offer_id = id
+	market_dialog.dialog_text = "%s for %d %s?" % [offer[2], offer[4], offer[3]]
+	market_dialog.popup_centered(Vector2i(390,168))
+
+func _arm_market_boost(offer: String) -> void:
+	if str(profile.data["armed_boost"]).is_empty():
+		_request_market("market_arm", offer)
+
+func _equip_market_skin(id: String) -> void:
+	if profile.equip_market_skin(id):
+		_draw_store()
+		queue_redraw()
+
+func _request_market(action: String, offer: String) -> void:
+	var request := profile.market_request(_market_scope(),action,offer)
+	if request.is_empty():
+		_market_feedback("Sign in or check the flight journal before continuing.")
+		return
+	if request["action"] != action or request["offer"] != offer:
+		_market_feedback("Retry the pending wallet transaction first.")
+		return
+	_send_market(action, request)
+
+func _retry_market() -> void:
+	var request: Dictionary = profile.data["market_pending"].get(_market_scope(),{})
+	if not request.is_empty():
+		_send_market(request["action"], request)
+
+func _refresh_market() -> void:
+	var scope := _market_scope()
+	_send_market("market", {"after":int(profile.data["market_after"].get(scope,0))})
+
+func _send_market(action: String, payload: Dictionary) -> void:
+	var scope := _market_scope()
+	if scope.is_empty():
+		_market_feedback("Sign in from Settings to continue.")
+		return
+	var result := online_panel.client.call_api(action,payload)
+	if result != OK:
+		_market_feedback("Wallet service unavailable. Try again." if result != ERR_BUSY else "Finish the current online request first.")
+		return
+	market_request_scope = scope
+	if action != "market":
+		_market_feedback("Contacting the wallet…")
+
+func _market_feedback(message: String) -> void:
+	market_message = message
+	redeem_status.text = message
+	if _current_screen() == "store":
+		_draw_store()
+
+func _market_completed(action: String, code: int, body: Dictionary) -> void:
+	if not action in ["market","market_buy","market_arm","redeem_code"]:
+		return
+	var scope := market_request_scope
+	market_request_scope = ""
+	if scope.is_empty() or scope != _market_scope():
+		if code == 401:
+			_market_feedback("Your session ended. Sign in to continue.")
+		return
+	var success := bool(body.get("ok",false))
+	var reason := str(body.get("code",""))
+	var terminal := success or (code == 409 and reason in ["invalid_offer","invalid_request","insufficient_balance",
+		"request_conflict","already_owned","not_owned"])
+	if not profile.apply_market(scope,body,action=="market",terminal and action in ["market_buy","market_arm"]):
+		_market_feedback("Wallet updated online. Retry to save the reward on this device.")
+		return
+	_after_equip()
+	if success:
+		if action == "redeem_code":
+			redeem_entry.clear()
+		_market_feedback(str({"redeem_code":"Reward redeemed.", "market_buy":"Added to your collection.",
+			"market_arm":"Boost ready for the next free flight."}.get(action,"Wallet refreshed.")) + " " + _market_balance())
+		if _current_screen() == "fruit":
+			_draw_fruit()
+		if action == "market" and body.get("receipts",[]).size() >= 50:
+			_refresh_market.call_deferred()
+	else:
+		var messages := {"invalid_code":"That code is invalid.", "expired_code":"That code has expired.",
+			"revoked_code":"That code was revoked.", "already_used":"That code was already used.",
+			"try_later":"Too many attempts. Try again in a few minutes.", "insufficient_balance":"Insufficient balance.",
+			"already_owned":"You already own this skin.", "not_owned":"This boost is no longer available."}
+		_market_feedback(str(messages.get(reason,"Wallet unavailable. Try again.")))
+
 func _open_online() -> void:
 	if lab!=null:
 		_notice("Online play is unavailable in Flight Lab.")
@@ -3037,9 +3404,11 @@ func _test_continuation_allowed() -> bool:
 	return OS.is_debug_build() and DisplayServer.get_name()=="headless" and not test_policy.is_empty()
 
 func _flight_stats() -> Dictionary:
-	return {"bosses":combat.bosses_defeated,"formations":combat.formations_cleared,"cause":combat.defeat_cause,"kills":combat.enemy_kills,"instances":run_instances.duplicate(),"revives":revive.revived,"now":int(Time.get_unix_time_from_system())}
+	return {"practice_boost":combat.practice_boost,"recovered_ruleset":Replay.ROSTER_RULESET if combat.original_roster else Replay.RULESET,"bosses":combat.bosses_defeated,"formations":combat.formations_cleared,"cause":combat.defeat_cause,"kills":combat.enemy_kills,"instances":run_instances.duplicate(),"revives":revive.revived,"now":int(Time.get_unix_time_from_system())}
 
 func _local_best_key() -> String:
+	if not combat.practice_boost.is_empty():
+		return "boosted_best"
 	if revive.revived>0 and not online_run:
 		return "revived_assist_best" if combat.assisted else "revived_best"
 	return "assist_best" if combat.assisted else "best"
@@ -3049,7 +3418,7 @@ func _on_combat_defeat() -> void:
 	var allowed_mode:=lab==null and not online_run and trial_slot<0 and not combat.ranked and not combat.defeat_cause in ["time","victory"]
 	var now:=Time.get_ticks_msec()
 	if revive.offer(now,int(profile.data["runs"]),now-session_started_ms,allowed_mode,_test_continuation_allowed()):
-		var checkpoint: Dictionary={"id":run_id,"ruleset":Replay.RULESET,"score":combat.score,"coins":combat.coins,"energy":combat.energy,"assist":combat.assisted,"character":combat.character_id,"pets":combat.pet_ids.duplicate(),"wave":combat.wave,"ticks":combat.ticks,"stats":_flight_stats()}
+		var checkpoint: Dictionary={"id":run_id,"ruleset":Replay.ROSTER_RULESET if combat.original_roster else Replay.RULESET,"score":combat.score,"coins":combat.coins,"energy":combat.energy,"assist":combat.assisted,"character":combat.character_id,"pets":combat.pet_ids.duplicate(),"wave":combat.wave,"ticks":combat.ticks,"stats":_flight_stats()}
 		if profile.checkpoint_defeat(checkpoint) and run.suspend_defeat():
 			aime_metrics.record("offer_shown")
 			audio.set_scene("home")

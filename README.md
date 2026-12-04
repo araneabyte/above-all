@@ -1,6 +1,6 @@
 # Above All
 
-Above All is an offline-first portrait arcade RPG for Godot 4.7. Version 0.8.5 uses combat ruleset `flight-0.8.4`. The game uses original approved pickup artwork, procedural scenery, and synthesized audio.
+Above All is an offline-first portrait arcade RPG for Godot 4.7. The game uses original approved pickup artwork, procedural scenery, and synthesized audio.
 
 ## Play locally
 
@@ -12,8 +12,8 @@ On macOS, use `/Applications/Godot.app/Contents/MacOS/Godot` if Godot is outside
 
 - Drag to steer. Your crew fires automatically. Use Skill or Space when your character’s ability is charged.
 - Fly in Free Flight or Assist. Both have local records. Your crew, coins, upgrades, incubator, expeditions, and milestones work without signing in.
-- Open **Quests → Boss trials** to practice any of the eight encounters. Trials save best damage and clears in their own records.
-- Online flights and raids use a separate server wallet and verified records. The staging server must use the same combat ruleset as the game. Practice summaries only upload when requested.
+- Open **Quests → Boss trials** or **Raids → Choose a boss** to practice any of the 15 original encounters. Trials save best damage and clears in their own records.
+- Local flights and trials use `flight-0.10.0`. Online flights and the existing eight verified raid slots use `flight-0.9.2` and a separate server wallet.
 
 ## Develop
 
@@ -25,7 +25,7 @@ GODOT="$(command -v godot)" bash tools/test_all.sh
 
 The simulator compares two flight policies and reports replay agreement, survival, defeat causes, and peak entity count. Use `assist` to sample the assisted rules or `raids` to isolate the eight bosses.
 
-Run `python3 tools/validate_release.py --android` for the consolidated source contract, import, 12 smoke suites, three simulation groups and one gated Android debug export. The manifest and logs are written under `build/validation/`. Use `bash tools/test_all.sh` for smoke-only validation or `python3 tools/validate_release.py --static-only` for source checks only. Export requires matching Godot templates and Android SDK; a successful export is not physical-device QA. Ads remain disabled.
+Run `bash tools/test_all.sh` for the consolidated smoke suites or `python3 tools/validate_release.py --static-only` for source checks. The manifest and logs are written under `build/validation/`. The optional `--android` release check requires matching Godot templates and the Android SDK. Physical-device QA is a separate step. Ads remain disabled.
 
 - [Gameplay parity tracker](docs/GAMEPLAY_PARITY_TRACKER.md)
 - [Sprite attachment guide](docs/SPRITE_ATTACHMENT_GUIDE.md)
@@ -36,7 +36,7 @@ Run `python3 tools/validate_release.py --android` for the consolidated source co
 
 Continue as Guest to play offline. Choose Play for the first-flight lesson, or replay training from Settings. The device journal stores your crew, coins, records, profile picture and settings. The server maintains a separate competitive wallet. Signing in leaves the device journal available, and manual practice uploads never credit the server wallet.
 
-The Store sells Guardian unlocks for earned coins. Open Mystic Fruits in Inventory to discover companions. Saved fruit counts use the earlier egg field and the same companion odds.
+Characters opens the equipped Guardian and offers a separate Companion showcase and collection. Earned coins buy and upgrade Guardians. Open Mystic Fruits in Inventory to discover companions, using the same saved fruit counts and companion odds. The staging Store uses Gems for pets, pet skins and additional fruits, and Raid Tokens for single-use practice boosts. Promotional codes are entered under Settings after sign-in.
 
 For a disposable staging build, supply `above_all/online/project_url` and `above_all/online/publishable_key` in project settings at build time. Use only a public publishable key. See [Backend staging](docs/BACKEND_STAGING.md) for the account lifecycle and remaining release gates.
 

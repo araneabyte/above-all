@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Market = preload("res://scripts/data/market_catalog.gd")
 const Catalog = preload("res://scripts/data/catalog.gd")
 const Receipts = preload("res://scripts/online/sync_receipts.gd")
 const Replay = preload("res://scripts/intelligence/run_replay.gd")
@@ -8,7 +9,7 @@ const BACKUP_FIELDS := ["version","coins","energy","eggs","best","assist_best","
 	"legacy_assist_best","prior_collection_best","prior_collection_assist_best","revived_best","revived_assist_best",
 	"legacy_revived_best","legacy_revived_assist_best","score_ruleset","xp","owned","pets","settled","equipped",
 	"equipped_instances","character","quest","runs","history","records","totals","milestones","upgrades",
-	"seen_training","trials","crew_instances","crew_serial","crew_migrated","objectives"]
+	"seen_training","trials","crew_instances","crew_serial","crew_migrated","objectives","market_grants","market_skins","market_resources","boosted_best"]
 const SAVE_PATH := "user://above_all_profile_v1.json"
 var path: String = SAVE_PATH
 var data: Dictionary = {}
@@ -51,7 +52,9 @@ static func period_objectives() -> Array:
 	return PERIOD_OBJECTIVES
 
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"master_volume":100,"music_volume":100,"sfx_volume":100,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"entry_seen":false,"local_name":"Player","local_avatar":"","local_emblem":"fairy","motion":true,"visual_effects":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"prior_collection_best":0,"prior_collection_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false,"aime_experiments":false,"aime_install_id":"","backup_scope":"","backup_revision":0,"reminders":true,"notice_keys":[],"objectives":{},"pending_backup":{},"reminder_categories":{}}
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"master_volume":100,"music_volume":100,"sfx_volume":100,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"entry_seen":false,"local_name":"Player","local_avatar":"","local_emblem":"fairy","motion":true,"visual_effects":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"prior_collection_best":0,"prior_collection_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false,"aime_experiments":false,"aime_install_id":"","backup_scope":"","backup_revision":0,"reminders":true,"notice_keys":[],"objectives":{},"pending_backup":{},"reminder_categories":{},
+		"market_wallets":{},"market_grants":{},"market_applied":{},"market_after":{},"market_pending":{},
+		"market_device":"","market_skins":{},"market_resources":{},"companion_skin":"","armed_boost":"","boosted_best":0}
 
 func _read_snapshot(location: String) -> Dictionary:
 	if not FileAccess.file_exists(location):
@@ -147,27 +150,30 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	# A local receipt is provisional. Never treat it as a server credit.
 	var revived:=int(stats.get("revives",0))>0
 	var source_ruleset:=str(stats.get("recovered_ruleset",Replay.RULESET))
-	var current:=source_ruleset==Replay.RULESET
-	if not revived and current:
+	var boost := str(stats.get("practice_boost",""))
+	var current:=source_ruleset in [Replay.RULESET,Replay.ROSTER_RULESET]
+	if boost.is_empty() and not revived and source_ruleset == Replay.RULESET:
 		data["outbox"][id]={"id":id,"kind":"run_summary","ruleset":Replay.RULESET,"score":score,"coins":coins,"energy":energy,"assist":assisted,"character":character_id,"pets":pets.duplicate(),"wave":wave,"ticks":ticks,"status":"pending"}
-	if not revived and current and bool(data["record_replay"]) and not evidence.is_empty():
+	if boost.is_empty() and not revived and current and bool(data["record_replay"]) and not evidence.is_empty():
 		data["last_replay"]=evidence.duplicate(true)
 	data["coins"] = int(data["coins"]) + maxi(0, coins)
 	data["energy"] = int(data["energy"]) + maxi(0, energy)
 	var best_key:="revived_assist_best" if revived and assisted else ("revived_best" if revived else ("assist_best" if assisted else "best"))
 	if not current:
 		best_key=("legacy_revived_assist_best" if assisted else "legacy_revived_best") if revived else ("prior_collection_assist_best" if assisted else "prior_collection_best")
+	if not boost.is_empty():
+		best_key = "boosted_best"
 	data[best_key] = maxi(int(data[best_key]), score)
 	data["runs"] = int(data["runs"]) + 1
-	if not revived and current:
+	if boost.is_empty() and not revived and current:
 		data["history"]=Intelligence.summarize(data["history"],wave,score,ticks,assisted,stats)
 	var records: Array=data["records"]
-	records.append({"score":score,"coins":coins,"wave":wave,"ticks":ticks,"character":character_id,"assist":assisted,"ruleset":source_ruleset,"revived":revived})
+	records.append({"score":score,"coins":coins,"wave":wave,"ticks":ticks,"character":character_id,"assist":assisted,"ruleset":source_ruleset,"revived":revived,"boost":boost})
 	records.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return int(a["score"])>int(b["score"]))
 	var retained: Array=[]
 	var groups: Dictionary={}
 	for record in records:
-		var group:=str(record.get("ruleset","legacy"))+":"+str(bool(record["assist"]))+":"+str(bool(record.get("revived",false)))
+		var group:=str(record.get("ruleset","legacy"))+":"+str(bool(record["assist"]))+":"+str(bool(record.get("revived",false)))+":"+str(not str(record.get("boost","")).is_empty())
 		if int(groups.get(group,0))<8:
 			groups[group]=int(groups.get(group,0))+1
 			retained.append(record)
@@ -178,8 +184,9 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	_add_total("flight_ticks",ticks)
 	_record_objectives(int(stats.get("now", Time.get_unix_time_from_system())),
 		{"runs":1,"formations":int(stats.get("formations",0)),"bosses":int(stats.get("bosses",0))})
-	data["xp"][character_id] = int(data["xp"].get(character_id,0)) + maxi(1, score / 10)
-	var earned_xp:=maxi(0,int(stats.get("kills",0)))+50*maxi(0,int(stats.get("bosses",0)))
+	var xp_factor := 2 if boost == "double_xp" else 1
+	data["xp"][character_id] = int(data["xp"].get(character_id,0)) + maxi(1, score / 10)*xp_factor
+	var earned_xp: int = (maxi(0,int(stats.get("kills",0)))+50*maxi(0,int(stats.get("bosses",0))))*xp_factor
 	var selected: Array=stats.get("instances",data["equipped_instances"])
 	for uid in selected:
 		var unit: Dictionary=data["crew_instances"].get(str(uid),{})
@@ -215,14 +222,11 @@ func unlock_premium(id: String = "ascendant") -> bool:
 	return commit(previous)
 
 func hatch(roll: RandomNumberGenerator = null) -> bool:
-	if int(data["eggs"]) < 1 and int(data["coins"]) < 30:
+	if int(data["eggs"]) < 1:
 		return false
 	last_hatch=""
 	var previous := data.duplicate(true)
-	if int(data["eggs"]) > 0:
-		data["eggs"] = int(data["eggs"]) - 1
-	else:
-		data["coins"] = int(data["coins"]) - 30
+	data["eggs"] = int(data["eggs"]) - 1
 	if roll == null:
 		roll = RandomNumberGenerator.new()
 		roll.randomize()
@@ -577,8 +581,8 @@ func restore_backup(scope: String, backup: Dictionary) -> bool:
 	var restored: Dictionary = {}
 	for key in BACKUP_FIELDS:
 		var value: Variant = journal.get(key)
-		if key=="objectives" and value==null:
-			continue # Pre-0.9 backups predate periodic objectives.
+		if key in ["objectives","market_grants","market_skins","market_resources","boosted_best"] and value == null:
+			continue
 		if key=="settled":
 			if not value is Dictionary:
 				return false
@@ -601,6 +605,12 @@ func restore_backup(scope: String, backup: Dictionary) -> bool:
 		return false
 	var previous := data.duplicate(true)
 	data.merge(restored,true)
+	data["market_grants"] = restored.get("market_grants", {}).duplicate(true)
+	for receipt in previous["market_grants"]:
+		if not data["market_grants"].has(receipt):
+			var reward: Dictionary = previous["market_grants"][receipt]
+			_grant_market_reward(reward, restored.has("market_resources"))
+			data["market_grants"][receipt] = reward
 	data["backup_scope"] = scope
 	data["backup_revision"] = int(revision)
 	data["pending_backup"] = {}
@@ -611,6 +621,111 @@ func restore_backup(scope: String, backup: Dictionary) -> bool:
 		data = previous
 		return false
 	return commit(previous)
+
+func market_request(scope: String, action: String, offer: String) -> Dictionary:
+	if scope.is_empty():
+		return {}
+	var stored: Dictionary = data["market_pending"].get(scope, {})
+	if not stored.is_empty():
+		return stored
+	var before := data.duplicate(true)
+	if str(data["market_device"]).is_empty():
+		data["market_device"] = Crypto.new().generate_random_bytes(16).hex_encode()
+	var request := {"action":action,"offer":offer,"request":Crypto.new().generate_random_bytes(16).hex_encode(),
+		"device":data["market_device"]}
+	data["market_pending"][scope] = request
+	return request if commit(before) else {}
+
+func apply_market(scope: String, body: Dictionary, from_feed: bool, finish_request: bool) -> bool:
+	if scope.is_empty():
+		return false
+	var before := data.duplicate(true)
+	var wallet: Variant = body.get("wallet")
+	if wallet is Dictionary and not str(wallet.get("account","")).is_empty() and wallet.get("items") is Dictionary:
+		for key in ["coins","gems","raid_tokens","revision"]:
+			if not _whole_number(wallet.get(key),0,9007199254740991):
+				return false
+		var old: Dictionary = data["market_wallets"].get(scope,{})
+		if old.get("account",wallet["account"]) != wallet["account"]:
+			data = before
+			return false
+		if int(old.get("revision",-1)) <= int(wallet["revision"]):
+			data["market_wallets"][scope] = wallet.duplicate(true)
+	var receipts: Array = body.get("receipts", []) if from_feed else []
+	if body.get("receipt") is Dictionary:
+		receipts = [body["receipt"]]
+	for receipt in receipts:
+		if not receipt is Dictionary or not receipt.get("details") is Dictionary or not _whole_number(receipt.get("seq"),1,9007199254740991):
+			data = before
+			return false
+		var id := str(receipt.get("receipt",""))
+		if id.length()!=36:
+			data = before
+			return false
+		var details: Dictionary = receipt["details"]
+		if not _market_bundle_valid(details.get("reward",{})):
+			data = before
+			return false
+		var bundle: Dictionary = details.get("reward",{})
+		if not data["market_grants"].has(id) and not bundle.is_empty():
+			_grant_market_reward(bundle)
+			data["market_grants"][id] = bundle.duplicate(true)
+		if not data["market_applied"].has(id):
+			var armed := str(details.get("activate",""))
+			if not armed.is_empty() and Market.SEPARATE_SCORES.has(armed) and details.get("device") == data["market_device"]:
+				if not str(data["armed_boost"]).is_empty():
+					data = before
+					return false
+				data["armed_boost"] = armed
+			data["market_applied"][id] = true
+		if from_feed:
+			data["market_after"][scope] = maxi(int(data["market_after"].get(scope,0)),int(receipt["seq"]))
+	if finish_request:
+		data["market_pending"].erase(scope)
+	return commit(before) if before != data else true
+
+func _market_bundle_valid(bundle: Variant) -> bool:
+	if not bundle is Dictionary:
+		return false
+	for key in bundle:
+		if not key is String or not _whole_number(bundle[key],1,999999):
+			return false
+	return true
+
+func _grant_market_reward(bundle: Dictionary, include_cosmetics: bool = true) -> void:
+	for key in bundle:
+		var count := int(bundle[key])
+		if count <= 0:
+			continue
+		if key == "coins":
+			data["coins"] = int(data["coins"]) + count
+		elif key == "fruit":
+			data["eggs"] = int(data["eggs"]) + count
+		elif str(key).begins_with("pet_"):
+			var id := str(key).trim_prefix("pet_")
+			if not Catalog.pet(id).is_empty():
+				for i in range(mini(count, 10)):
+					_create_instance(id, 1, 0, i % TRAITS.size())
+		elif str(key).begins_with("skin_") and include_cosmetics:
+			data["market_skins"][key] = true
+		elif key in ["guardian_shard","companion_shard","xp_orb","evolution_stone"] and include_cosmetics:
+			data["market_resources"][key] = int(data["market_resources"].get(key,0)) + count
+	_rebuild_family_projections()
+
+func equip_market_skin(id: String) -> bool:
+	if not id.is_empty() and not data["market_skins"].has(id):
+		return false
+	var before := data.duplicate(true)
+	data["companion_skin"] = id
+	return commit(before)
+
+func consume_armed_boost() -> String:
+	var boost := str(data["armed_boost"])
+	if boost.is_empty():
+		return ""
+	var before := data.duplicate(true)
+	data["armed_boost"] = ""
+	return boost if commit(before) else ""
 
 func acknowledge_notice(key: String) -> bool:
 	if data["notice_keys"].has(key):
@@ -900,7 +1015,7 @@ func recover_pending_defeat() -> bool:
 	var pending: Dictionary=data["pending_continuation"]
 	if pending.is_empty():
 		return true
-	if not str(pending.get("ruleset","")) in [Replay.RULESET,"flight-0.8.2","flight-0.8.3","flight-0.8.4","flight-0.8.6","flight-0.9.0","flight-0.9.1"]:
+	if not str(pending.get("ruleset","")) in [Replay.RULESET,Replay.ROSTER_RULESET,"flight-0.8.2","flight-0.8.3","flight-0.8.4","flight-0.8.6","flight-0.9.0","flight-0.9.1"]:
 		return false
 	var id:=str(pending.get("id",""))
 	if id.is_empty() or not pending.get("pets") is Array or not pending.get("stats") is Dictionary:
@@ -937,6 +1052,12 @@ func set_aime_experiments(enabled: bool) -> bool:
 func _valid_snapshot(snapshot: Dictionary) -> bool:
 	if not _whole_number(snapshot.get("version"),1,1) or not snapshot.get("owned") is Array or not snapshot.get("pets") is Dictionary:
 		return false
+	for key in ["market_grants","market_skins","market_resources","market_applied","market_after","market_pending","market_wallets"]:
+		if snapshot.has(key) and not snapshot[key] is Dictionary:
+			return false
+	for id in snapshot.get("market_grants",{}):
+		if not id is String or id.length()!=36 or not _market_bundle_valid(snapshot["market_grants"][id]):
+			return false
 	for key in ["master_volume","music_volume","sfx_volume"]:
 		if snapshot.has(key) and not _whole_number(snapshot[key],0,100):
 			return false

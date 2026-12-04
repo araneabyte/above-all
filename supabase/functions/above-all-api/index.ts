@@ -99,6 +99,29 @@ Deno.serve(async(req:Request)=>{
    const result=await rpc("aa_admin",{p_token_hash:await sha(bearer),p_action:payload.operation,p_payload:payload.data});
    return reply(result.code==="forbidden"?403:result.code==="try_later"?429:result.ok===true?200:409,result);
   }
+  if(action==="reward_admin"){
+   if(!bearer)return fail();
+   const operation=payload.operation, data=payload.data;
+   if(typeof operation!=="string"||!obj(data)||!["issue","revoke","history"].includes(operation))return bad();
+   const plain=operation==="issue"?random(18).toUpperCase():"";
+   const result=await rpc("aa_reward_admin",{p_token_hash:await sha(bearer),p_action:operation,
+    p_payload:{...data,...(plain?{code_hash:await sha(plain)}:{})}});
+   return reply(result.code==="forbidden"?403:result.code==="try_later"?429:result.ok===true?200:409,
+    result.ok===true&&plain?{...result,code:plain.match(/.{6}/g)!.join("-")}:result);
+  }
+  if(["market","market_buy","market_arm","redeem_code"].includes(action)){
+   if(!bearer)return fail();
+   let parameters=payload;
+   if(action==="redeem_code"){
+    const input=payload.code;
+    if(typeof input!=="string"||input.length>64)return reply(400,{ok:false,code:"invalid_code"});
+    const normalized=input.trim().replace(/-/g,"").toUpperCase();
+    if(!/^[A-F0-9]{36}$/.test(normalized))return reply(400,{ok:false,code:"invalid_code"});
+    parameters={code_hash:await sha(normalized)};
+   }
+   const result=await rpc("aa_market",{p_token_hash:await sha(bearer),p_action:action,p_payload:parameters});
+   return reply(result.code==="unauthorized"?401:result.code==="try_later"?429:result.ok===true?200:409,result);
+  }
   const allowed=["deactivate","logout","aime_policy","snapshot","profile_get","profile_put","backup_get","backup_put","sync","friend_request","friend_accept","friends","leaderboard","raids","raid_claim","events","revive","issue_run","issue_raid","submit_run","run_status","abandon_run"];
   if(!allowed.includes(action))return bad();
   if(!bearer)return fail();

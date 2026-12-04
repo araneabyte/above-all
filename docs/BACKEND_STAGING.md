@@ -50,3 +50,13 @@ For existing 0.9.0 staging, drain outstanding replay jobs using their matching w
 
 ### Boss approach projectile continuity hotfix
 For 0.9.1 staging, drain its replay queue with the original worker, then apply `backend/sql/above_all_v092_staging.sql` and roll out the matching `flight-0.9.2` client and verifier. Older staging requires its preceding migrations. No hosted rollout performed.
+
+## Promotional rewards and Store settlement
+
+Apply `backend/sql/above_all_market_staging.sql` after the current schema and admin SQL in a disposable database. Run `above_all_smoke.sql`, `raid_smoke.sql`, `admin_smoke.sql` and `market_smoke.sql` there. The updated Edge handler adds account-authenticated wallet, offer, redemption and operator routes. The competitive verifier and raid catalog continue to use `flight-0.9.2`. Original bosses use the local `flight-0.10.0` practice ruleset.
+
+Use `python3 tools/admin.py reward_issue --data issue.json` with an authenticated operator session. The request contains `reason` (`promo`, `event`, `compensation`, or `giveaway`), ISO 8601 `expires_at`, `max_uses` from 1 to 1,000, and a `bundle` such as `{"gems":30,"fruit":1}`. It can also include an `account` UUID and an internal `reference`. The issue response returns the generated code once. The database keeps a digest, limits, the reward definition, and an issuance record. `reward_history` lists recent code records and redemption receipts. `reward_revoke --data revoke.json` takes the code record `id` and revokes its remaining uses. Operators can issue and revoke. Reviewers can read history.
+
+The wallet lock, row-level code lock, unique redemption journal entry, and client request receipt keep reward delivery atomic and retryable. The market journal records debits, credits and inventory grants. A verified raid reward claim awards one Raid Token in the same transaction. Pet, skin, fruit and boost receipts are applied idempotently to the device journal. Practice boosts are reserved through the server for one device and are consumed at launch.
+
+The disposable PostgreSQL fixtures cover account isolation, expiry, revocation, request throttling, duplicate redemption, wallet debits and raid token settlement. Hosted staging end-to-end behavior and concurrent request load still need validation. Issuance is limited to the four reward reasons above. Commercial code issuance requires separate policy verification before implementation.

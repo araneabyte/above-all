@@ -207,11 +207,11 @@ func texture(kind: String,tint: Color,frame: int=0) -> Texture2D:
 	return value if value!=null else _remember(key,Art.texture(kind,tint,index))
 
 # Returns false so the caller can draw an original procedural effect in place.
-func paint_exact(canvas: CanvasItem,id: String,state: String,elapsed: int,p: Vector2,size: Vector2,modulate: Color=Color.WHITE) -> bool:
+func paint_exact(canvas: CanvasItem,id: String,state: String,elapsed: int,p: Vector2,size: Vector2,modulate: Color=Color.WHITE,rotation: float=0.0) -> bool:
 	if not _valid(id) or not _valid(state):
 		return false
 	var folder:=_exact_folder(id,state)
-	return not folder.is_empty() and _paint_clip(canvas,id,folder,elapsed,p,size,modulate,0.0)
+	return not folder.is_empty() and _paint_clip(canvas,id,folder,elapsed,p,size,modulate,rotation)
 
 func paint(canvas: CanvasItem,id: String,state: String,elapsed: int,p: Vector2,size: Vector2,modulate: Color=Color.WHITE,rotation: float=0.0) -> bool:
 	if _paint_clip(canvas,id,_find(id,state),elapsed,p,size,modulate,rotation):
@@ -223,6 +223,9 @@ func paint(canvas: CanvasItem,id: String,state: String,elapsed: int,p: Vector2,s
 	canvas.draw_texture_rect(texture,Rect2(-size*0.5,size),false,modulate)
 	canvas.draw_set_transform(Vector2.ZERO)
 	return true
+
+func approved_pose(id: String, pose: int) -> Texture2D:
+	return approved_drop(id, clampi(pose, 0, 2) * 8)
 
 func approved_drop(id: String,elapsed: int=0,state: String="idle") -> Texture2D:
 	if approved_drops==null:

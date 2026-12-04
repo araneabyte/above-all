@@ -1,5 +1,6 @@
 extends RefCounted
 
+const OriginalBosses = preload("res://scripts/data/original_bosses.gd")
 const Catalog = preload("res://scripts/data/catalog.gd")
 const Bank = preload("res://scripts/presentation/sprite_bank.gd")
 const ROOT := "user://content_studio"
@@ -36,7 +37,10 @@ const FIELDS := {
 		["boss_drift","Horizontal travel",32,0,44], ["telegraph","Telegraph (ticks)",24,12,44],
 		["boss_interval","Attack interval scale",1.0,0.7,2.0], ["hostile_speed","Projectile speed scale",1.0,0.6,1.45],
 		["phase_ticks","Phase transition (ticks)",36,12,120], ["recovery_ticks","Victory recovery (ticks)",190,86,360],
-		["attack_offset","Start at sequence index",0,0,12]
+		["attack_offset","Start at sequence index",0,0,14],
+		["roster_origin_x","Original boss shot X",0,-90,90],
+		["roster_origin_y","Original boss shot Y",48,-90,110],
+		["roster_boss_radius","Original boss collision radius",64,24,116]
 	],
 	"Background": [
 		["sky_speed","Distant layer speed",0.12,0.0,1.6], ["landmark_speed","Landmark speed",0.27,0.0,2.2],
@@ -55,6 +59,7 @@ static func catalog() -> Dictionary:
 		"Drops / power-ups":[], "Backgrounds":[], "Effects / icons":[]}
 	for guardian in Catalog.CHARACTERS:
 		ids["Guardians"].append("guardian_" + str(guardian["id"]))
+		ids["Projectiles"].append("projectile_guardian_" + str(guardian["id"]))
 	for pet in Catalog.PETS:
 		for suffix in ["", "_s2", "_s3"]:
 			ids["Companions"].append("companion_" + str(pet["id"]) + suffix)
@@ -62,9 +67,17 @@ static func catalog() -> Dictionary:
 		ids["Enemies"].append("enemy_" + name)
 	for boss in Catalog.BOSSES:
 		ids["Bosses"].append("boss_" + str(boss["pattern"]))
+	for spec in OriginalBosses.ROSTER:
+		ids["Bosses"].append("boss_" + str(spec[0]))
+		var shot := "projectile_" + str(spec[4])
+		if not ids["Projectiles"].has(shot):
+			ids["Projectiles"].append(shot)
+	ids["Bosses"].append_array(["boss_tortoise_neck","boss_octopus_tentacle","hazard_living_meteor"])
+	ids["Projectiles"].append_array(["projectile_stun_saliva","projectile_sonic_wave"])
 	for name in ["normal","fire","light","nature","water","shadow","prismatic","bubble","blade","hostile","spark","ember",
 		"arc","ice_seed","frost","frost_wall","solar","missile","spirit_wind","spirit_water","drone"]:
-		ids["Projectiles"].append("projectile_" + name)
+		if not ids["Projectiles"].has("projectile_" + name):
+			ids["Projectiles"].append("projectile_" + name)
 	for name in ISLANDS:
 		ids["Islands"].append("island_" + name)
 		ids["Effects / icons"].append("icon_" + name)

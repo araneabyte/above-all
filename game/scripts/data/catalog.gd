@@ -16,6 +16,29 @@ const CHARACTERS = [
 	{"id":"rebound","name":"Rebound","role":"Returning blade","price":280,"gate":1700,"color":"#f4a7bc"},
 	{"id":"festival","name":"Festival","role":"Five star drops trigger rush","price":200,"gate":1100,"color":"#ffc780"}
 ]
+const Elements = preload("res://scripts/data/elements.gd")
+const GUARDIAN_ELEMENTS := {
+	"fairy":["neutral",""], "mech":["wind","lightning"], "crossbreed":["fire","earth"],
+	"steampunk":["metal","fire"], "ascendant":["gravity","sound"], "mentor":["light","water"],
+	"scout":["shadow","wind"], "treasurer":["plant","poison"], "echo":["light","shadow"],
+	"glacier":["water","ice"], "spectrum":["light","lightning"], "rebound":["metal","sound"],
+	"festival":["fire","light"],
+}
+const RELEASE_GUARDIANS := ["fairy","mech","crossbreed","steampunk","ascendant","mentor","scout",
+	"treasurer","echo","glacier"]
+
+static func guardian_elements(id: String) -> Array:
+	return GUARDIAN_ELEMENTS.get(id, GUARDIAN_ELEMENTS["fairy"])
+
+const FIRE_TICKS := {"fairy":8,"mech":10,"crossbreed":8,"steampunk":10,"ascendant":8,"mentor":8,
+	"scout":7,"treasurer":9,"echo":8,"spectrum":9,"glacier":10,"rebound":8,"festival":7}
+
+static func guardian_fire_interval(id: String) -> int:
+	return int(FIRE_TICKS.get(id, 8))
+
+static func guardian_available(id: String, owned: Array) -> bool:
+	return RELEASE_GUARDIANS.has(id) or owned.has(id)
+
 const ANIMALS := {
 	"mouse":"Charges a three-shot homing burst and briefly speeds up Guardian fire.",
 	"cat":"Widens Guardian shots by 8% and grants a 5% chance for a critical hit.",

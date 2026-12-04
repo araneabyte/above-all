@@ -23,7 +23,7 @@ func setup(id: String, pet: String, power: int, evolution: int) -> void:
 
 func _restart() -> void:
 	world.configure(guardian, [companion] if not companion.is_empty() else [],
-		{"power:" + companion: damage, companion: stage}, damage if companion.is_empty() else 0, false)
+		{"power:" + companion: damage, companion: stage}, damage if companion.is_empty() else 0, false, 0.0, -1, false, true)
 	world.reset(18)
 	elapsed = 0
 	if icon_only:
