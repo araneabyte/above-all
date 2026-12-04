@@ -28,7 +28,7 @@ func sync(world: RefCounted, previous_best: int, seconds: int = -1) -> void:
 
 func _draw() -> void:
 	var body := ThemeDB.fallback_font
-	var display := Palette.DISPLAY
+	var display := Palette.display_font()
 	var avatar := Vector2(24, 23)
 	var score := str(best)
 	var score_size := 24 if score.length() < 8 else 19

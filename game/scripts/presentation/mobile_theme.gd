@@ -1,6 +1,7 @@
 extends RefCounted
 
-const DISPLAY = preload("res://assets/ui/NotoSerifDisplay-Bold.ttf")
+const DISPLAY_PATH := "res://assets/ui/NotoSerifDisplay-Bold.ttf"
+static var _display_font: Font
 const INK := Color("#253652")
 const EDGE := Color("#A9CCC4")
 const GOLD := Color("#FFC95C")
@@ -12,6 +13,20 @@ const LEAF := Color("#8ED45C")
 const SKY := Color("#DDF3EF")
 const PAPER := Color("#FFF7E9")
 const NIGHT := Color("#263454")
+
+# A git pull can add a font before the editor has imported it. Never make
+# the UI scripts depend on that import at parse time.
+static func display_font() -> Font:
+	if _display_font == null:
+		if ResourceLoader.exists(DISPLAY_PATH, "Font"):
+			_display_font = ResourceLoader.load(DISPLAY_PATH, "Font") as Font
+		if _display_font == null and FileAccess.file_exists(DISPLAY_PATH):
+			var raw_font := FontFile.new()
+			if raw_font.load_dynamic_font(DISPLAY_PATH) == OK:
+				_display_font = raw_font
+		if _display_font == null:
+			_display_font = ThemeDB.fallback_font
+	return _display_font
 
 static func style(fill: Color, border: Color, radius: int = 10) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -43,10 +58,10 @@ static func create() -> Theme:
 		theme.set_color("font_focus_color", type, INK)
 		theme.set_color("font_disabled_color", type, Color("#53646E"))
 	theme.set_color("title_color", "Window", INK)
-	theme.set_font("title_font", "Window", DISPLAY)
+	theme.set_font("title_font", "Window", display_font())
 	theme.set_font_size("title_font_size", "Window", 18)
 	theme.set_type_variation("ArcadeHeading", "Label")
-	theme.set_font("font", "ArcadeHeading", DISPLAY)
+	theme.set_font("font", "ArcadeHeading", display_font())
 	theme.set_type_variation("ArcadeWallet", "Label")
 	theme.set_color("font_color", "ArcadeWallet", TEXT)
 	var badge := frame(NIGHT, Color("#AB865C"), 16)

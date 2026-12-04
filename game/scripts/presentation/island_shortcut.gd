@@ -48,7 +48,7 @@ func _draw() -> void:
 		_draw_island(accent)
 		draw_set_transform(Vector2.ZERO)
 	var label: String = LABELS[kind]
-	var font := Palette.DISPLAY
+	var font := Palette.display_font()
 	var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	var x := (size.x - width) * 0.5
 	draw_style_box(label_plate, Rect2(x - 10, 86, width + 20, 24))

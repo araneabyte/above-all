@@ -16,6 +16,9 @@ func check(ok:bool,label:String) -> void:
 func _test() -> void:
 	var t:=ThemeKit.create()
 	check(t.has_stylebox("normal","Button"),"mobile theme")
+	var display: Font=ThemeKit.display_font()
+	check(display!=null and display.get_string_size("Above All").x>0,"display font loads or safely falls back")
+	check(display==ThemeKit.display_font() and t.get_font("font","ArcadeHeading")==display,"display font cached and shared")
 	var bank:=SpriteBank.new()
 	var first:=bank.texture("fairy",Color.WHITE,0)
 	check(first!=null and first==bank.texture("fairy",Color.WHITE,4),"sprite frame and cache reuse")

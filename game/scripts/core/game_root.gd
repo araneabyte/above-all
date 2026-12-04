@@ -1020,7 +1020,7 @@ func _draw_boss_health(at: Vector2, amount: float, phase: int) -> void:
 		FantasyArt.diamond(self, at + Vector2(offset, 4.5), 4, Color("#814C82"), 0.7)
 
 func _center_text(value: String, y: float, font_size: int, color: Color) -> void:
-	var font := VisualTheme.DISPLAY
+	var font := VisualTheme.display_font()
 	var width := font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var point := Vector2((480 - width) * 0.5, y)
 	draw_string_outline(font, point, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Color(VisualTheme.NIGHT, color.a))

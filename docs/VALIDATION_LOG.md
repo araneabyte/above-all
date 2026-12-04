@@ -236,3 +236,6 @@ Unified enemy eligibility across direct/homing/piercing projectiles, Rush, Blast
 
 ## Boss approach projectile continuity (flight-0.9.2)
 Keep existing player projectiles and normal Guardian/companion fire moving during boss warning and entrance. No target acquisition, damage or new companion enemy spawns until the entrance completes. Preserve normal Rush suppression and boss recovery. Added regression coverage for continuity, expiry, entrance immunity and resumed damage. Runtime validation pending; no APK or hosted deployment.
+
+## Fantasy UI startup font hotfix
+Owner observed a parse error on direct macOS launch following a git pull. Replaced the hard font preload with a typed cached loader (imported Font resource, raw TTF, then built-in font fallback), and updated all known display font call sites. Added visual smoke assertions for usable cached fonts. Runtime validation pending; no combat changes or APK rebuild.

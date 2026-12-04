@@ -45,10 +45,10 @@ func setup(destinations: Array, open_profile: Callable, open_settings: Callable)
 	heading.add_theme_constant_override("outline_size", 12)
 	heading.add_theme_color_override("font_shadow_color", Color("#234C5D"))
 	heading.add_theme_constant_override("shadow_offset_y", 5)
-	heading.add_theme_font_override("font", Palette.DISPLAY)
+	heading.add_theme_font_override("font", Palette.display_font())
 	direction = _label(21, Color("#284D58"))
 	direction.text = "‹   Drag to Move   ›"
-	direction.add_theme_font_override("font", Palette.DISPLAY)
+	direction.add_theme_font_override("font", Palette.display_font())
 	direction.add_theme_color_override("font_outline_color", Color("#FFF8DA"))
 	direction.add_theme_constant_override("outline_size", 5)
 	for i in range(ANCHORS.size()):
