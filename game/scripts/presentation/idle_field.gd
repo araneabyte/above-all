@@ -2,6 +2,7 @@ extends Control
 
 const Island = preload("res://scripts/presentation/island_shortcut.gd")
 const Palette = preload("res://scripts/presentation/mobile_theme.gd")
+const Art = preload("res://scripts/presentation/fantasy_art.gd")
 const ANCHORS := [Vector2(0.17, 0.28), Vector2(0.83, 0.33), Vector2(0.17, 0.46),
 	Vector2(0.83, 0.51), Vector2(0.17, 0.64), Vector2(0.83, 0.69)]
 
@@ -24,6 +25,7 @@ func setup(destinations: Array, open_profile: Callable, open_settings: Callable)
 	profile_button.add_theme_font_size_override("font_size", 14)
 	profile_button.clip_text = true
 	profile_button.pressed.connect(open_profile)
+	profile_button.theme_type_variation = &"ArcadeEquip"
 	add_child(profile_button)
 	settings = Button.new()
 	settings.text = "⚙"
@@ -32,20 +34,23 @@ func setup(destinations: Array, open_profile: Callable, open_settings: Callable)
 	settings.add_theme_font_size_override("font_size", 24)
 	settings.pressed.connect(open_settings)
 	add_child(settings)
-	coin_label = _label(18, Palette.INK)
+	Palette.quiet(settings)
+	coin_label = _label(18, Palette.TEXT)
+	coin_label.theme_type_variation = &"ArcadeWallet"
 	coin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	heading = _label(56, Palette.INK)
+	Palette.coin_icon(coin_label, bank.approved_drop("coin"))
+	heading = _label(59, Color("#FFF1B5"))
 	heading.text = "Above All"
-	heading.add_theme_color_override("font_outline_color", Palette.TEXT)
-	heading.add_theme_constant_override("outline_size", 10)
-	var face := SystemFont.new()
-	face.font_names = PackedStringArray(["Georgia", "Noto Serif", "serif"])
-	face.font_weight = 700
-	heading.add_theme_font_override("font", face)
-	direction = _label(22, Palette.INK)
+	heading.add_theme_color_override("font_outline_color", Color("#2B4C58"))
+	heading.add_theme_constant_override("outline_size", 12)
+	heading.add_theme_color_override("font_shadow_color", Color("#234C5D"))
+	heading.add_theme_constant_override("shadow_offset_y", 5)
+	heading.add_theme_font_override("font", Palette.DISPLAY)
+	direction = _label(21, Color("#284D58"))
 	direction.text = "‹   Drag to Move   ›"
-	direction.add_theme_color_override("font_outline_color", Palette.TEXT)
-	direction.add_theme_constant_override("outline_size", 6)
+	direction.add_theme_font_override("font", Palette.DISPLAY)
+	direction.add_theme_color_override("font_outline_color", Color("#FFF8DA"))
+	direction.add_theme_constant_override("outline_size", 5)
 	for i in range(ANCHORS.size()):
 		var island := Island.new()
 		island.kind = i
@@ -63,11 +68,11 @@ func layout(safe: Rect2) -> void:
 	var center_x := safe.get_center().x
 	var upper := start.y + 15
 	profile_button.position = Vector2(start.x + 16, upper)
-	profile_button.size = Vector2(minf(width * 0.48, 216), 54)
+	profile_button.size = Vector2(minf(minf(width * 0.48, 216), maxf(52, safe.size.x - 215)), 54)
 	settings.position = Vector2(end.x - 63, upper)
 	settings.size = Vector2(47, 54)
-	coin_label.position = Vector2(settings.position.x - 130, upper)
-	coin_label.size = Vector2(119, 54)
+	coin_label.position = Vector2(settings.position.x - 130, upper + 6)
+	coin_label.size = Vector2(119, 42)
 	heading.position = Vector2(center_x - 214, start.y + 75)
 	heading.size = Vector2(428, 65)
 	direction.position = Vector2(center_x - 122, minf(start.y + safe.size.y * 0.69, 616.0))
@@ -77,6 +82,21 @@ func layout(safe: Rect2) -> void:
 		# Keep the lowest islands clear of the crew on very tall displays.
 		point.y = minf(point.y, 607.0)
 		islands[i].position = point - islands[i].size * 0.5
+	queue_redraw()
+
+func _draw() -> void:
+	var center := heading.position + Vector2(heading.size.x * 0.5, 34.0)
+	var tint := Color("#FDEEC0")
+	Art.glint(self, center + Vector2(-162, 10), 10, tint)
+	Art.glint(self, center + Vector2(161, -9), 11, tint)
+	Art.glint(self, center + Vector2(149, 7), 4, Color(tint, 0.82))
+	var line_y := center.y + 40.0
+	for side in [-1, 1]:
+		var tip := Vector2(center.x + side * 115, line_y)
+		draw_line(Vector2(center.x + side * 13, line_y), tip, Color("#EDC795"), 1.5, true)
+		Art.diamond(self, tip, 3.0, tint, 0.9)
+	Art.diamond(self, Vector2(center.x, line_y), 7, Palette.GOLD, 0.78)
+	Art.diamond(self, Vector2(center.x, line_y), 3, tint, 0.76)
 
 func set_idle(value: bool, animate: bool) -> void:
 	if open == value:

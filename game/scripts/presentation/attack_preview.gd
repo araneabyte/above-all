@@ -2,6 +2,7 @@ extends Control
 
 const Combat = preload("res://scripts/combat/combat_world.gd")
 const Art = preload("res://scripts/presentation/projectile_art.gd")
+const Fantasy = preload("res://scripts/presentation/fantasy_art.gd")
 const Palette = preload("res://scripts/presentation/mobile_theme.gd")
 
 var world := Combat.new()
@@ -59,12 +60,20 @@ func _draw() -> void:
 			sample["pos"] = Vector2(size.x*0.5,6)
 			Art.paint(self,bank,sample,0)
 		return
-	draw_rect(Rect2(Vector2.ZERO, size), Palette.SKY)
+	Fantasy.wash(self, Rect2(Vector2.ZERO, size), Color("#C0DDD8"), Color("#EDE5F4"))
+	Fantasy.halo(self, Vector2(size.x * 0.5, size.y * 0.28), minf(size.x, size.y) * 0.14,
+		Color("#8C73B1", 0.62))
 	var scale_factor := minf(size.x / 360.0, size.y / 530.0)
 	draw_set_transform(size * 0.5 - Vector2(240, 465) * scale_factor, 0, Vector2.ONE * scale_factor)
 	var dummy := bank.object_texture("enemy_normal","flight",Color("#8572BA"),elapsed/7,"enemy") as Texture2D
 	if dummy!=null:
 		draw_texture_rect(dummy,Rect2(216,326,48,48),false)
+	var crew_id := "guardian_" + guardian if companion.is_empty() else "companion_" + companion
+	var at := Vector2(240, 687) if companion.is_empty() else Combat.companion_position(Vector2(240, 686), 0)
+	var fallback := guardian if companion.is_empty() else (companion if world.Catalog.ANIMALS.has(companion) else "pet")
+	var launcher: Texture2D = bank.object_texture(crew_id, "flight", Palette.JADE, 0, fallback)
+	if launcher != null:
+		draw_texture_rect(launcher, Rect2(at - Vector2(24, 24), Vector2(48, 48)), false)
 	for shot in world.shots:
 		Art.paint(self, bank, shot, elapsed)
 	draw_set_transform(Vector2.ZERO)

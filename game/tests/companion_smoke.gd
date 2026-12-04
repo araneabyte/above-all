@@ -42,6 +42,10 @@ func _run() -> void:
 		var shot: Dictionary = cat.shots[0]
 		if shot["critical"]:
 			criticals += 1
+	check(cat.guardian_fired_at == cat.ticks, "Guardian pose follows an emitted shot")
+	cat.ticks += 1
+	cat.fire_guardian(PLAYER)
+	check(cat.guardian_fired_at == cat.ticks - 1, "No attack pose reset between Guardian shots")
 	check(criticals>112 and criticals<208 and is_equal_approx(float(cat.shots[0]["size_scale"]),1.08),"cat seeded critical chance and shot scale")
 	var hit := Vector2(240,550)
 	cat.spawn_enemy(hit,20,0)
@@ -72,11 +76,15 @@ func _run() -> void:
 	check(bool(Replay.verify(replay.export_run(bird))["ok"]),"bird movement verifies in the replay ruleset")
 	var capy := _world(["capybara","capybara"])
 	capy.fire_companions(PLAYER)
+	check(capy.companion_fired_at[0] == 0, "Companion pose follows a released bubble")
 	check(capy.shots[0]["element"]=="bubble","sleeping capybara fires bubbles")
 	capy._take_hit("test")
 	check(not capy.capy_heart and capy.active("capy_shield") and not capy.defeated,"capybara uses its one bonus heart and wakes")
 	capy.shots.clear()
+	capy.ticks = Combat.companion_interval("capybara")
+	capy.companion_active[0] = capy.ticks
 	capy.fire_companions(PLAYER)
+	check(capy.companion_fired_at[0] == 0, "Shield cast does not announce a basic shot")
 	check(capy.shots.is_empty(),"capybara stops firing during shield cast")
 	capy.effects.erase("grace")
 	capy._take_hit("test")

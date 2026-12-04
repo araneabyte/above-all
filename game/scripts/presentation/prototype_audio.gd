@@ -62,6 +62,8 @@ func _ready() -> void:
 	cues["boost_energy"]=_tone(330.0,990.0,0.26)
 	cues["defeat"] = _tone(300.0,75.0,0.42)
 	cues["meteor"] = _tone(830.0,380.0,0.25)
+	cues["companion"] = _tone(540.0, 810.0, 0.14)
+	cues["fruit_open"] = _tone(250.0, 460.0, 0.28)
 	cues["hatch"] = _tone(392.0,1046.5,0.48)
 	cues["evolve"] = _tone(261.6,784.0,0.65)
 	# Synthesize all four short tracks before entering flight, not on a boss/rush transition.

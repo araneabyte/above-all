@@ -89,6 +89,9 @@ var capy_heart := false
 var capy_shield_used := false
 var mouse_charge: Array[int] = []
 var companion_active: Array[int] = []
+# Presentation timestamps. They do not drive shot cadence or replay outcomes.
+var guardian_fired_at := -60
+var companion_fired_at: Array[int] = []
 var shot_clock := 800
 var bark_remainder := 0
 var critical_rng := RandomNumberGenerator.new()
@@ -145,6 +148,9 @@ func reset(seed_value: int) -> void:
 	spare_life = character_id == "crossbreed"
 	capy_heart = pet_ids.has("capybara") and not spare_life
 	capy_shield_used = false
+	guardian_fired_at = -60
+	companion_fired_at.resize(pet_ids.size())
+	companion_fired_at.fill(-60)
 	shot_clock = 800
 	bark_remainder = 0
 	mouse_charge.resize(pet_ids.size())
@@ -411,6 +417,8 @@ func fire_guardian(player: Vector2) -> void:
 			if shot_clock < 800:
 				return
 		shot_clock -= 800
+	if not rushing():
+		guardian_fired_at = ticks
 	var damage := attack_level + int(character_id == "mech")
 	if active("battle_bark"):
 		bark_remainder += damage * int(lab_tuning.get("dog_bonus",10))
@@ -460,8 +468,12 @@ func fire_companions(player: Vector2, allow_spawn: bool = true) -> void:
 			var d := basic_companion_damage(id, companion_power(slot))
 			if id == "capybara":
 				if companion_state(slot) != "activation":
+					if not rushing():
+						companion_fired_at[slot] = ticks
 					fire(origin+Vector2(0,-13),d,role,"bubble",Vector2(0,-430))
 				continue
+			if not rushing():
+				companion_fired_at[slot] = ticks
 			fire(origin,d,role,str(pet["element"]))
 			if role=="multi" or active("echo"):
 				fire(origin,d,role,str(pet["element"]),Vector2(80,-780))
@@ -471,6 +483,8 @@ func fire_companions(player: Vector2, allow_spawn: bool = true) -> void:
 		if allow_spawn and role == "spawn" and ticks % 540 == slot*90 and ticks>=450 and boss.is_empty():
 			spawn_enemy(Vector2(rng.randf_range(50,430),-25),3,90,true,"lantern")
 		if role=="power" and ticks%300==slot*30:
+			if not rushing():
+				companion_fired_at[slot] = ticks
 			fire(companion_position(player,slot),10*companion_power(slot),"power",str(pet["element"]))
 		if role=="clear" and ticks%300==slot*30:
 			_clear_companion_cone(companion_position(player,slot))

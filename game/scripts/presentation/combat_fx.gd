@@ -1,5 +1,6 @@
 extends RefCounted
 # Presentation-only ring effects, bounded allocation; never uses combat RNG.
+const Art = preload("res://scripts/presentation/fantasy_art.gd")
 const LIMIT:=24
 var items: Array[Dictionary]=[]
 
@@ -34,7 +35,11 @@ func paint(canvas: Node2D,bank: RefCounted) -> void:
 		var radius:=lerpf(8,float(item["radius"]),t)
 		if not bank.paint(canvas,"fx_"+str(item["kind"]),"burst",int(item["age"]),item["pos"],Vector2.ONE*radius*2,Color(1,1,1,1-t)):
 			canvas.draw_arc(item["pos"],radius,0,TAU,24,c,2,true)
-			canvas.draw_arc(item["pos"],radius*0.75,0,TAU,24,Color(c,c.a*0.45),1,true)
+			canvas.draw_arc(item["pos"], radius * 0.75, 0, TAU, 24, Color(c, c.a * 0.45), 1, true)
+			if item["kind"] in ["rush_start", "shield_break", "boss_arrival", "boss_defeat", "boss_rewards"]:
+				for i in range(6):
+					var ray := Vector2.from_angle(TAU * i / 6.0 + t * 0.2)
+					Art.glint(canvas, item["pos"] + ray * radius * 0.69, 5.5 * (1.0 - t), c)
 
 func _paint_enemy(canvas: Node2D,bank: RefCounted,item: Dictionary,t: float,color: Color) -> void:
 	var p: Vector2=item["pos"]

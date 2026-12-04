@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Art = preload("res://scripts/presentation/fantasy_art.gd")
+
 const THEMES := [
 	["forest","#C2EAE2","#E7F4E6","#73A693","#F6F4ED","canopy"],
 	["canyon","#2b222b","#573d39","#a5694c","#e5b885","ridge"],
@@ -56,6 +58,43 @@ static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, s
 			canvas.draw_set_transform(p,0,Vector2(1,0.22))
 			canvas.draw_circle(Vector2.ZERO,120,Color(glow,0.06))
 			canvas.draw_set_transform(Vector2.ZERO)
+
+static func home(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, age: float, bounds: Rect2, effects: bool) -> void:
+	if bank.optional_texture("sky_forest", "idle", 0) != null:
+		paint(canvas, bank, stars, age, 0, 0.0, bounds)
+		return
+	Art.wash(canvas, bounds, Color("#75BBB9"), Color("#C4E4DB"))
+	var sun := bounds.position + bounds.size * Vector2(0.57, 0.18)
+	Art.oval(canvas, sun, Vector2(184, 136), Color("#FDF1C3", 0.20))
+	Art.oval(canvas, sun, Vector2(128, 103), Color("#FFF1C0", 0.23))
+	Art.wash(canvas, Rect2(bounds.position + Vector2(0, bounds.size.y * 0.48),
+		Vector2(bounds.size.x, bounds.size.y * 0.52)), Color("#F2E8C4", 0.0), Color("#E6E9C2", 0.85))
+	for i in range(8):
+		var point := bounds.position + bounds.size * Vector2(-0.10 if i % 2 == 0 else 1.10, 0.24 + i * 0.10)
+		_cloud(canvas, point + Vector2(18.0 * sin(float(i) * 1.3 + age * 0.008), 0),
+			152.0 - i % 3 * 19.0, Color("#F0F5DB", 0.45))
+		_cloud(canvas, point + Vector2(0, 30), 191.0 - i % 3 * 19.0, Color("#447F84", 0.14))
+	for i in range(5):
+		var point := bounds.position + bounds.size * Vector2(0.12 + i * 0.21, 0.84 + 0.084 * sin(i * 2.1))
+		var width := 33.0 + (i * 43 % 74)
+		var top := Color("#519894", 0.22)
+		canvas.draw_colored_polygon(PackedVector2Array([point - Vector2(width, 0),
+			point + Vector2(-width * 0.42, -23), point + Vector2(width * 0.32, -16),
+			point + Vector2(width, 0), point + Vector2(width * 0.21, 65),
+			point + Vector2(-width * 0.31, 54)]), top)
+		Art.oval(canvas, point, Vector2(width * 0.78, 11), Color("#E2F3D7", 0.42))
+	for i in range(18):
+		var mote := bounds.position + bounds.size * (stars[i] / FIELD)
+		var glow := 0.33 + 0.20 * sin(float(i) + age * 0.025)
+		if effects:
+			Art.glint(canvas, mote, 2.0 + float(i % 3), Color("#FFF8D2", glow))
+		else:
+			canvas.draw_circle(mote, 1.2, Color("#FFF8D2", 0.48))
+
+static func _cloud(canvas: Node2D, center: Vector2, width: float, tint: Color) -> void:
+	Art.oval(canvas, center, Vector2(width, 26), tint)
+	Art.oval(canvas, center + Vector2(width * 0.10, -13), Vector2(width * 0.73, 28), tint)
+	Art.oval(canvas, center + Vector2(-width * 0.19, -25), Vector2(width * 0.41, 27), tint)
 
 static func _landmark(canvas: Node2D,p: Vector2,color: Color,glow: Color,kind: String,left: bool) -> void:
 	var vertices:=PackedVector2Array()

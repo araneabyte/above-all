@@ -1,58 +1,62 @@
 extends Control
-# Minimal arcade HUD: local profile, previous best score, earned coins. No in-flight pause button.
-# Timed raids/trials retain the essential clock, not a dashboard.
+
+const Palette = preload("res://scripts/presentation/mobile_theme.gd")
+const Art = preload("res://scripts/presentation/fantasy_art.gd")
+
 var avatar_texture: Texture2D
-var best: int=0
-var coins: int=0
-var remaining_seconds: int=-1
+var coin_texture: Texture2D
+var best := 0
+var coins := 0
+var remaining_seconds := -1
+var plaque := Palette.frame(Color(Palette.NIGHT, 0.93), Color("#BE9A69"), 15)
 
 func reset() -> void:
-	best=0
-	coins=0
-	remaining_seconds=-1
+	best = 0
+	coins = 0
+	remaining_seconds = -1
 	queue_redraw()
 
-func sync(world: RefCounted, previous_best: int, seconds: int=-1) -> void:
-	var next_best:=maxi(0,previous_best)
-	var next_coins:=int(world.coins)
-	if best==next_best and coins==next_coins and remaining_seconds==seconds:
+func sync(world: RefCounted, previous_best: int, seconds: int = -1) -> void:
+	var next_best := maxi(0, previous_best)
+	var next_coins := int(world.coins)
+	if best == next_best and coins == next_coins and remaining_seconds == seconds:
 		return
-	best=next_best
-	coins=next_coins
-	remaining_seconds=seconds
+	best = next_best
+	coins = next_coins
+	remaining_seconds = seconds
 	queue_redraw()
 
 func _draw() -> void:
-	var font:=ThemeDB.fallback_font
-	# Original local profile emblem, no network image or account required.
-	var avatar:=Vector2(24,23)
-	draw_circle(avatar,21,Color("#25364c"))
-	draw_circle(avatar,19,Color("#7292a3"))
-	draw_circle(avatar+Vector2(0,-6),6,Color("#f2e1c2"))
-	draw_arc(avatar+Vector2(0,12),11,PI,TAU,24,Color("#f2e1c2"),8,true)
-	if avatar_texture!=null:
-		draw_texture_rect(avatar_texture,Rect2(avatar-Vector2(17,17),Vector2(34,34)),false)
-	draw_arc(avatar,20,0,TAU,32,Color("#d9bc79"),2,true)
-	draw_string_outline(font,Vector2(52,15),"BEST",HORIZONTAL_ALIGNMENT_LEFT,-1,11,3,Color("#241b12"))
-	draw_string(font,Vector2(52,15),"BEST",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#fff0d2"))
-	var score_text:=str(best)
-	var score_size:=24
-	while score_size>12 and font.get_string_size(score_text,HORIZONTAL_ALIGNMENT_LEFT,-1,score_size).x>145.0:
-		score_size-=1
-	draw_string_outline(font,Vector2(52,38),score_text,HORIZONTAL_ALIGNMENT_LEFT,-1,score_size,4,Color("#241b12"))
-	draw_string(font,Vector2(52,38),score_text,HORIZONTAL_ALIGNMENT_LEFT,-1,score_size,Color("#fff0d2"))
-	var value:=str(coins)
-	var width:=font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,28).x
-	var at:=Vector2(414-width,32)
-	draw_string_outline(font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,28,5,Color("#241b12"))
-	draw_string(font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,28,Color("#ffe27b"))
-	draw_circle(Vector2(434,23),12,Color("#7d4921"))
-	draw_circle(Vector2(434,22),10,Color("#edb649"))
-	draw_arc(Vector2(434,22),7,0,TAU,24,Color("#fff1a2"),2,true)
-	draw_line(Vector2(434,17),Vector2(434,27),Color("#fff1a2"),2,true)
-	if remaining_seconds>=0:
-		var clock: String="%d:%02d" % [remaining_seconds/60,remaining_seconds%60]
-		var x:=228-font.get_string_size(clock,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x*0.5
-		var pos:=Vector2(x,28)
-		draw_string_outline(font,pos,clock,HORIZONTAL_ALIGNMENT_LEFT,-1,18,4,Color("#241b12"))
-		draw_string(font,pos,clock,HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#fff0d2"))
+	var body := ThemeDB.fallback_font
+	var display := Palette.DISPLAY
+	var avatar := Vector2(24, 23)
+	var score := str(best)
+	var score_size := 24 if score.length() < 8 else 19
+	var score_width := display.get_string_size(score, HORIZONTAL_ALIGNMENT_LEFT, -1, score_size).x
+	draw_style_box(plaque, Rect2(20, 2, 52 + maxf(39, score_width), 42))
+	draw_circle(avatar, 22, Palette.NIGHT, true, -1, true)
+	draw_circle(avatar, 19, Color("#476E7B"), true, -1, true)
+	if avatar_texture != null:
+		draw_texture_rect(avatar_texture, Rect2(avatar - Vector2(17, 17), Vector2(34, 34)), false)
+	else:
+		Art.diamond(self, avatar, 12, Palette.JADE, 0.78)
+	draw_arc(avatar, 20, 0, TAU, 40, Color("#ECC687"), 2, true)
+	draw_string(body, Vector2(52, 15), "BEST", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#E4D3B5"))
+	draw_string(display, Vector2(52, 35), score, HORIZONTAL_ALIGNMENT_LEFT, -1, score_size, Palette.TEXT)
+	var value := str(coins)
+	var width := display.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
+	var x := size.x - 42.0 - width
+	draw_style_box(plaque, Rect2(x - 12.0, 4, 48.0 + width, 38))
+	draw_string(display, Vector2(x, 32), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Palette.TEXT)
+	var point := Vector2(size.x - 22, 23)
+	if coin_texture != null:
+		draw_texture_rect(coin_texture, Rect2(point - Vector2(14, 14), Vector2(28, 28)), false)
+	else:
+		draw_circle(point, 10, Palette.GOLD, true, -1, true)
+		Art.diamond(self, point, 5, Palette.TEXT, 0.7)
+	if remaining_seconds >= 0:
+		var clock := "%d:%02d" % [remaining_seconds / 60, remaining_seconds % 60]
+		var clock_width := display.get_string_size(clock, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+		var at := Vector2(size.x * 0.5 - clock_width * 0.5, 29)
+		draw_string_outline(display, at, clock, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 4, Palette.NIGHT)
+		draw_string(display, at, clock, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Palette.TEXT)

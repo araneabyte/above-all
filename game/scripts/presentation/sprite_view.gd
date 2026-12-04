@@ -1,54 +1,80 @@
 extends Control
 
+const Art = preload("res://scripts/presentation/fantasy_art.gd")
+const REVEAL_FRAME := 27.0
+
 var bank: RefCounted
 var art_id: String
 var art_state: String
 var fallback: String
-var tint:=Color.WHITE
-var age: float=0.0
+var tint := Color.WHITE
+var age := 0.0
 var reduced_motion := false
+var effects := true
+var showcase := Color.TRANSPARENT
 var fruit_rarity := "common"
 
-func show_clip(id: String,state: String,kind: String,color: Color) -> void:
-	art_id=id
-	art_state=state
-	fallback=kind
-	tint=color
-	age=0.0
+func show_clip(id: String, state: String, kind: String, color: Color) -> void:
+	art_id = id
+	art_state = state
+	fallback = kind
+	tint = color
+	age = 0.0
 	queue_redraw()
 
 func _process(delta: float) -> void:
-	if is_visible_in_tree() and (not reduced_motion or (art_state in ["hatch","evolve"] and age<60.0)):
-		age+=delta*60.0
+	if is_visible_in_tree() and not reduced_motion and not art_id.is_empty():
+		age += delta * 60.0
 		queue_redraw()
 
 func _draw() -> void:
-	if bank==null or art_id.is_empty():
+	if bank == null or art_id.is_empty():
 		return
-	var center:=size*0.5
-	var fit:=Vector2.ONE*minf(size.x,size.y)*0.93
-	var elapsed:=floori(age)
-	var one_shot:=art_state in ["hatch","evolve","victory"]
-	var t:=clampf(age/60.0,0.0,1.0)
-	if one_shot:
-		var glow:=Color(tint,0.26*(1.0-t))
-		draw_circle(center,fit.x*(0.24+0.30*t),glow)
-		for i in range(10):
-			var spark:=Vector2.from_angle(TAU*float(i)/10.0+age*0.018)
-			draw_circle(center+spark*fit.x*(0.21+t*0.31),2.0*(1.0-t),Color(tint,1.0-t))
-	if bank.paint(self,art_id,art_state,elapsed,center,fit):
-		return
-	var kind:=fallback
-	var scale_factor:=1.0
-	if art_state=="hatch" and t<0.42:
-		var fruit: Texture2D=bank.approved_drop("fruit_"+fruit_rarity)
-		if fruit!=null:
-			draw_texture_rect(fruit,Rect2(center-fit*0.38,fit*0.76),false)
+	var center := size * 0.5
+	var fit := Vector2.ONE * minf(size.x, size.y) * 0.93
+	var elapsed := floori(age)
+	var one_shot := art_state in ["hatch", "evolve", "victory"]
+	var reveal_age := 60.0 if reduced_motion else age
+	var radius := fit.x * 0.43
+	var accent := showcase if showcase.a > 0.0 else tint
+	if showcase.a > 0.0:
+		Art.halo(self, center + Vector2(0, -3), radius, showcase)
+		Art.oval(self, center + Vector2(0, fit.x * 0.42), Vector2(radius * 0.66, 8), Color("#372A53", 0.16))
+	if one_shot and effects and not reduced_motion:
+		var burst_age := age - (REVEAL_FRAME if art_state == "hatch" else 0.0)
+		if burst_age >= 0.0 and burst_age < 35.0:
+			_burst(center, radius, burst_age / 35.0, accent)
+	if art_state == "hatch":
+		var clip_frame := 80 if reduced_motion else elapsed
+		if bank.paint_exact(self, art_id, "hatch", clip_frame, center, fit):
 			return
-		kind="egg"
-	if one_shot:
-		scale_factor=0.74+sin(t*PI*0.5)*0.26+sin(t*TAU*2.0)*(1.0-t)*0.15
-	var picture: Texture2D=bank.texture(kind,tint,elapsed/7)
-	fit*=scale_factor
-	if picture!=null:
-		draw_texture_rect(picture,Rect2(center-fit*0.5,fit),false)
+		if reveal_age < REVEAL_FRAME:
+			var rising := reveal_age / REVEAL_FRAME
+			var fruit: Texture2D = bank.approved_drop("fruit_" + fruit_rarity, elapsed)
+			if fruit == null:
+				fruit = bank.texture("egg", tint, 0)
+			var point := center + Vector2(sin(rising * TAU * 3.0) * rising * 8.0, 11.0 - rising * 21.0)
+			var fruit_size := fit * (0.57 + rising * 0.21)
+			draw_texture_rect(fruit, Rect2(point - fruit_size * 0.5, fruit_size), false)
+			return
+	if one_shot and not reduced_motion:
+		var begin := REVEAL_FRAME if art_state == "hatch" else 0.0
+		var progress := clampf((age - begin) / 22.0, 0.0, 1.0)
+		fit *= 0.72 + 0.28 * progress + sin(progress * PI) * 0.14
+	elif not reduced_motion and showcase.a > 0.0:
+		center.y += sin(age * 0.075) * 4.0
+	var state := "idle" if art_state == "hatch" else art_state
+	if bank.paint(self, art_id, state, elapsed, center, fit):
+		return
+	var picture: Texture2D = bank.texture(fallback, tint, elapsed / 7)
+	if picture != null:
+		draw_texture_rect(picture, Rect2(center - fit * 0.5, fit), false)
+
+func _burst(center: Vector2, radius: float, progress: float, accent: Color) -> void:
+	var fade := 1.0 - progress
+	draw_arc(center, radius * (0.5 + progress * 0.54), 0, TAU, 36, Color(accent, 0.73 * fade), 2, true)
+	for i in range(12):
+		var direction := Vector2.from_angle(i * TAU / 12.0 + 0.17)
+		var at := center + direction * radius * (0.5 + progress * (0.34 + 0.09 * (i % 3)))
+		var color := accent.lerp(Color("#FFF1AC"), 0.62 if i % 3 == 0 else 0.25)
+		Art.glint(self, at, (4.0 + i % 3) * fade, Color(color, fade))
