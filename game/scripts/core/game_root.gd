@@ -1287,6 +1287,7 @@ func _build_menu() -> void:
 	evolution_dialog.title = "Companion evolution"
 	evolution_dialog.ok_button_text = "Evolve"
 	evolution_dialog.theme = mobile_theme
+	evolution_dialog.wrap_controls = false
 	$HUD.add_child(evolution_dialog)
 	evolution_content = VBoxContainer.new()
 	evolution_dialog.add_child(evolution_content)
@@ -1307,6 +1308,7 @@ func _build_menu() -> void:
 	guide_dialog=AcceptDialog.new()
 	guide_dialog.title="Learn to fly"
 	guide_dialog.theme=mobile_theme
+	guide_dialog.wrap_controls = false
 	$HUD.add_child(guide_dialog)
 	var lessons := VBoxContainer.new()
 	guide_dialog.add_child(lessons)
@@ -1393,15 +1395,19 @@ func _build_entry_and_profile() -> void:
 	welcome_dialog=AcceptDialog.new()
 	welcome_dialog.title="Welcome to Above All"
 	welcome_dialog.theme=mobile_theme
+	# These dialogs have explicit popup sizes and wrap text once laid out.
+	welcome_dialog.wrap_controls = false
+	welcome_dialog.dialog_autowrap = true
 	welcome_dialog.dialog_text="Play offline as a guest, or sign in for online ranks and raids. Guest progress stays on this device."
 	welcome_dialog.ok_button_text="Continue as Guest"
-	welcome_dialog.add_button("Sign in / Create account",true,"account")
+	welcome_dialog.add_button("Sign in / Sign up",true,"account")
 	welcome_dialog.confirmed.connect(_finish_entry)
 	welcome_dialog.custom_action.connect(_welcome_action)
 	$HUD.add_child(welcome_dialog)
 	player_dialog=AcceptDialog.new()
 	player_dialog.title="Player profile"
 	player_dialog.theme=mobile_theme
+	player_dialog.wrap_controls = false
 	player_dialog.ok_button_text="Save name"
 	$HUD.add_child(player_dialog)
 	var content:=VBoxContainer.new()
@@ -1801,7 +1807,7 @@ func _start_free_flight() -> void:
 
 func _open_guide() -> void:
 	settings_dialog.hide()
-	guide_dialog.popup_centered(Vector2i(414,398))
+	guide_dialog.popup_centered(Vector2i(414,460))
 
 func _show_training() -> void:
 	settings_dialog.hide()

@@ -74,7 +74,7 @@ static func create() -> Theme:
 		theme.set_stylebox(state, "OptionButton", theme.get_stylebox(state, "Button"))
 	theme.set_stylebox("panel", "PopupMenu", frame(PAPER, EDGE))
 	theme.set_stylebox("panel", "PanelContainer", frame(PAPER, Color("#AE9876")))
-	theme.set_stylebox("panel", "AcceptDialog", frame(PAPER, Color("#C3A16E")))
+	theme.set_stylebox("panel", "AcceptDialog", frame(PAPER, Color("#C3A16E"), 0))
 	theme.set_stylebox("panel", "TooltipPanel", frame(PAPER, Color("#C3A16E"), 8))
 	var window := frame(PAPER, Color("#BE9A67"))
 	window.expand_margin_top = 31
