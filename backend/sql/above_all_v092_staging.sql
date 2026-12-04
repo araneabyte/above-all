@@ -162,10 +162,10 @@ begin
    from best b
   ), board as (
    select a.username,coalesce(p.display_name,a.username) as display_name,
-    coalesce(p.emblem,'fairy') as emblem,r.score,r.position
-   from ranked r join aa_private.accounts a on a.id=r.account_id
-   left join aa_private.player_profiles p on p.account_id=r.account_id
-   order by r.position,a.username limit 100
+    coalesce(p.emblem,'fairy') as emblem,board_rank.score,board_rank.position
+   from ranked board_rank join aa_private.accounts a on a.id=board_rank.account_id
+   left join aa_private.player_profiles p on p.account_id=board_rank.account_id
+   order by board_rank.position,a.username limit 100
   )
   select jsonb_build_object('ok',true,'items',coalesce((select jsonb_agg(to_jsonb(b) order by b.position,b.username) from board b),'[]'::jsonb),
     'your_rank',(select position from ranked where account_id=uid),

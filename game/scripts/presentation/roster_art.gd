@@ -259,11 +259,6 @@ static func telegraph(canvas: CanvasItem, bank: RefCounted, unit: Dictionary, bo
 				_poly(canvas, [from,left,right], fill)
 				canvas.draw_dashed_line(from,left,edge,2,12,true)
 				canvas.draw_dashed_line(from,right,edge,2,12,true)
-				if active:
-					for beat in [2,18,34]:
-						var distance: float = (age - beat)*6.0
-						if distance > 0.0:
-							canvas.draw_arc(from,distance,dir.angle()-radius,dir.angle()+radius,22,edge,3,true)
 
 static func _danger(canvas: CanvasItem, id: String, point: Vector2, radius: float, tint: Color, damaging: bool) -> void:
 	var shade := tint.darkened(0.42)

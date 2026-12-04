@@ -39,6 +39,9 @@ begin
  if x#>>'{receipts,0,status}'<>'conflict' then raise exception 'conflict'; end if;
  x:=public.aa_game(t,'snapshot','{}');
  if (x->>'coins')::integer<>0 then raise exception 'unverified credit'; end if;
+ x:=public.aa_game(t,'leaderboard','{}');
+ if x->>'ok' is distinct from 'true' or x->'items' is distinct from '[]'::jsonb
+  then raise exception 'unverified practice entered the leaderboard'; end if;
  x:=public.aa_game(repeat('f',64),'snapshot','{}');
  if x->>'code'<>'unauthorized' then raise exception 'invalid token'; end if;
  x:=public.aa_game(t,'revive','{}');

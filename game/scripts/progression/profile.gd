@@ -151,9 +151,9 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	var revived:=int(stats.get("revives",0))>0
 	var source_ruleset:=str(stats.get("recovered_ruleset",Replay.RULESET))
 	var boost := str(stats.get("practice_boost",""))
-	var current:=source_ruleset in [Replay.RULESET,Replay.ROSTER_RULESET]
-	if boost.is_empty() and not revived and source_ruleset == Replay.RULESET:
-		data["outbox"][id]={"id":id,"kind":"run_summary","ruleset":Replay.RULESET,"score":score,"coins":coins,"energy":energy,"assist":assisted,"character":character_id,"pets":pets.duplicate(),"wave":wave,"ticks":ticks,"status":"pending"}
+	var current:=source_ruleset in [Replay.RULESET,Replay.PRIOR_ROSTER_RULESET,Replay.ROSTER_RULESET]
+	if boost.is_empty() and not revived and current:
+		data["outbox"][id]={"id":id,"kind":"run_summary","ruleset":source_ruleset,"score":score,"coins":coins,"energy":energy,"assist":assisted,"character":character_id,"pets":pets.duplicate(),"wave":wave,"ticks":ticks,"status":"pending"}
 	if boost.is_empty() and not revived and current and bool(data["record_replay"]) and not evidence.is_empty():
 		data["last_replay"]=evidence.duplicate(true)
 	data["coins"] = int(data["coins"]) + maxi(0, coins)
@@ -1015,7 +1015,7 @@ func recover_pending_defeat() -> bool:
 	var pending: Dictionary=data["pending_continuation"]
 	if pending.is_empty():
 		return true
-	if not str(pending.get("ruleset","")) in [Replay.RULESET,Replay.ROSTER_RULESET,"flight-0.8.2","flight-0.8.3","flight-0.8.4","flight-0.8.6","flight-0.9.0","flight-0.9.1"]:
+	if not str(pending.get("ruleset","")) in [Replay.RULESET,Replay.PRIOR_ROSTER_RULESET,Replay.ROSTER_RULESET,"flight-0.8.2","flight-0.8.3","flight-0.8.4","flight-0.8.6","flight-0.9.0","flight-0.9.1"]:
 		return false
 	var id:=str(pending.get("id",""))
 	if id.is_empty() or not pending.get("pets") is Array or not pending.get("stats") is Dictionary:

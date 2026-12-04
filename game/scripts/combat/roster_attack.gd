@@ -22,10 +22,15 @@ static func step(world: RefCounted, boss: Dictionary, player: Vector2) -> void:
 		260 + cos(world.boss_ticks * float(spec["pace"]) * 0.71) * (34 if id in ["sonic_bat","thunder_butterfly","astral_manta"] else 14))
 	var p: Vector2 = boss["pos"]
 	var track_point := player.clamp(Vector2(32, 284), Vector2(448, 784))
+	var balanced: bool = world.balanced_roster
+	var lock_ticks := int(spec["lock_ticks"]) + (5 if balanced and world.assisted else 0)
 	match state:
 		"idle":
 			boss["pos"] = p.move_toward(center, 3.2)
 			var interval := maxi(158, 251 - world.boss_count * 9 - (30 if phase == 2 else 0))
+			if balanced:
+				interval = int(spec["idle"]) - mini(31,world.bosses_defeated*2) - (14 if phase == 2 else 0)
+				interval += 18 if world.assisted else 0
 			if t == 32 or t == 99:
 				volley(world, boss, player, 1 if t == 32 else (3 if phase == 2 else 2))
 			if t >= interval:
@@ -38,25 +43,25 @@ static func step(world: RefCounted, boss: Dictionary, player: Vector2) -> void:
 				boss["pos"] = p.move_toward(Vector2(p.x, -110), 13.0)
 			timeline["target"] = track_point
 			timeline["regions"] = _regions(world, boss, track_point, false)
-			if t >= TRACK_TICKS:
+			if t >= (int(spec["track"]) if balanced else TRACK_TICKS):
 				if id == "jellyfish":
 					boss["pos"] = Vector2(p.x, -110)
 				timeline["from"] = boss["pos"]
 				timeline["regions"] = _regions(world, boss, track_point, true)
 				timeline.merge({"state":"lock","age":0}, true)
 		"lock":
-			if t >= int(spec["lock_ticks"]):
+			if t >= lock_ticks:
 				timeline.merge({"state":"active","age":0}, true)
 				if id == "banana_capybara":
 					var aim: Vector2 = timeline["target"]
-					world.emit_hostile(p, (aim - p).normalized() * 415.0, false, 18.0, "stun_saliva")
+					world.emit_hostile(p, (aim - p).normalized() * (350.0 if balanced else 415.0), false, 18.0, "stun_saliva")
 		"active":
 			_active(world, boss, timeline, t)
 			if t >= int(spec["duration"]):
 				timeline.merge({"state":"recover","age":0,"exposure":0}, true)
 		"recover":
 			boss["pos"] = p.move_toward(center, 9.0 if id in ["jellyfish","black_cat","steel_porcupine"] else 4.2)
-			if t >= RECOVERY_TICKS:
+			if t >= (int(spec["recover"]) if balanced else RECOVERY_TICKS):
 				timeline.clear()
 
 static func _begin(world: RefCounted, boss: Dictionary, target: Vector2) -> void:
@@ -74,6 +79,8 @@ static func volley(world: RefCounted, boss: Dictionary, player: Vector2, count: 
 	var from: Vector2 = boss["pos"]
 	from += Vector2(float(world.lab_tuning.get("roster_origin_x",0.0)),
 		float(world.lab_tuning.get("roster_origin_y",float(boss["radius"])*0.72)))
+	if world.balanced_roster and from.distance_to(player) < 98.0:
+		return
 	var dir := from.direction_to(player)
 	if dir.is_zero_approx():
 		dir = Vector2.DOWN
@@ -81,6 +88,8 @@ static func volley(world: RefCounted, boss: Dictionary, player: Vector2, count: 
 	var speed := float({"ink":205,"air":280,"jelly":170,"flame":235,"stinger":290,"claw":315,
 		"saliva":205,"ice_crystal":219,"thorn_seed":220,"spark":305,"toxic_drop":175,
 		"light_orb":225,"quill":275,"gravity_orb":185,"echo_wave":260}.get(kind,220))
+	if world.balanced_roster:
+		speed = float(boss["spec"]["bolt_speed"]) * (0.9 if world.assisted else 1.0)
 	for i in range(count):
 		world.emit_hostile(from, dir.rotated((i - (count - 1) * 0.5) * 0.22) * speed, false, 8.0, kind)
 
@@ -95,7 +104,10 @@ static func _regions(world: RefCounted, boss: Dictionary, target: Vector2, locke
 	var p: Vector2 = boss["pos"]
 	match id:
 		"tortoise", "black_cat", "steel_porcupine", "banana_capybara":
-			return [_path(p, target, 29.0 if id != "banana_capybara" else 19.0)]
+			var reach := 29.0 if id != "banana_capybara" else 19.0
+			if world.balanced_roster:
+				reach = float({"black_cat":35.0,"steel_porcupine":47.0}.get(id,reach))
+			return [_path(p, target, reach)]
 		"fat_dragon":
 			var x := clampf(target.x, 60, 420)
 			return [{"shape":"lane","point":Vector2(x,p.y + 31),"radius":60.0}]
@@ -140,13 +152,15 @@ static func _active(world: RefCounted, boss: Dictionary, timeline: Dictionary, a
 			if age in [2, 18, 34]:
 				var dir := from.direction_to(target)
 				for i in range(-2,3):
-					world.emit_hostile(from, dir.rotated(i * 0.11) * (290.0 + age * 2.0), false, 13.0, "sonic_wave")
+					var speed := 274.0 if world.balanced_roster else 290.0 + age * 2.0
+					world.emit_hostile(from, dir.rotated(i * 0.11) * speed, false, 13.0, "sonic_wave")
 		"thornback_gorilla":
 			if age == 64:
 				for region in timeline["regions"]:
 					var point: Vector2 = region["point"]
 					for side in [-1,1]:
-						world.emit_hostile(point, Vector2(side * 115, 148), false, 7.0, "thorn_seed")
+						var side_speed := 45 if world.balanced_roster else 115
+						world.emit_hostile(point, Vector2(side * side_speed, 148), false, 7.0, "thorn_seed")
 		"radiant_axolotl":
 			if age == 36:
 				volley(world, boss, target, 3)
@@ -160,6 +174,12 @@ static func contains(region: Dictionary, p: Vector2, hit_radius: float = 0.0) ->
 			var from: Vector2 = region["from"]
 			return Geometry2D.get_closest_point_to_segment(p, from, point).distance_squared_to(p) <= radius * radius
 		"lane": return p.y >= point.y - hit_radius and absf(p.x - point.x) <= radius
+		"cone":
+			var from: Vector2 = region["from"]
+			var axis := from.direction_to(point)
+			var offset := p-from
+			var along := offset.dot(axis)
+			return along>=-hit_radius and along<=from.distance_to(point)+hit_radius and absf(offset.cross(axis))<=along*tan(float(region["radius"]))+hit_radius
 	return false
 
 static func harmful(id: String, age: int) -> bool:
@@ -207,14 +227,14 @@ static func collide(world: RefCounted, boss: Dictionary, player: Vector2) -> voi
 static func invisible(boss: Dictionary) -> bool:
 	return boss.get("pattern", "") == "jellyfish" and (boss.get("pos", Vector2.ZERO) as Vector2).y < 0.0
 
-static func drift(boss: Dictionary, from: Vector2) -> Vector2:
+static func drift(boss: Dictionary, from: Vector2, balanced: bool = false) -> Vector2:
 	var timeline: Dictionary = boss.get("special", {})
 	if timeline.get("state") != "active" or boss.get("pattern") != "astral_manta":
 		return from
 	var center: Vector2 = timeline["target"]
 	if from.distance_to(center) > 115.0:
 		return from
-	return from.move_toward(center, 8.0).clamp(FLOOR, CEILING)
+	return from.move_toward(center, 6.0 if balanced else 8.0).clamp(FLOOR, CEILING)
 
 static func movement_factor(boss: Dictionary, p: Vector2) -> float:
 	var timeline: Dictionary = boss.get("special", {})

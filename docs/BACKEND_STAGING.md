@@ -51,6 +51,8 @@ For existing 0.9.0 staging, drain outstanding replay jobs using their matching w
 ### Boss approach projectile continuity hotfix
 For 0.9.1 staging, drain its replay queue with the original worker, then apply `backend/sql/above_all_v092_staging.sql` and roll out the matching `flight-0.9.2` client and verifier. Older staging requires its preceding migrations. No hosted rollout performed.
 
+The current `above_all_v092_staging.sql` also fixes a leaderboard query alias that collided with the raid record variable. Reapply it to any disposable 0.9.2 staging database that already has the earlier function. This update replaces the RPC body and preserves existing scores, games, and wallet rows.
+
 ## Promotional rewards and Store settlement
 
 Apply `backend/sql/above_all_market_staging.sql` after the current schema and admin SQL in a disposable database. Run `above_all_smoke.sql`, `raid_smoke.sql`, `admin_smoke.sql` and `market_smoke.sql` there. The updated Edge handler adds account-authenticated wallet, offer, redemption and operator routes. The competitive verifier and raid catalog continue to use `flight-0.9.2`. Original bosses use the local `flight-0.10.0` practice ruleset.

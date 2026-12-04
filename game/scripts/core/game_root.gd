@@ -2575,12 +2575,11 @@ func _open_character_detail(key: String, pet: bool, upgraded: bool = false) -> v
 
 func _draw_guardian_controls(spec: Dictionary, owned: bool) -> void:
 	var id := str(spec["id"])
-	var base := 1 + profile.practice_damage(id)
-	var shot_damage := base + int(id == "mech")
+	var shot_damage := Catalog.guardian_shot_damage(id, profile.practice_damage(id))
 	var cost := profile.damage_upgrade_cost(id)
 	var descriptions := {
 		"fairy":"Attracts nearby drops.", "mech":"Deals 1 extra damage per shot.",
-		"crossbreed":"Survives one otherwise fatal hit.", "steampunk":"Adds two angled shots.",
+		"crossbreed":"Survives one otherwise fatal hit.", "steampunk":"Adds alternating angled shots.",
 		"ascendant":"Spend charge to rush through enemies.", "mentor":"Doubles companion XP.",
 		"scout":"Completes expeditions faster.", "treasurer":"Doubles coins picked up in flight.",
 		"echo":"Spend charge to double companion fire.", "spectrum":"Fires prismatic shots.",

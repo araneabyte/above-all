@@ -29,6 +29,9 @@ static func boss_hp(count: int) -> int:
 	# Candidate endurance curve, not measured original game values.
 	return mini(16000,260+65*n+6*maxi(0,n-4)*mini(50,maxi(0,n-4)))
 
+static func practice_boss_hp(base: int, cleared: int, assist: float) -> int:
+	return roundi((base + mini(18, cleared)*17 + mini(25, maxi(0, cleared-18))*8) * (1.0-assist*0.25))
+
 static func boss_interval(pattern: String,count: int,phase_two: bool,relief: float) -> int:
 	var base: int=int({"spread":108,"arc":102,"split":110,"summon":126,"ice":118,"freeze":108,"mechanical":114,"labyrinth":108}.get(pattern,108))
 	return maxi(66,base-3*mini(14,maxi(0,count-1))-(16 if phase_two else 0))+roundi(80.0*clampf(relief,0.0,0.45))

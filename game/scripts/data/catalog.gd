@@ -33,8 +33,13 @@ static func guardian_elements(id: String) -> Array:
 const FIRE_TICKS := {"fairy":8,"mech":10,"crossbreed":8,"steampunk":10,"ascendant":8,"mentor":8,
 	"scout":7,"treasurer":9,"echo":8,"spectrum":9,"glacier":10,"rebound":8,"festival":7}
 
-static func guardian_fire_interval(id: String) -> int:
-	return int(FIRE_TICKS.get(id, 8))
+static func guardian_fire_interval(id: String, balanced: bool = true) -> int:
+	if balanced:
+		return int({"mech":11,"steampunk":10,"glacier":9,"crossbreed":9}.get(id,FIRE_TICKS.get(id,8)))
+	return int(FIRE_TICKS.get(id,8))
+
+static func guardian_shot_damage(id: String, upgrade: int) -> int:
+	return 1 + upgrade + int(id == "mech")
 
 static func guardian_available(id: String, owned: Array) -> bool:
 	return RELEASE_GUARDIANS.has(id) or owned.has(id)
