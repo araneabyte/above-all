@@ -419,7 +419,7 @@ static func companion_position(player: Vector2,slot: int, fixed_formation: bool 
 func fire(p: Vector2, damage: int, role: String = "", element: String = "", velocity: Vector2 = Vector2(0,-780), size_scale: float = 1.0, critical: bool = false) -> void:
 	if rushing():
 		return
-	shots.append({"pos":p,"damage":damage,"role":role,"element":element,"vel":velocity,"hits":[],"size_scale":size_scale,"critical":critical})
+	shots.append({"born":ticks,"pos":p,"damage":damage,"role":role,"element":element,"vel":velocity,"hits":[],"size_scale":size_scale,"critical":critical})
 
 func step(player: Vector2) -> void:
 	if defeated:

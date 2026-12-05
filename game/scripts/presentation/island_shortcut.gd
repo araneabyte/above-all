@@ -39,6 +39,8 @@ func _draw() -> void:
 	var anchor := Vector2(size.x * 0.5, 45 + bob)
 	var accent := Color(COLORS[kind]).lightened(emphasis * 0.19)
 	var zoom := 1.0 + 0.12 * emphasis
+	if has_focus():
+		draw_arc(anchor, 49, 0, TAU, 32, Color("#FFF1B3"), 2, true)
 	Art.oval(self, Vector2(anchor.x + 3, 88), Vector2(40 - bob, 8), Color("#24465D", 0.16))
 	if emphasis > 0.0:
 		draw_circle(anchor, 48, Color(Palette.GOLD, 0.24 * emphasis), true, -1, true)
@@ -60,15 +62,24 @@ func _draw() -> void:
 		Art.glint(self, marker, 5, Palette.TEXT)
 
 func _draw_island(accent: Color) -> void:
+	var stone := Color("#3B5F68").lerp(accent, 0.28)
+	var grass := Color("#94C678").lerp(accent, 0.24)
 	_poly([Vector2(-47, 8), Vector2(-38, 25), Vector2(-15, 40), Vector2(0, 47),
-		Vector2(18, 38), Vector2(39, 24), Vector2(47, 9), Vector2(21, 3), Vector2(-24, 2)], Color("#3B5F68"))
+		Vector2(18, 38), Vector2(39, 24), Vector2(47, 9), Vector2(21, 3), Vector2(-24, 2)], stone)
 	_poly([Vector2(-40, 14), Vector2(-19, 21), Vector2(-15, 40), Vector2(-35, 27)], Color("#597A7F"))
 	_poly([Vector2(-7, 21), Vector2(20, 19), Vector2(15, 37), Vector2(0, 47)], Color("#4B656F"))
 	_poly([Vector2(20, 19), Vector2(47, 9), Vector2(39, 24), Vector2(18, 38)], Color("#5B7E78"))
 	Art.oval(self, Vector2(0, 8), Vector2(46, 14), Color("#3E8169"))
-	Art.oval(self, Vector2(-1, 5), Vector2(44, 11), Color("#94C678"))
+	Art.oval(self, Vector2(-1, 5), Vector2(44, 11), grass)
 	Art.oval(self, Vector2(2, 4), Vector2(26, 7), Color("#BBD588"))
 	Art.oval(self, Vector2(0, 7), Vector2(25, 5), Color("#547F6A", 0.34))
+	for i in range(3):
+		var x := -27.0 + i * 26.0
+		draw_polyline(PackedVector2Array([Vector2(x, 15), Vector2(x + 6, 22), Vector2(x + 5, 31 - absf(x) * 0.19)]),
+			Color(stone.lightened(0.25), 0.61), 1, true)
+	if kind in [2, 4]:
+		draw_polyline(PackedVector2Array([Vector2(22, 6), Vector2(29, 14), Vector2(25, 26), Vector2(23, 37)]),
+			Color("#C0EBE3", 0.83), 3, true)
 	_draw_landmark(accent)
 	for side in [-1, 1]:
 		var x := int(side) * (33 + kind % 2 * 4)

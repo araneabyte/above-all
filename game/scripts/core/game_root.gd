@@ -29,6 +29,8 @@ const Effects = preload("res://scripts/presentation/combat_fx.gd")
 const Skies = preload("res://scripts/presentation/sky_layers.gd")
 const SpriteView = preload("res://scripts/presentation/sprite_view.gd")
 const Reminders = preload("res://scripts/presentation/reminders.gd")
+const Pose = preload("res://scripts/presentation/flight_pose.gd")
+const Biome = preload("res://scripts/presentation/biome_art.gd")
 const ProjectileArt = preload("res://scripts/presentation/projectile_art.gd")
 const AttackPreview = preload("res://scripts/presentation/attack_preview.gd")
 const GuardianCard = preload("res://scripts/presentation/guardian_card.gd")
@@ -93,6 +95,8 @@ var guide_dialog: AcceptDialog
 var results_title: Label
 var results_score: Label
 var results_label: Label
+var results_crew: HBoxContainer
+var earned_crew_xp: Dictionary = {}
 var leave_flight: Button
 var leave_dialog: ConfirmationDialog
 var hud_notice: String=""
@@ -342,7 +346,7 @@ func _advance_flight(delta: float) -> void:
 	elif combat.practice_boost == "double_score":
 		combat.score += combat.score - old_score
 	dash_pose=move_toward(dash_pose,1.0 if combat.rushing() else 0.0,0.13)
-	feedback.advance(player_position,player_position-previous_player,combat.rushing(),bool(profile.data.get("motion",true)))
+	feedback.advance(player_position,player_position-previous_player,dash_pose > 0.0,bool(profile.data.get("motion",true)))
 	if combat.coins>old_coins:
 		feedback.reward(combat.coins-old_coins)
 	if not combat.boss.is_empty():
@@ -351,7 +355,10 @@ func _advance_flight(delta: float) -> void:
 			feedback.damage(combat.boss_damage-old_damage,combat.boss["pos"])
 	else:
 		feedback.observe_boss("",0.0)
-	flight_scroll+=float(combat.lab_tuning.get("dash_scroll",3.2)) if combat.rushing() else (0.45 if combat.active("slow") else lerpf(0.18,1.0,minf(run.ticks/15.0,1.0)))
+	var scroll_rate := 0.42 if combat.boss_alert > 0 or combat.boss_entry > 0 or not combat.boss.is_empty() or combat.boss_recovery > 0 else 1.0
+	if combat.active("slow"):
+		scroll_rate *= 0.45
+	flight_scroll += lerpf(scroll_rate, float(combat.lab_tuning.get("dash_scroll", 3.2)), dash_pose)
 	boost_banner_ticks=maxi(0,boost_banner_ticks-1)
 	effects.advance()
 	if bool(profile.data["visual_effects"]):
@@ -386,7 +393,7 @@ func _advance_flight(delta: float) -> void:
 	elif old_entry>0 and combat.boss_entry==0:
 		effects.emit(Vector2(240,Combat.BOSS_ARENA_Y),Color("#e5b8ff"),155,"boss_arrival")
 	elif combat.coins>old_coins:
-		effects.emit(player_position,Color("#f8d375"),42)
+		effects.emit(player_position,Color("#f8d375"),42,"coin_collect")
 	elif combat.boss_count>old_boss:
 		effects.emit(Vector2(240,175),Color("#f09d9c"),120)
 	elif combat.score>old_score:
@@ -612,6 +619,7 @@ func _on_action() -> void:
 	elif run.phase == RunState.Phase.DEFEATED:
 		if not settlement_ok:
 			_settle_run()
+			_draw_results_crew()
 			_sync_hud()
 			return
 		if online_run:
@@ -657,6 +665,8 @@ func _sync_hud() -> void:
 			results_label.text += "\n%d boss damage" % combat.boss_damage
 		if not settlement_ok:
 			results_label.text += "\n\nRewards still need to be saved."
+		if show_results:
+			_draw_results_crew()
 		if show_results and bool(profile.data["motion"]):
 			results_panel.modulate.a = 0.68
 			var reveal := results_panel.create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
@@ -724,7 +734,18 @@ func _paint_frame() -> void:
 		return
 	if ready and lab.zone < 0:
 		stage = 0
-	Skies.paint(self,sprite_bank,stars,flight_scroll if motion else 0.0,stage,blend,field_bounds,combat.lab_tuning)
+	Skies.paint(self,sprite_bank,stars,flight_scroll if motion else 0.0,stage,blend,field_bounds,combat.lab_tuning,motion and visual_fx)
+	if motion and visual_fx and not ready and not changing:
+		var transition := minf(run.ticks / 26.0, 1.0)
+		Biome.cloud_mask(self, field_bounds, transition, Color("#ECF0D4"))
+	if combat.boss_alert > 0 or not combat.boss.is_empty() or combat.boss_recovery > 0:
+		var affinity := Color("#E9B279")
+		if combat.original_roster and not combat.boss.is_empty():
+			affinity = Elements.color(combat.boss["spec"]["element"])
+		var opacity := 1.0 - combat.boss_alert / float(Combat.BOSS_ALERT_TICKS) if combat.boss_alert > 0 else 1.0
+		if changing:
+			opacity = combat.boss_recovery / float(Combat.BOSS_RECOVERY_TICKS)
+		Biome.arena(self, field_bounds, flight_scroll if motion and visual_fx else 0.0, affinity, opacity * (1.0 if visual_fx else 0.47))
 	if ready:
 		_draw_crew(true)
 		return
@@ -740,8 +761,8 @@ func _paint_frame() -> void:
 	_draw_combat()
 	if lab!=null:
 		lab.paint(self)
-	if combat.rushing() and motion and visual_fx:
-		feedback.paint_trail(self,FlightFX.tint("speed_rush" if combat.active("speed_rush") else "rush"))
+	if dash_pose > 0.0 and motion and visual_fx:
+		feedback.paint_trail(self, FlightFX.tint("speed_rush" if combat.active("speed_rush") else "rush"), dash_pose)
 	for effect_id in ["magnet","slow","shield","grace","blast","rush","speed_rush","echo"]:
 		if combat.active(effect_id) and not (combat.rushing() and effect_id=="blast"):
 			if not sprite_bank.paint(self,"fx_"+effect_id,"active",combat.ticks if motion else 0,player_position,Vector2(154,154)):
@@ -766,7 +787,7 @@ func _draw_crew(idle: bool) -> void:
 	var motion := bool(profile.data["motion"])
 	var pose_tick := floori(idle_ticks) + (0 if idle else run.ticks)
 	var character_position := PLAYER_START if idle else player_position
-	var flap := sin(float(pose_tick)*0.15)*3.0 if motion else 0.0
+	var drift := Pose.hover(pose_tick, -1, motion)
 	var tick:=pose_tick if idle else combat.ticks
 	var attack_age := tick - combat.guardian_fired_at
 	var flight_state:="flight"
@@ -781,7 +802,7 @@ func _draw_crew(idle: bool) -> void:
 		scale_factor=1.0+sin(clampf(float(defeat_age)/54,0,1)*PI)*0.26
 		opacity=1.0-clampf(float(defeat_age)/54,0,1)
 		if motion:
-			flap+=float(defeat_age)*0.8
+			drift.y += float(defeat_age) * 0.8
 	elif combat.boss_recovery>0 and not combat.continuous_roster:
 		flight_state="victory"
 		elapsed=Combat.BOSS_RECOVERY_TICKS-combat.boss_recovery
@@ -800,12 +821,14 @@ func _draw_crew(idle: bool) -> void:
 		elapsed=attack_age
 	draw_circle(character_position,35.0,Color(0.2,0.6,1.0,0.12*opacity))
 	var guardian_id:="guardian_"+str(spec["id"])
-	var art_position:=character_position+Vector2(0,flap)
-	var art_size:=Combat.GUARDIAN_SIZE*scale_factor
+	var art_position := character_position + drift
+	if flight_state == "attack":
+		art_position += Pose.recoil(attack_age, motion)
+	var art_size := Combat.GUARDIAN_SIZE * Vector2(0.865, 0.915) * scale_factor
 	var art_modulate:=Color(1,1,1,opacity)
-	var authored_rush:=flight_state=="rush" and sprite_bank.paint_exact(self,guardian_id,"rush",elapsed,art_position,art_size,art_modulate)
+	var authored_rush:=flight_state=="rush" and sprite_bank.paint_exact(self,guardian_id,"rush",elapsed if motion else 0,art_position,art_size,art_modulate)
 	if not authored_rush:
-		_draw_object(guardian_id,flight_state,str(spec["id"]),Color(spec["color"]),art_position,art_size,elapsed,art_modulate,feedback.bank_angle if motion and run.phase==RunState.Phase.RUNNING else 0.0)
+		_draw_object(guardian_id,flight_state,str(spec["id"]),Color(spec["color"]),art_position,art_size,elapsed if motion else 0,art_modulate,Pose.bank(feedback.bank_angle, -1, pose_tick, motion and run.phase == RunState.Phase.RUNNING))
 		if dash_pose>0.0 and run.phase in [RunState.Phase.RUNNING,RunState.Phase.PAUSED]:
 			FlightFX.dash_weapon(self,art_position,str(spec["id"]),Color(spec["color"]),dash_pose if motion else float(combat.rushing()))
 	var pets: Array = idle_pets if idle else combat.pet_ids
@@ -817,7 +840,9 @@ func _draw_crew(idle: bool) -> void:
 		var shot_age := 60 if idle else tick - combat.companion_fired_at[slot]
 		var companion_state:=("attack" if not idle and shot_age<5 else "flight") if flight_state in ["flight","attack"] else flight_state
 		var companion_tick:=shot_age if companion_state=="attack" else elapsed
-		var pos:=Combat.companion_position(character_position,slot,not idle and combat.continuous_roster)+Vector2(0,flap+(sin(float(pose_tick+slot*12)*0.16)*5.0 if motion else 0.0))
+		var pos := Combat.companion_position(character_position, slot, not idle and combat.continuous_roster)
+		pos += Pose.hover(pose_tick, slot, motion) + Pose.recoil(shot_age, motion)
+		var lean := Pose.bank(0.0 if idle else feedback.bank_angle, slot, pose_tick, motion)
 		var stage_id:="companion_"+id
 		var evolution:=int(stages.get("slot:"+str(slot),stages.get(id,1)))
 		var animal := Catalog.ANIMALS.has(id)
@@ -851,15 +876,16 @@ func _draw_crew(idle: bool) -> void:
 			if not idle and id == "mouse" and combat.mouse_charge[slot]>0:
 				draw_rect(Rect2(pos+Vector2(-14,27),Vector2(28,3)),Color("#566878"))
 				draw_rect(Rect2(pos+Vector2(-14,27),Vector2(28.0*combat.mouse_charge[slot]/360.0,3)),VisualTheme.VIOLET)
-		if evolution>1 and sprite_bank.paint(self,stage_id+"_s"+str(evolution),companion_state,companion_tick,pos,size,Color(costume,opacity)):
+		if evolution>1 and sprite_bank.paint(self,stage_id+"_s"+str(evolution),companion_state,companion_tick if motion else 0,pos,size,Color(costume,opacity),lean):
 			continue
-		_draw_object(stage_id,companion_state,fallback,tint,pos,size,companion_tick,Color(1,1,1,opacity))
+		_draw_object(stage_id,companion_state,fallback,tint,pos,size,companion_tick if motion else 0,Color(costume,opacity),lean)
 	if not idle and combat.active("capy_shield"):
 		draw_arc(player_position,36.0,0,TAU,36,Color("#8CE1D1"),3,true)
 
 func _draw_combat() -> void:
+	var motion := bool(profile.data["motion"])
 	for shot in combat.shots:
-		ProjectileArt.paint(self,sprite_bank,shot,run.ticks)
+		ProjectileArt.paint(self,sprite_bank,shot,combat.ticks,motion)
 	for enemy in combat.enemies:
 		var p: Vector2 = enemy["pos"]
 		if enemy.has("aim"):
@@ -879,7 +905,7 @@ func _draw_combat() -> void:
 		var elapsed:=4-hit_ticks if hit_ticks>0 else (winding if state=="windup" else run.ticks-int(enemy.get("born",0)))
 		if state=="windup":
 			draw_arc(p,radius+8,0,TAU*float(winding)/38,32,Color("#ffdd90"),3,true)
-		_draw_object(enemy_id,state,enemy_id,color,p,Vector2.ONE*radius*2.35,elapsed)
+		_draw_object(enemy_id,state,enemy_id,color,p,Vector2.ONE*radius*2.35,elapsed if motion else 0,Color.WHITE,Pose.bank(0.0, 0, elapsed + roundi(p.x), motion))
 		if hit_ticks > 0 and bool(profile.data["visual_effects"]):
 			var at := p + Vector2(radius * 0.43, radius * 0.36)
 			FantasyArt.glint(self, at, 2.0 + hit_ticks * 1.25, Color("#FFF4C7", 0.92))
@@ -1002,7 +1028,13 @@ func _draw_combat() -> void:
 				elif pattern in ["spread","split","mechanical","summon"]:
 					draw_dashed_line(p+Vector2(0,76),b["target"],Color(1,0.66,0.43,0.72),2.0,10.0)
 	elif combat.boss_alert>0:
-		_boss_banner("BOSS APPROACHING",combat.upcoming_boss_name(),280.0,Color("#f0bd7a"))
+		var upcoming := combat.upcoming_boss_name()
+		var tone := Color("#F0BD7A")
+		if combat.original_roster:
+			var spec := combat.boss_spec(combat._boss_slot())
+			tone = Elements.color(spec["element"])
+			upcoming += "   ·   Weak to " + Elements.label(str(spec["weakness"]))
+		_boss_banner("Boss approaching", upcoming, 280.0, tone)
 	elif combat.boss_recovery>0:
 		var elapsed:=Combat.BOSS_RECOVERY_TICKS-combat.boss_recovery
 		var fallen:=combat.fallen_boss
@@ -1010,7 +1042,6 @@ func _draw_combat() -> void:
 			var t:=float(elapsed)/Combat.BOSS_DEATH_TICKS
 			var p: Vector2=fallen["pos"]
 			var id:="boss_"+str(fallen["pattern"])
-			var motion:=bool(profile.data.get("motion",true))
 			var shake:=Vector2(sin(elapsed*2.0)*8*(1-t),-t*22) if motion else Vector2.ZERO
 			var tint:=FlightFX.boss_victory_tint(str(fallen["pattern"]))
 			if combat.original_roster:
@@ -1038,7 +1069,11 @@ func _draw_roster_boss() -> void:
 	elif combat.boss_phase_shift > 0:
 		state = "phase_transition"
 		age = Combat.BOSS_PHASE_TICKS - combat.boss_phase_shift
-	RosterArt.telegraph(self, sprite_bank, unit, field_bounds, motion, bool(profile.data["visual_effects"]))
+	var visual_fx := bool(profile.data["visual_effects"])
+	if state == "idle" and int(unit.get("flash", 0)) > 0 and visual_fx:
+		state = "hit"
+		age = 5 - int(unit["flash"])
+	RosterArt.telegraph(self, sprite_bank, unit, field_bounds, motion, visual_fx)
 	RosterArt.boss(self, sprite_bank, spec, state, age, point, motion)
 	RosterArt.foreground_attack(self, unit)
 	var fired_age := combat.boss_ticks - int(unit.get("normal_fired_at", -30))
@@ -1047,13 +1082,13 @@ func _draw_roster_boss() -> void:
 		var fade := 1.0 - fired_age / 10.0
 		draw_arc(origin, 13.0 + fired_age * 0.5, 0, TAU, 20, Color(tint.darkened(0.28), fade * 0.65), 2, true)
 	if combat.boss_entry > 0:
-		_boss_banner(str(unit["name"]), Elements.label(spec["element"]), 530.0, tint)
+		_boss_banner(str(unit["name"]), "Weak to " + Elements.label(str(spec["weakness"])), 530.0, tint)
 	elif not combat.boss_targetable():
 		if timeline.get("state") in ["track","lock","active"]:
 			_center_text(str(spec["signature"]), 176.0, 19, VisualTheme.TEXT)
 	else:
-		var bar := Vector2(clampf(point.x - 120.0, 17.0, 223.0), clampf(point.y + float(unit["radius"]) + 16, 113, 816))
-		_draw_boss_health(bar, float(unit["hp"]) / float(unit["max_hp"]), phase)
+		var bar := Vector2(clampf(point.x - 91.0, 17.0, 281.0), clampf(point.y + float(unit["radius"]) + 16, 113, 816))
+		_draw_boss_health(bar, float(unit["hp"]) / float(unit["max_hp"]), phase, 182.0)
 		if state == "phase_transition":
 			_center_text("Second phase", bar.y + 38, 18, VisualTheme.TEXT)
 		elif state == "tell":
@@ -1080,17 +1115,17 @@ func _draw_hostile() -> void:
 		draw_circle(p, r, tint, true, -1, true)
 		draw_circle(p,r*0.48,Color("#fff3d8"))
 
-func _draw_boss_health(at: Vector2, amount: float, phase: int) -> void:
+func _draw_boss_health(at: Vector2, amount: float, phase: int, width: float = 240.0) -> void:
 	var trim := Color("#D5AE82")
-	draw_rect(Rect2(at - Vector2(3, 4), Vector2(246, 17)), trim)
-	draw_rect(Rect2(at - Vector2(1, 2), Vector2(242, 13)), Color("#392C51"))
-	draw_rect(Rect2(at, Vector2(240 * maxf(amount, feedback.boss_display_hp), 9)), Color("#DAA1BB"))
+	draw_rect(Rect2(at - Vector2(3, 4), Vector2(width + 6, 17)), trim)
+	draw_rect(Rect2(at - Vector2(1, 2), Vector2(width + 2, 13)), Color("#392C51"))
+	draw_rect(Rect2(at, Vector2(width * maxf(amount, feedback.boss_display_hp), 9)), Color("#DAA1BB"))
 	if amount > 0.0:
-		FantasyArt.wash(self, Rect2(at, Vector2(240 * amount, 9)),
+		FantasyArt.wash(self, Rect2(at, Vector2(width * amount, 9)),
 			Color("#FCC0B1") if phase == 2 else Color("#E4C4FF"),
 			Color("#CD6974") if phase == 2 else Color("#A675DA"))
-	draw_line(at + Vector2(120, 0), at + Vector2(120, 9), Color("#FAE7DA"), 1, true)
-	for offset in [0, 240]:
+	draw_line(at + Vector2(width * 0.5, 0), at + Vector2(width * 0.5, 9), Color("#FAE7DA"), 1, true)
+	for offset in [0.0, width]:
 		FantasyArt.diamond(self, at + Vector2(offset, 4.5), 8, trim, 0.7)
 		FantasyArt.diamond(self, at + Vector2(offset, 4.5), 4, Color("#814C82"), 0.7)
 
@@ -1112,14 +1147,43 @@ func _boss_banner(heading: String, sub: String, y: float, color: Color) -> void:
 	_center_text(heading, y - 4, 22, tint)
 	_center_text(sub, y + 18, 16, VisualTheme.TEXT)
 
+func _draw_results_crew() -> void:
+	_clear_children(results_crew)
+	for slot in [-1, 0, 1]:
+		var guardian: bool = slot < 0
+		var id := combat.character_id if guardian else str(combat.pet_ids[slot]) if slot < combat.pet_ids.size() else ""
+		if id.is_empty():
+			continue
+		var spec := Catalog.character(id) if guardian else Catalog.pet(id)
+		var column := VBoxContainer.new()
+		column.custom_minimum_size.x = 106
+		column.add_theme_constant_override("separation", 2)
+		results_crew.add_child(column)
+		var picture := TextureRect.new()
+		picture.custom_minimum_size = Vector2(72, 65)
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picture.texture = _character_texture(spec, not guardian, 1 if guardian else combat.companion_stage(slot))
+		column.add_child(picture)
+		_detail_label(column, str(spec["name"]), 14)
+		if not guardian and not online_run and trial_slot < 0:
+			_detail_label(column, "+%d XP" % int(earned_crew_xp.get(slot, 0)), 12)
+
 func _settle_run() -> void:
+	earned_crew_xp.clear()
 	if lab!=null:
 		return
 	if trial_slot>=0:
 		settlement_ok=profile.record_trial(trial_slot,combat.boss_damage,combat.bosses_defeated>0)
 		return
+	var old_xp: Array[int] = []
+	for uid in run_instances:
+		old_xp.append(int(profile.data["crew_instances"].get(uid, {}).get("xp", 0)))
 	settlement_ok = profile.settle(run_id,combat.score,combat.coins,combat.energy,combat.assisted,combat.character_id,combat.pet_ids,combat.wave,combat.ticks,recorder.export_run(combat) if combat.practice_boost.is_empty() and revive.revived==0 and bool(profile.data["record_replay"]) else {},_flight_stats())
 	if settlement_ok:
+		for slot in range(run_instances.size()):
+			var saved_xp := int(profile.data["crew_instances"].get(run_instances[slot], {}).get("xp", 0))
+			earned_crew_xp[slot] = maxi(0, saved_xp - old_xp[slot])
 		aime_metrics.record("settlement_completed")
 	_refresh_wallet()
 
@@ -1155,7 +1219,10 @@ func _build_menu() -> void:
 	VisualTheme.heading(results_title)
 	results_score = _detail_label(results, "", 46)
 	VisualTheme.heading(results_score)
-	results_label = _detail_label(results, "", 18)
+	results_crew = HBoxContainer.new()
+	results_crew.alignment = BoxContainer.ALIGNMENT_CENTER
+	results.add_child(results_crew)
+	results_label = _detail_label(results, "", 17)
 	return_button = Button.new()
 	return_button.text = "Return to the sky"
 	return_button.theme = mobile_theme
@@ -1690,7 +1757,7 @@ func _apply_safe_layout() -> void:
 	var bottom := safe_bounds.end.y
 	continuation_panel.position = Vector2(center - 216, safe_bounds.get_center().y - 117)
 	results_panel.position = Vector2(center - 198, safe_bounds.get_center().y - 222)
-	results_panel.size = Vector2(396, 310)
+	results_panel.size = Vector2(396, 371)
 	action_button.position = Vector2(center - 166, bottom - 175)
 	action_button.size = Vector2(332, 54)
 	return_button.position = Vector2(center - 166, bottom - 110)
@@ -2316,39 +2383,47 @@ func _draw_store_offers(page: IslandScreen) -> void:
 	var armed := str(profile.data["armed_boost"])
 	if not armed.is_empty():
 		page.label(goods, armed.replace("_"," ").capitalize() + " ready for the next free flight.")
+	var grid := GridContainer.new()
+	grid.name = "MarketOffers"
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	page.body.add_child(grid)
+	var wallet: Dictionary = profile.data["market_wallets"].get(_market_scope(), {})
+	var items: Dictionary = wallet.get("items", {})
 	for offer in Market.OFFERS:
 		if offer[1] != store_category:
 			continue
-		var card := page.card(page.body, Color("#F0E6F6") if offer[1] == 4 else VisualTheme.PAPER)
-		var row := HBoxContainer.new()
-		card.add_child(row)
-		var texture: Texture2D
-		if str(offer[5]).begins_with("companion_"):
-			texture = _character_texture(Catalog.pet(str(offer[5]).trim_prefix("companion_")), true, 1)
+		var cell := VBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(cell)
+		var family := str(offer[5]).trim_prefix("companion_")
+		var is_companion := str(offer[5]).begins_with("companion_")
+		var pet := Catalog.pet(family) if is_companion else {}
+		var texture := _character_texture(pet, true, 1) if is_companion else sprite_bank.approved_drop(offer[5])
+		var details := "Single flight"
+		if offer[1] == 1:
+			details = Elements.label(Elements.normalize(pet["element"]))
+		elif offer[1] == 2:
+			details = "Cosmetic skin"
+		elif offer[1] == 3:
+			details = "Companion reward"
+		var owned_skin: bool = offer[1] == 2 and profile.data["market_skins"].has(offer[0])
+		var equipped: bool = owned_skin and profile.data["companion_skin"] == offer[0]
+		var cost := "%d %s" % [offer[4], offer[3]]
+		var card := GuardianCard.new()
+		var gate := "Sign in to purchase" if _market_scope().is_empty() and not owned_skin else ""
+		card.setup(texture, offer[2], details, ("Equipped" if equipped else "Owned") if owned_skin else cost,
+			gate, page.accent, Color("#C49CEB") if offer[1] == 2 else VisualTheme.GOLD, Market.OFFERS.find(offer))
+		if owned_skin:
+			card.pressed.connect(_equip_market_skin.bind("" if equipped else offer[0]))
+			card.accessibility_description = "Remove skin" if equipped else "Equip skin"
 		else:
-			texture = sprite_bank.approved_drop(offer[5])
-		var picture := page.picture(row, texture, Vector2(92, 86))
-		if offer[1] == 2:
-			picture.modulate = Color("#C49CEB")
-		var copy := VBoxContainer.new()
-		copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(copy)
-		page.section(copy, offer[2])
-		page.label(copy, "%d %s" % [offer[4], offer[3]])
-		if offer[1] == 2:
-			page.label(copy, "Cosmetic · no stat changes", 14)
-		if offer[1] == 4:
-			page.label(copy, "One free flight · separate results", 14)
-		var wallet: Dictionary = profile.data["market_wallets"].get(_market_scope(), {})
-		var items: Dictionary = wallet.get("items", {})
-		var amount := int(items.get(offer[0],0))
-		if offer[1] == 2 and profile.data["market_skins"].has(offer[0]):
-			var equipped: bool = profile.data["companion_skin"] == offer[0]
-			_menu_button(card, "Remove skin" if equipped else "Equip skin", _equip_market_skin.bind("" if equipped else offer[0]))
-		else:
-			VisualTheme.primary(_menu_button(card, "Get " + str(offer[2]), _confirm_market_offer.bind(offer[0])))
+			card.pressed.connect(_confirm_market_offer.bind(offer[0]))
+		cell.add_child(card)
+		var amount := int(items.get(offer[0], 0))
 		if offer[1] == 4 and amount > 0:
-			var arm := _menu_button(card, "Arm for next flight · %d available" % amount, _arm_market_boost.bind(offer[0]))
+			var arm := _menu_button(cell, "Arm · %d available" % amount, _arm_market_boost.bind(offer[0]))
 			arm.disabled = not armed.is_empty()
 
 func _switch_collection(index: int) -> void:
@@ -2558,8 +2633,10 @@ func _open_character_detail(key: String, pet: bool, upgraded: bool = false) -> v
 	artwork.showcase = rarity
 	artwork.custom_minimum_size.y = 248.0 if pet else 300.0
 	if pet:
-		var portrait := page.card(detail_items, Color("#E8DFF3").lerp(rarity, 0.22))
-		portrait.add_child(artwork)
+		artwork.guardian_scene = true
+		detail_items.add_child(artwork)
+		if route == "characters":
+			_draw_equipped_crew(page)
 	else:
 		artwork.name = "GuardianArtwork"
 		artwork.guardian_scene = true
@@ -2574,15 +2651,40 @@ func _open_character_detail(key: String, pet: bool, upgraded: bool = false) -> v
 	if pet:
 		_draw_companion_controls(spec, unit, key, stage)
 	else:
-		_draw_guardian_controls(spec, owned)
+		_draw_guardian_controls(spec, owned, upgraded)
 	_push_screen(route)
 	page.restore_scroll(offset)
+
+func _draw_equipped_crew(page: IslandScreen) -> void:
+	var content := page.card(detail_items, Color("#EEE4F4"))
+	page.label(content, "Equipped crew", 14, page.accent)
+	var row := HBoxContainer.new()
+	content.add_child(row)
+	var guardian := Catalog.character(profile.flight_guardian())
+	var guardian_button := _menu_button(row, str(guardian["name"]), _showcase_category.bind(false))
+	guardian_button.icon = _character_texture(guardian, false, 1)
+	row.move_child(guardian_button, 0)
+	var slots := profile.flight_instances()
+	for slot in range(slots.size()):
+		var uid := str(slots[slot])
+		var instance: Dictionary = profile.data["crew_instances"].get(uid, {})
+		var side := "Left" if slot == 0 else "Right"
+		var button := _menu_button(row, side, _open_companion_detail.bind(uid))
+		button.disabled = instance.is_empty()
+		if not instance.is_empty():
+			var pet := Catalog.pet(instance["family"])
+			button.icon = _character_texture(pet, true, int(instance["stage"]))
+			button.accessibility_name = side + " companion, " + str(pet["name"])
+	row.move_child(guardian_button, 1)
+	for entry in row.get_children():
+		entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		entry.add_theme_constant_override("icon_max_width", 30)
 
 func _size_guardian_artwork(artwork: Control, viewport_size: Vector2) -> void:
 	var extra_height := clampf((viewport_size.y - 749.0) * 0.76, 0.0, 126.0)
 	artwork.custom_minimum_size.y = minf(viewport_size.x, 300.0 + extra_height)
 
-func _draw_guardian_controls(spec: Dictionary, owned: bool) -> void:
+func _draw_guardian_controls(spec: Dictionary, owned: bool, upgraded: bool) -> void:
 	var id := str(spec["id"])
 	var shot_damage := Catalog.guardian_shot_damage(id, profile.practice_damage(id))
 	var cost := profile.damage_upgrade_cost(id)
@@ -2596,7 +2698,7 @@ func _draw_guardian_controls(spec: Dictionary, owned: bool) -> void:
 		"rebound":"Spend charge to launch a returning blade.", "festival":"Collect five stars to trigger Rush."
 	}
 	_detail_label(detail_items, descriptions.get(id, ""), 16)
-	_draw_guardian_projectile(id, shot_damage, cost)
+	_draw_guardian_projectile(id, shot_damage, cost, upgraded)
 	if not owned:
 		var required := "Best %d and %d coins" % [Catalog.score_gate(spec), int(spec["price"])]
 		var unlock := _menu_button(detail_items, "Unlock · " + required, _confirm_character_purchase.bind(id))
@@ -2630,9 +2732,9 @@ func _draw_guardian_controls(spec: Dictionary, owned: bool) -> void:
 		meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
-func _draw_guardian_projectile(id: String, shot_damage: int, upgrade_cost: int) -> void:
+func _draw_guardian_projectile(id: String, shot_damage: int, upgrade_cost: int, upgraded: bool) -> void:
 	var ribbon := PanelContainer.new()
-	var frame := VisualTheme.frame(Color("#352A4B"), Color("#A07E75"), 13)
+	var frame := VisualTheme.frame(Color("#352A4B"), VisualTheme.GOLD if upgraded else Color("#A07E75"), 13)
 	frame.content_margin_left = 8
 	frame.content_margin_right = 14
 	frame.content_margin_top = 7
@@ -2657,7 +2759,12 @@ func _draw_guardian_projectile(id: String, shot_damage: int, upgrade_cost: int) 
 	row.add_child(stats)
 	var fire_rate := 60.0 / Catalog.guardian_fire_interval(id)
 	var damage_text := "%d dmg now   ·   %d next level" % [shot_damage, shot_damage + 1] if upgrade_cost > 0 else "%d damage per shot" % shot_damage
-	for copy in [damage_text, "%.1f attacks/sec" % fire_rate]:
+	if upgraded:
+		var level := profile.practice_damage(id)
+		var previous := Catalog.guardian_shot_damage(id, level - 1)
+		damage_text = "%d → %d damage" % [previous, shot_damage]
+	var timing := "Weapon level %d" % (profile.practice_damage(id) + 1) if upgraded else "%.1f attacks/sec" % fire_rate
+	for copy in [damage_text, timing]:
 		var label := _detail_label(stats, copy, 16)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -2670,7 +2777,17 @@ func _draw_companion_controls(spec: Dictionary, unit: Dictionary, uid: String, s
 	stars.add_theme_color_override("font_color", Color("#8B592E"))
 	_detail_label(detail_items, Catalog.companion_description(spec), 16)
 	var damage := profile.companion_power(unit) if owned else 1
-	_attack_action("", id, damage, stage, "%d damage per basic hit" % Combat.basic_companion_damage(id, damage))
+	var hit := Combat.basic_companion_damage(id, damage)
+	var damage_label := "%d damage per basic hit" % hit
+	if owned and profile.companion_level(unit) < stage * 10:
+		var lower: int = Profile.XP_CAPS[stage - 2] if stage > 1 else 0
+		var upper: int = Profile.XP_CAPS[stage - 1]
+		var next_unit := unit.duplicate()
+		var next_level := profile.companion_level(unit) + 1 - (stage - 1) * 10
+		next_unit["xp"] = lower + ceili(next_level * (upper - lower) / 10.0)
+		var next_hit := Combat.basic_companion_damage(id, profile.companion_power(next_unit))
+		damage_label = "%d → %d damage at next level" % [hit, next_hit]
+	_attack_action("", id, damage, stage, damage_label)
 	if not owned:
 		_menu_button(detail_items, "Find in Mystic Fruit", _open_fruit)
 		return
@@ -2902,7 +3019,7 @@ func _draw_fruit(announce: bool = false) -> void:
 			reveal_name.tween_property(name_label, "modulate:a", 1.0, 0.12)
 		var fruit_reveal_art := _preview_sprite(pet, true, 1, "hatch")
 		fruit_reveal_art.showcase = rarity
-		fruit_reveal_art.fruit_rarity = str(pet["rarity"]).to_lower()
+		fruit_reveal_art.fruit_stage = true
 		card.add_child(fruit_reveal_art)
 		var rarity_label := page.label(card, "%s · Stage 1" % pet["rarity"], 16, rarity.darkened(0.36))
 		rarity_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2918,6 +3035,7 @@ func _draw_fruit(announce: bool = false) -> void:
 			reveal_details.tween_property(rarity_label, "modulate:a", 1.0, 0.12)
 		elif announce:
 			audio.cue("hatch")
+		page.label(card, Catalog.companion_description(pet))
 		VisualTheme.primary(_menu_button(page.body, "Continue", _back_screen))
 		_menu_button(page.body, "View companions", _switch_collection.bind(1))
 		return
@@ -2927,9 +3045,14 @@ func _draw_fruit(announce: bool = false) -> void:
 	unopened.reduced_motion = not bool(profile.data["motion"])
 	unopened.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	unopened.showcase = Color("#BD8B55")
+	unopened.fruit_stage = true
 	unopened.show_clip("fruit_common", "idle", "egg", VisualTheme.GOLD)
 	card.add_child(unopened)
 	page.section(card, "Find a companion")
+	var odds := PackedStringArray()
+	for tier in Catalog.HATCH_ODDS:
+		odds.append("%s %d%%" % [tier, Catalog.HATCH_ODDS[tier]])
+	page.label(card, "  ·  ".join(odds), 14)
 	var owned := int(profile.data["eggs"])
 	page.label(card, "%d fruit in inventory" % owned if owned > 0 else "Get one for 18 Gems or earn it in flight.")
 	var open_button := _menu_button(card, "Open Mystic Fruit" if owned > 0 else "Get Mystic Fruit", _request_fruit)

@@ -13,7 +13,7 @@ var reduced_motion := false
 var effects := true
 var showcase := Color.TRANSPARENT
 var guardian_scene := false
-var fruit_rarity := "common"
+var fruit_stage := false
 
 func show_clip(id: String, state: String, kind: String, color: Color) -> void:
 	art_id = id
@@ -38,7 +38,9 @@ func _draw() -> void:
 	var reveal_age := 60.0 if reduced_motion else age
 	var radius := fit.x * 0.43
 	var accent := showcase if showcase.a > 0.0 else tint
-	if guardian_scene:
+	if fruit_stage:
+		_fruit_platform(center, fit.x, accent)
+	elif guardian_scene:
 		_draw_guardian_scene(center, fit.x, showcase)
 	elif showcase.a > 0.0:
 		Art.halo(self, center + Vector2(0, -3), radius, showcase)
@@ -53,7 +55,7 @@ func _draw() -> void:
 			return
 		if reveal_age < REVEAL_FRAME:
 			var rising := reveal_age / REVEAL_FRAME
-			var fruit: Texture2D = bank.approved_drop("fruit_" + fruit_rarity, elapsed)
+			var fruit: Texture2D = bank.approved_drop("fruit_common", elapsed)
 			if fruit == null:
 				fruit = bank.texture("egg", tint, 0)
 			var point := center + Vector2(sin(rising * TAU * 3.0) * rising * 8.0, 11.0 - rising * 21.0)
@@ -94,6 +96,17 @@ func _draw_guardian_scene(center: Vector2, span: float, accent: Color) -> void:
 			var star := center + Vector2((span * 0.36 + i * 15.0) * side, -72.0 + (i * 43) % 125)
 			Art.glint(self, star, 4.0 + i % 3, Color(halo_color, 0.32 + i * 0.1))
 	Art.oval(self, center + Vector2(0, span * 0.40), Vector2(span * 0.28, 9), Color(halo_color, 0.15))
+
+func _fruit_platform(center: Vector2, span: float, accent: Color) -> void:
+	var base := center + Vector2(0, span * 0.39)
+	Art.halo(self, center, span * 0.51, Color(accent, 0.68))
+	Art.oval(self, base + Vector2(0, 12), Vector2(span * 0.38, 13), Color("#4B3040", 0.23))
+	Art.oval(self, base + Vector2(0, 5), Vector2(span * 0.34, 15), Color("#604264"))
+	Art.oval(self, base, Vector2(span * 0.34, 13), Color("#D4A467"))
+	Art.oval(self, base - Vector2(0, 3), Vector2(span * 0.29, 8), Color("#F7DC9A"))
+	for i in range(5):
+		var at := base + Vector2((i - 2) * span * 0.11, 7)
+		Art.diamond(self, at, 3 if i != 2 else 5, Color("#FFF1C3"), 1.5)
 
 func _burst(center: Vector2, radius: float, progress: float, accent: Color) -> void:
 	var fade := 1.0 - progress

@@ -8,19 +8,34 @@ var coin_texture: Texture2D
 var best := 0
 var coins := 0
 var remaining_seconds := -1
+var skill_fill := -1
+var skill_state := ""
 var plaque := Palette.frame(Color(Palette.NIGHT, 0.93), Color("#BE9A69"), 15)
 
 func reset() -> void:
 	best = 0
 	coins = 0
 	remaining_seconds = -1
+	skill_fill = -1
+	skill_state = ""
 	queue_redraw()
 
 func sync(world: RefCounted, previous_best: int, seconds: int = -1) -> void:
 	var next_best := maxi(0, previous_best)
 	var next_coins := int(world.coins)
-	if best == next_best and coins == next_coins and remaining_seconds == seconds:
+	var next_fill := -1
+	var next_state := ""
+	var effect: String = {"ascendant": "rush", "echo": "echo", "glacier": "slow", "rebound": "blade"}.get(world.character_id, "")
+	if not effect.is_empty():
+		next_fill = clampi(world.charge, 0, 10)
+		var active: bool = not world.blade.is_empty() if effect == "blade" else world.active(effect)
+		next_state = "Active" if active else ("Charging" if next_fill > 0 else "Depleted")
+		if next_fill == 10 and not active:
+			next_state = "Stored" if effect == "rush" and not world.rush_available() else "Ready"
+	if best == next_best and coins == next_coins and remaining_seconds == seconds and skill_fill == next_fill and skill_state == next_state:
 		return
+	skill_fill = next_fill
+	skill_state = next_state
 	best = next_best
 	coins = next_coins
 	remaining_seconds = seconds
@@ -54,6 +69,13 @@ func _draw() -> void:
 	else:
 		draw_circle(point, 10, Palette.GOLD, true, -1, true)
 		Art.diamond(self, point, 5, Palette.TEXT, 0.7)
+	if skill_fill >= 0:
+		var meter := Rect2(size.x - 101, 49, 97, 21)
+		draw_style_box(plaque, meter)
+		if skill_fill > 0:
+			draw_rect(Rect2(meter.position + Vector2(7, 15), Vector2(skill_fill * 8.3, 2)), Color("#F4C476"))
+		var ink := Color("#FCE0A2") if skill_state in ["Active", "Ready"] else Palette.TEXT
+		draw_string(body, meter.position + Vector2(10, 13), skill_state, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ink)
 	if remaining_seconds >= 0:
 		var clock := "%d:%02d" % [remaining_seconds / 60, remaining_seconds % 60]
 		var clock_width := display.get_string_size(clock, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x

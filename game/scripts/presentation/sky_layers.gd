@@ -1,9 +1,10 @@
 extends RefCounted
 
+const Biome = preload("res://scripts/presentation/biome_art.gd")
 const Art = preload("res://scripts/presentation/fantasy_art.gd")
 
 const THEMES := [
-	["forest","#C2EAE2","#E7F4E6","#73A693","#F6F4ED","canopy"],
+	["forest","#487778","#ABCAAB","#517F6A","#D0E9A4","canopy"],
 	["canyon","#2b222b","#573d39","#a5694c","#e5b885","ridge"],
 	["frost","#142d43","#396578","#63a4b4","#c1e7ec","shard"],
 	["volcanic","#27182b","#713a49","#af6255","#ffc081","ridge"],
@@ -11,7 +12,7 @@ const THEMES := [
 ]
 const FIELD := Vector2(480,854)
 
-static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, scroll: float, stage: int, next_stage_weight: float, bounds: Rect2 = Rect2(Vector2.ZERO, FIELD), tuning: Dictionary = {}) -> void:
+static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, scroll: float, stage: int, next_stage_weight: float, bounds: Rect2 = Rect2(Vector2.ZERO, FIELD), tuning: Dictionary = {}, transition_effects: bool = true) -> void:
 	var theme_data: Array=THEMES[posmod(stage,THEMES.size())]
 	var upcoming: Array=THEMES[posmod(stage+1,THEMES.size())]
 	var id: String=theme_data[0]
@@ -36,12 +37,13 @@ static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, s
 	if next_stage_weight>0.0 and bank.optional_texture(next_sky,"idle",0)!=null:
 		for index in range(tiles):
 			bank.paint(canvas,next_sky,"idle",whole,Vector2(bounds.get_center().x,start_y+(index+0.5)*tile_height),tile,Color(1,1,1,next_stage_weight))
+	if bank.optional_texture(old_sky,"idle",0)==null:
+		Biome.terrain(canvas,bounds,scroll,id if next_stage_weight < 0.5 else str(upcoming[0]),foreground,glow)
 	var middle:=id+"_"+str(theme_data[5])
 	for i in range(int(tuning.get("decorations",6))):
 		var edge := bounds.position.x + 31.0 - float(tuning.get("overscan",0)) if i%2==0 else bounds.end.x - 31.0 + float(tuning.get("overscan",0))
 		var origin:=Vector2(edge,bounds.position.y+fposmod(i*267.0+scroll*float(tuning.get("landmark_speed",0.27)),bounds.size.y+248.0)-124.0)
-		if not bank.paint(canvas,middle,"idle",whole+i,origin,Vector2(224,155)*float(tuning.get("layer_scale",1.0)),Color(1,1,1,0.5)):
-			_landmark(canvas,origin,foreground,glow,str(theme_data[5]),i%2==0)
+		bank.paint(canvas,middle,"idle",whole+i,origin,Vector2(224,155)*float(tuning.get("layer_scale",1.0)),Color(1,1,1,0.5))
 	var has_motes: bool=bank.optional_texture("sky_mote","idle",0)!=null
 	for i in range(stars.size()):
 		var p:=stars[i]
@@ -59,11 +61,15 @@ static func paint(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, s
 			canvas.draw_circle(Vector2.ZERO,120,Color(glow,0.06))
 			canvas.draw_set_transform(Vector2.ZERO)
 
+	if transition_effects:
+		Biome.cloud_mask(canvas, bounds, next_stage_weight, Color("#ECF0D4"))
+
 static func home(canvas: Node2D, bank: RefCounted, stars: PackedVector2Array, age: float, bounds: Rect2, effects: bool) -> void:
 	if bank.optional_texture("sky_forest", "idle", 0) != null:
 		paint(canvas, bank, stars, age, 0, 0.0, bounds)
 		return
-	Art.wash(canvas, bounds, Color("#75BBB9"), Color("#C4E4DB"))
+	Art.wash(canvas, bounds, Color("#629F9B"), Color("#D8E8C8"))
+	Biome.terrain(canvas, bounds, age * 0.10, "forest", Color("#71A391"), Color("#BDD8A6"), 0.53)
 	var sun := bounds.position + bounds.size * Vector2(0.57, 0.18)
 	Art.oval(canvas, sun, Vector2(184, 136), Color("#FDF1C3", 0.20))
 	Art.oval(canvas, sun, Vector2(128, 103), Color("#FFF1C0", 0.23))
@@ -95,26 +101,3 @@ static func _cloud(canvas: Node2D, center: Vector2, width: float, tint: Color) -
 	Art.oval(canvas, center, Vector2(width, 26), tint)
 	Art.oval(canvas, center + Vector2(width * 0.10, -13), Vector2(width * 0.73, 28), tint)
 	Art.oval(canvas, center + Vector2(-width * 0.19, -25), Vector2(width * 0.41, 27), tint)
-
-static func _landmark(canvas: Node2D,p: Vector2,color: Color,glow: Color,kind: String,left: bool) -> void:
-	var vertices:=PackedVector2Array()
-	var accent:=PackedVector2Array()
-	match kind:
-		"canopy":
-			canvas.draw_circle(p+Vector2(0,12),86,Color(color,0.22))
-			canvas.draw_circle(p+Vector2(23 if left else -23,-61),55,Color(color,0.27))
-			canvas.draw_circle(p+Vector2(-20 if left else 20,62),65,Color(glow,0.08))
-			return
-		"ridge":
-			vertices=PackedVector2Array([Vector2(-114,31),Vector2(-66,-21),Vector2(-46,-13),Vector2(-14,-63),Vector2(21,-27),Vector2(71,-44),Vector2(113,28),Vector2(65,84),Vector2(-77,75)])
-			accent=PackedVector2Array([Vector2(-66,-21),Vector2(-46,-13),Vector2(-14,-63),Vector2(21,-27),Vector2(71,-44)])
-		"shard":
-			vertices=PackedVector2Array([Vector2(-105,39),Vector2(-40,-23),Vector2(-24,6),Vector2(13,-76),Vector2(60,-26),Vector2(108,22),Vector2(54,56),Vector2(3,110)])
-			accent=PackedVector2Array([Vector2(13,-76),Vector2(28,-1),Vector2(3,110)])
-		_:
-			vertices=PackedVector2Array([Vector2(-111,1),Vector2(-45,-34),Vector2(35,-27),Vector2(108,9),Vector2(45,62),Vector2(-6,109),Vector2(-64,63)])
-			accent=PackedVector2Array([Vector2(-111,1),Vector2(-45,-34),Vector2(35,-27),Vector2(108,9)])
-	canvas.draw_set_transform(p,0,Vector2(1 if left else -1,1))
-	canvas.draw_colored_polygon(vertices,Color(color,0.32))
-	canvas.draw_polyline(accent,Color(glow,0.28),2,true)
-	canvas.draw_set_transform(Vector2.ZERO)

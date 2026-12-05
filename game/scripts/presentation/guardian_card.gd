@@ -15,7 +15,7 @@ func setup(artwork: Texture2D, title: String, elements: String, status: String, 
 	primary = first
 	secondary = second
 	landscape_seed = variant
-	custom_minimum_size = Vector2(0, 250)
+	custom_minimum_size = Vector2(0, 260)
 	size_flags_horizontal = SIZE_EXPAND_FILL
 	accessibility_name = "%s, %s, %s" % [title, elements, status]
 	accessibility_description = gate
@@ -45,6 +45,7 @@ func setup(artwork: Texture2D, title: String, elements: String, status: String, 
 func _caption(parent: Control, copy: String, font_size: int, ink: Color) -> Label:
 	var label := Label.new()
 	label.text = copy
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", font_size)

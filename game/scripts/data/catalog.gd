@@ -126,10 +126,12 @@ static func companion_description(spec: Dictionary) -> String:
 		"triple":"Fires two angled side shots."
 	}.get(spec["role"],"Fires alongside the Guardian.")))
 
-# Probability by rarity: Common 40%, Rare 45%, Epic 15%. Uniform within a tier.
+const HATCH_ODDS := {"Common": 40, "Rare": 45, "Epic": 15}
+
+# Draw by tier, then uniformly within its pool.
 static func hatch_id(rng: RandomNumberGenerator) -> String:
 	var roll := rng.randi_range(1,100)
-	var rarity := "Common" if roll <= 40 else ("Rare" if roll <= 85 else "Epic")
+	var rarity := "Common" if roll <= HATCH_ODDS["Common"] else ("Rare" if roll <= HATCH_ODDS["Common"] + HATCH_ODDS["Rare"] else "Epic")
 	var pool: Array[String] = []
 	for item in PETS:
 		if item["rarity"] == rarity:

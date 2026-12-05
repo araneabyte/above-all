@@ -50,13 +50,12 @@ static func aura(canvas: Node2D,p: Vector2,kind: String,ticks: int) -> void:
 	var color:=tint(kind)
 	var phase:=float(ticks%60)/60.0
 	if kind in ["rush","speed_rush"]:
-		for i in range(7):
-			var shift:=float(i)*13.0
-			var x:=sin(float(i)*2.4+float(ticks)*0.07)*38
-			var start:=p+Vector2(x,24+shift)
-			canvas.draw_line(start,start+Vector2(0,65+shift),Color(color,0.35-float(i)*0.035),maxf(2,11-float(i)),true)
-		canvas.draw_circle(p,54,Color(color,0.13))
-		canvas.draw_arc(p,51+phase*8,0,TAU,48,Color(color,0.8),3,true)
+		canvas.draw_circle(p, 50, Color(color, 0.16), true, -1, true)
+		canvas.draw_arc(p, 49, -PI * 0.5 - 1.18, -PI * 0.5 + 1.18, 32, Color("#FFF2B8", 0.87), 3, true)
+		for side in [-1.0, 1.0]:
+			var edge := p + Vector2(side * 44, -4)
+			var stream := PackedVector2Array([edge, p + Vector2(side * 41, 34), p + Vector2(side * 23, 62 + phase * 17)])
+			canvas.draw_polyline(stream, Color(color, 0.69), 3, true)
 	elif kind=="blast":
 		canvas.draw_line(p+Vector2(0,-20),Vector2(p.x,-30),Color(color,0.18),85,true)
 		canvas.draw_line(p+Vector2(0,-20),Vector2(p.x,-30),Color(color,0.64),42,true)
@@ -90,7 +89,9 @@ static func boss_destruction(canvas: Node2D,p: Vector2,pattern: String,elapsed: 
 		var f:=age/30.0
 		var angle:=float(slot)*0.71+float(pulse)*2.1
 		var origin:=p+Vector2.from_angle(angle)*float(pulse)*34.0
-		canvas.draw_circle(origin,12.0+f*58.0,Color(color,0.34*(1.0-f)))
+		for i in range(5):
+			var at := origin + Vector2.from_angle(i * TAU / 5.0) * (8.0 + f * 39.0)
+			canvas.draw_circle(at, 15.0 + f * 34.0, Color("#FFF4E7", 0.41 * (1.0 - f)), true, -1, true)
 		canvas.draw_arc(origin,18.0+f*78.0,0,TAU,24,Color(color,0.8*(1.0-f)),3,true)
 	for i in range(12):
 		var angle:=TAU*float(i)/12.0+float(slot)*0.23

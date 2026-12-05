@@ -17,7 +17,7 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 		return
 	var wave := sin(age * 0.17) if motion else 0.0
 	var pulse := 1.12 if state == "tell" else (0.91 if state == "recovery" else 1.0)
-	var scale := Vector2.ONE
+	var scale := Vector2(1.0 + wave * 0.014, 1.0 - wave * 0.021) if state == "idle" else Vector2.ONE
 	var angle := 0.0
 	if state == "death" and motion:
 		var progress := clampf(age / 66.0, 0.0, 1.0)
@@ -36,9 +36,13 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 				angle = progress * -0.54
 	var hue := Color(color, alpha)
 	var dark := Color(INK.lerp(color, 0.21), alpha)
-	var shine := Color(color.lightened(0.35), alpha)
+	var shine := Color(color.lightened(0.35 if state != "hit" else 0.61), alpha)
 	var face := Color(CREAM, alpha)
 	canvas.draw_set_transform(at, angle, scale * (radius / 64.0) * pulse)
+	var blink := 1.0
+	if state == "idle" and motion:
+		var cycle := posmod(age + posmod(id.hash(), 106), 156)
+		blink = 1.0 - 0.86 * maxf(0.0, 1.0 - absf(cycle - 49.0) / 4.0)
 	match id:
 		"octopus":
 			for i in range(7):
@@ -48,7 +52,7 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 				_curve(canvas, [Vector2(x * 0.75, 18), Vector2(x * 1.24, 38), tip], shine, 9)
 				canvas.draw_circle(tip, 4, face, true, -1, true)
 			_oval(canvas, Vector2(0,-11), Vector2(53, 43), dark, hue)
-			_eyes(canvas, Vector2(0, -3), face, dark, true)
+			_eyes(canvas, Vector2(0, -3), face, dark, true, 1.0, blink)
 		"tortoise":
 			for side in [-1,1]:
 				_oval(canvas, Vector2(side*42,25), Vector2(25,17), dark, hue)
@@ -56,14 +60,14 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 			for x in [-34,0,34]:
 				Art.diamond(canvas, Vector2(x,-11), 21, shine, 0.74)
 			_oval(canvas, Vector2(13,41), Vector2(27,20), dark, hue)
-			_eyes(canvas, Vector2(13,37), face, dark, true, 0.63)
+			_eyes(canvas, Vector2(13,37), face, dark, true, 0.63, blink)
 		"jellyfish":
 			for i in range(6):
 				var x := (i-2.5)*21.0
 				_curve(canvas, [Vector2(x,1), Vector2(x+wave*9,39), Vector2(x-wave*8,66)], Color(hue, alpha*0.69), 5)
 			_oval(canvas, Vector2(0,-12), Vector2(64,36), dark, Color("#A693EC", alpha))
 			Art.oval(canvas, Vector2(-13,-26), Vector2(38,12), shine)
-			_eyes(canvas, Vector2(0,-4), face, dark, false)
+			_eyes(canvas, Vector2(0,-4), face, dark, false, 1.0, blink)
 		"fat_dragon":
 			for side in [-1,1]:
 				_poly(canvas, [Vector2(side*33,0),Vector2(side*78,-52+wave*8),Vector2(side*71,-3),Vector2(side*59,21)], dark)
@@ -73,7 +77,7 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 			_oval(canvas, Vector2(0,-25), Vector2(37,32), dark, hue)
 			for side in [-1,1]:
 				Art.diamond(canvas, Vector2(side*24,-50), 15, face)
-			_eyes(canvas, Vector2(0,-25), face, dark, true)
+			_eyes(canvas, Vector2(0,-25), face, dark, true, 1.0, blink)
 			Art.oval(canvas, Vector2(0,-4), Vector2(12,7 if state == "attack" else 3), dark)
 		"scorpio":
 			for side in [-1,1]:
@@ -84,14 +88,14 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 			_curve(canvas, [Vector2(0,12),Vector2(11,-37),Vector2(36,-56),Vector2(47,-42)], dark, 15)
 			Art.diamond(canvas, Vector2(48,-38), 17, shine)
 			_oval(canvas, Vector2(0,7), Vector2(37,41), dark, hue)
-			_eyes(canvas, Vector2(0,-5), face, dark, true)
+			_eyes(canvas, Vector2(0,-5), face, dark, true, 1.0, blink)
 		"black_cat":
 			_curve(canvas, [Vector2(20,43),Vector2(54,37),Vector2(67,12),Vector2(56,-3+wave*6)], dark, 12)
 			for side in [-1,1]:
 				_poly(canvas, [Vector2(side*17,-26),Vector2(side*43,-62),Vector2(side*54,-12)], dark)
 				_poly(canvas, [Vector2(side*26,-26),Vector2(side*42,-48),Vector2(side*45,-16)], shine)
 			_oval(canvas, Vector2(0,12), Vector2(49,45), Color("#18162D", alpha), dark)
-			_eyes(canvas, Vector2(0,2), Color("#E6E88E", alpha), Color("#190F27", alpha), true)
+			_eyes(canvas, Vector2(0,2), Color("#E6E88E", alpha), Color("#190F27", alpha), true, 1.0, blink)
 			Art.diamond(canvas, Vector2(0,19), 7, shine, 1.25)
 			if state == "attack":
 				for side in [-1, 1]:
@@ -105,7 +109,7 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 			_oval(canvas, Vector2(0,-4), Vector2(47,34), dark, Color("#D4A37C", alpha))
 			canvas.draw_arc(Vector2(0,-54), 24, 0.03, 2.92, 22, Color("#FAD155", alpha), 13, true)
 			canvas.draw_arc(Vector2(0,-55), 25, 0.23, 2.70, 22, face, 2, true)
-			_eyes(canvas, Vector2(0,-3), face, dark, true, 0.8)
+			_eyes(canvas, Vector2(0,-3), face, dark, true, 0.8, blink)
 			Art.oval(canvas, Vector2(3,14), Vector2(21 if state == "tell" else 15, 12), dark)
 			Art.diamond(canvas, Vector2(15,32+wave*4), 12, shine, 0.42)
 		"frost_bear":
@@ -115,7 +119,7 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 				Art.diamond(canvas, Vector2(side*42,30), 21, shine, 0.82)
 			_oval(canvas, Vector2(0,-5), Vector2(55,48), dark, Color("#EDF5F4", alpha))
 			Art.diamond(canvas, Vector2(0,-44), 19, hue, 1.12)
-			_eyes(canvas, Vector2(0,-6), shine, dark, true)
+			_eyes(canvas, Vector2(0,-6), shine, dark, true, 1.0, blink)
 			Art.oval(canvas, Vector2(0,15), Vector2(14,8), dark)
 		"thornback_gorilla":
 			for side in [-1,1]:
@@ -124,7 +128,7 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 					Art.diamond(canvas, Vector2(side*(35+i*8),-20+i*7), 12, hue)
 			_oval(canvas, Vector2(0,5), Vector2(48,47), dark, Color("#7D7459", alpha))
 			_oval(canvas, Vector2(0,-14), Vector2(34,31), dark, Color("#BCA485", alpha))
-			_eyes(canvas, Vector2(0,-15), face, dark, true)
+			_eyes(canvas, Vector2(0,-15), face, dark, true, 1.0, blink)
 			canvas.draw_arc(Vector2(0,5), 16, 0.32, 2.82, 16, dark, 4, true)
 		"thunder_butterfly":
 			for side in [-1,1]:
@@ -134,13 +138,13 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 				_curve(canvas, [Vector2(side*14,1),Vector2(side*48,-25+lift),Vector2(side*39,2),Vector2(side*63,-2+lift)], face, 3)
 				canvas.draw_circle(Vector2(side*46,15), 8, dark, true, -1, true)
 			_oval(canvas, Vector2(0,2), Vector2(13,48), dark, hue)
-			_eyes(canvas, Vector2(0,-22), face, dark, false, 0.5)
+			_eyes(canvas, Vector2(0,-22), face, dark, false, 0.5, blink)
 		"toxic_toad":
 			for side in [-1,1]:
 				_oval(canvas, Vector2(side*43,26), Vector2(24,31 if state == "tell" else 20), dark, hue)
 				_oval(canvas, Vector2(side*28,-27), Vector2(23,23), dark, hue)
 			_oval(canvas, Vector2(0,15), Vector2(56,37), dark, Color("#7EB173", alpha))
-			_eyes(canvas, Vector2(0,-25), face, dark, true, 1.15)
+			_eyes(canvas, Vector2(0,-25), face, dark, true, 1.15, blink)
 			canvas.draw_arc(Vector2(0,2), 25, 0.22, 2.92, 20, dark, 5, true)
 			for i in range(4):
 				canvas.draw_circle(Vector2(-38+i*22, 30+i%2*8), 5, shine, true, -1, true)
@@ -153,7 +157,7 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 					_curve(canvas, [base, tip], hue, 8)
 			_oval(canvas, Vector2(0,20), Vector2(35,41), dark, Color("#F3BACF", alpha))
 			_oval(canvas, Vector2(0,-12), Vector2(48,34), dark, Color("#FFF0E3", alpha))
-			_eyes(canvas, Vector2(0,-13), face, dark, false)
+			_eyes(canvas, Vector2(0,-13), face, dark, false, 1.0, blink)
 			Art.glint(canvas, Vector2(0,-36), 9, Color("#DEAA55", alpha))
 		"steel_porcupine":
 			for i in range(11):
@@ -162,7 +166,7 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 			_oval(canvas, Vector2.ZERO, Vector2(52,50), dark, hue)
 			canvas.draw_arc(Vector2.ZERO, 39, 0, TAU, 32, shine, 5, true)
 			if state != "attack":
-				_eyes(canvas, Vector2(0,4), face, dark, true)
+				_eyes(canvas, Vector2(0,4), face, dark, true, 1.0, blink)
 		"astral_manta":
 			for side in [-1,1]:
 				var lift := wave*10
@@ -171,7 +175,7 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 				for i in range(4):
 					Art.glint(canvas, Vector2(side*(22+i*12),-8+i*5), 3+i%2, face)
 			_curve(canvas, [Vector2(0,24),Vector2(8,47),Vector2(0,69+wave*4)], dark, 6)
-			_eyes(canvas, Vector2(0,-12), face, dark, true, 0.75)
+			_eyes(canvas, Vector2(0,-12), face, dark, true, 0.75, blink)
 		"sonic_bat":
 			for side in [-1,1]:
 				var lift := wave*14
@@ -180,7 +184,7 @@ static func boss(canvas: CanvasItem, bank: RefCounted, spec: Dictionary, state: 
 				_curve(canvas, [Vector2(side*23,-6),Vector2(side*51,-25),Vector2(side*73,-23+lift)], hue, 4)
 				Art.diamond(canvas, Vector2(side*17,-29), 22, hue, 0.54)
 			_oval(canvas, Vector2.ZERO, Vector2(32,35), dark, hue)
-			_eyes(canvas, Vector2(0,-4), face, dark, true, 0.64)
+			_eyes(canvas, Vector2(0,-4), face, dark, true, 0.64, blink)
 			Art.oval(canvas, Vector2(0,13), Vector2(11,13), dark)
 	canvas.draw_set_transform(Vector2.ZERO)
 
@@ -391,11 +395,11 @@ static func meteor(canvas: CanvasItem, at: Vector2, radius: float) -> void:
 	canvas.draw_arc(Vector2(0,14),7,3.55,5.86,14,Color("#512B36"),2.6,true)
 	canvas.draw_set_transform(Vector2.ZERO)
 
-static func _eyes(canvas: CanvasItem, at: Vector2, white: Color, iris: Color, angry: bool, scale: float = 1.0) -> void:
+static func _eyes(canvas: CanvasItem, at: Vector2, white: Color, iris: Color, angry: bool, scale: float = 1.0, blink: float = 1.0) -> void:
 	for side in [-1,1]:
 		var eye := at+Vector2(side*15,0)*scale
-		Art.oval(canvas,eye,Vector2(10,7)*scale,white)
-		canvas.draw_circle(eye+Vector2(-side*2,1)*scale,3.4*scale,iris,true,-1,true)
+		Art.oval(canvas,eye,Vector2(10,7 * blink)*scale,white)
+		canvas.draw_circle(eye+Vector2(-side*2,1)*scale,3.4*scale*blink,iris,true,-1,true)
 		if angry:
 			canvas.draw_line(eye+Vector2(side*10,-9)*scale,eye+Vector2(-side*9,-2)*scale,iris,3*scale,true)
 

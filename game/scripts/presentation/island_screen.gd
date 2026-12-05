@@ -90,9 +90,22 @@ func _draw() -> void:
 	Art.wash(self, banner, accent.lerp(Palette.NIGHT, 0.43), Palette.NIGHT)
 	draw_line(Vector2(0, header_height), Vector2(size.x, header_height), Color("#B88F5E"), 3)
 	draw_line(Vector2(0, header_height + 3), Vector2(size.x, header_height + 3), Color(Palette.NIGHT, 0.18), 2)
-	var start := Vector2(size.x * 0.5, header_height)
-	Art.diamond(self, start, 7, Color("#DAB87C"), 1.1)
-	Art.diamond(self, start, 3, Palette.TEXT, 0.9)
+	var left := header.position.x - 10.0
+	var right := header.position.x + header.size.x + 10.0
+	var y := header.position.y - 7.0
+	var end_y := header.position.y + header.size.y + 7.0
+	var edge := PackedVector2Array([Vector2(left,y+13), Vector2(left+14,y), Vector2(right-14,y),
+		Vector2(right,y+13), Vector2(right,end_y-13), Vector2(right-14,end_y),
+		Vector2(left+14,end_y), Vector2(left,end_y-13), Vector2(left,y+13)])
+	var fill := Color(accent.darkened(0.15), 0.57)
+	var face := PackedColorArray([fill, fill, fill, fill, Palette.NIGHT, Palette.NIGHT, Palette.NIGHT, Palette.NIGHT])
+	draw_polygon(edge.slice(0, 8), face)
+	draw_polyline(edge, Color("#C3A36E"), 1.5, true)
+	for x in [left + 5.0, right - 5.0]:
+		Art.diamond(self, Vector2(x, (y + end_y) * 0.5), 5, Color("#E2C382"), 1.4)
+	var crest := Vector2(size.x * 0.5, header_height)
+	Art.diamond(self, crest, 9, Color("#A27C55"), 0.78)
+	Art.diamond(self, crest, 5, Color("#ECD19A"), 0.78)
 
 func _draw_landmark(center: Vector2, radius: float) -> void:
 	var line := Color(accent, 0.20)

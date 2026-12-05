@@ -239,3 +239,21 @@ Keep existing player projectiles and normal Guardian/companion fire moving durin
 
 ## Fantasy UI startup font hotfix
 Owner observed a parse error on direct macOS launch following a git pull. Replaced the hard font preload with a typed cached loader (imported Font resource, raw TTF, then built-in font fallback), and updated all known display font call sites. Added visual smoke assertions for usable cached fonts. Runtime validation pending; no combat changes or APK rebuild.
+
+## 2026-12-05 — Flight presentation pass
+
+**Baseline** `e6885280f62bab8452c0e3296976a94565897075`, `flight-0.10.3`. Classic EverWing reference observations came from the three Notion documents. Direct video validation was unavailable.
+
+**Regression** Godot 4.7.2 on Linux, 18/18 consolidated smoke suites. Coverage includes 45 collision-protected boss comparisons, 30 damage-enabled signature dodges, 90 layered dodge routes, contact Rush, offscreen targeting, projectile continuity, legacy replay compatibility, profile migration and reward settlement. Three independent seeded flight comparisons (42, 77, 109, up to 3,600 ticks each) produced identical baseline and updated output. The candidate pilot defeated five bosses, recorded a peak of 50 entities, and verified its replays. Presentation changes keep existing deterministic ruleset identifiers.
+
+**Rendered fixtures** The paired Linux screenshots use 480 × 854 and 432 × 936 portrait viewports. They cover all 15 signatures, two screen boundaries, one Rush contact fixture, boss approach, descent, phase shift, poof, rewards and trial results, all five biomes and one transition, all Home destinations, and character, store, upgrade and fruit screens. Boss phase and reward captures use protected scripted rehearsals. The fruit reward may differ between captures because each journal uses the configured random draw.
+
+**Render profile** An isolated 659-tick seed-42 rehearsal with scripted steering, one Rush and collision protection used Mesa llvmpipe at both sizes. Peak active enemies, shots, hostile shots and drops totalled 31 in each run. The final baked terrain build reached 290 peak reported draw calls (baseline 249–251). Average CPU draw callback time in five-second windows was 1.07–1.25 ms (baseline 1.40–1.45 ms). Software-rendered frame rates and driver scheduling varied. These are desktop diagnostics.
+
+**Manual acceptance checklist**
+
+- [ ] Play a full touch-controlled run at both portrait sizes. Read hazards and friendlies against each biome and test both drag bounds.
+- [ ] Trigger Rush into several staggered rows, watch contact and immediate drops, check attack recovery, and verify stored Rush through the next boss.
+- [ ] Play every boss in both phases with damage enabled. Check tells, body origins, avoidability, health readability and rewards. Repeat with motion and effects reduced.
+- [ ] Visit each destination from idle Home and check Android Back and scroll restoration. Equip left and right companions, run an upgrade, and inspect a fruit reveal and settled results.
+- [ ] Profile frame pacing on a physical Android device. Review provisional artwork and compare firing and movement against the original recordings when available.

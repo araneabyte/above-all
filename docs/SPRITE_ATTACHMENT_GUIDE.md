@@ -69,3 +69,10 @@ Content Studio opens on desktop debug builds. F10 reopens it, F6 toggles flight 
 6. Save tuning keeps a validated `tuning.json` in the draft workspace. Import tuning previews a preset, Export tuning writes a portable JSON file, and Defaults resets the current preview. Reopen the Studio to load the saved tuning again.
 
 The [development plan](DEVELOPMENT_PLAN.md) records which areas still need artwork or balancing decisions.
+
+## Flight pose and terrain attachments
+
+- `flight_pose.gd` uses simulation fire ticks for recoil and a separate phase per crew slot for hover and bank. Authored state clips keep their configured pivot and size. The projectile originates at the combat anchor even when the body offsets for animation. Cosmetic shot age comes from its spawn tick and never enters the hit test.
+- Original fallback enemy fins and animal wings animate independently of the body. The existing authored `death` clip takes precedence over the procedural smoke. The Rush pose falls back to a raised-weapon drawing when a Guardian has no authored Rush clip.
+- `biome_terrain.png` is a local atlas of the procedural foreground strips. Columns follow Forest, Canyon, Frost, Volcanic and Abyss. The two rows contain far and near strips. Backgrounds in Content Studio and live flight call the same painter. Existing `sky_<zone>` overrides continue to use vertically tiled art.
+- Rebuild the terrain atlas with `godot --path game --script res://scripts/dev/bake_biomes.gd` under a graphical display, then let Godot reimport the PNG. The canvas and the bake use the same cell size, pivot and biome order.

@@ -74,11 +74,18 @@ func notice(value: String, pos: Vector2, color: Color) -> void:
 		popups.pop_front()
 	popups.append({"text":value,"pos":pos,"color":color,"age":0})
 
-func paint_trail(canvas: CanvasItem, color: Color) -> void:
-	for i in range(trail.size()-1,0,-1):
-		var t:=float(i)/TRAIL_LIMIT
-		var p:=trail[i]+Vector2(0,14+float(i)*9)
-		canvas.draw_line(p,p+Vector2(0,28+float(i)*6),Color(color,(1.0-t)*0.18),maxf(3.0,34.0*(1.0-t)),true)
+func paint_trail(canvas: CanvasItem, color: Color, strength: float) -> void:
+	for i in range(trail.size() - 1, 0, -1):
+		var t := float(i) / TRAIL_LIMIT
+		var start := trail[i - 1] + Vector2(0, 20 + (i - 1) * 15)
+		var end := trail[i] + Vector2(0, 20 + i * 15)
+		var width := lerpf(40.0, 3.0, t)
+		var normal := start.direction_to(end).orthogonal()
+		var vertices := PackedVector2Array([start + normal * width, start - normal * width,
+			end - normal * width * 0.8, end + normal * width * 0.8])
+		var tint := Color(color, (1.0 - t) * strength * 0.41)
+		canvas.draw_polygon(vertices, PackedColorArray([tint, tint, Color(tint, tint.a * 0.8), Color(tint, tint.a * 0.8)]))
+		canvas.draw_line(start, end, Color("#FFF0B2", strength * (1.0 - t) * 0.57), width * 0.62, true)
 
 func _label(canvas: CanvasItem,value: String,p: Vector2,color: Color,size: int) -> void:
 	var font:=ThemeDB.fallback_font

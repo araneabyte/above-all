@@ -220,6 +220,10 @@ func _test_island_routes(game) -> void:
 	offer.pressed.emit()
 	check(game.screen_stack == ["store", "detail"] and game.detail_id == "ascendant", "A Store card opens its dedicated purchase detail")
 	game._back_screen()
+	for category in range(1, 5):
+		game._select_store_category(category)
+		var offers := game.island_screens["store"].body.get_node("MarketOffers") as GridContainer
+		check(offers.columns == 2 and offers.get_child_count() > 0, "market category %d uses illustrated two-column cards" % category)
 	game._open_inventory()
 	game._open_fruit()
 	check(game.screen_stack==["store","inventory","fruit"],"fruit opening keeps its route history")

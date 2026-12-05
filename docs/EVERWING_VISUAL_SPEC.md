@@ -47,3 +47,19 @@ Historical 2017 gameplay screenshots show a compact coin count, sometimes a last
 The normal flight header is profile emblem + previous high score on the left, earned coins on the right, no visible pause button. The local emblem is original and works offline. The previous high-score reference is taken from the local Free Flight or Assist record, not live score; no network profile lookup. Keyboard and focus-loss pause and the paused resume menu remain functional. Timed-mode clock remains an exception. This supersedes the earlier coins-and-pause layout.
 
 For source-backed combat timing, obstacle, boost, scoring and boss-pattern comparisons, see [EverWing gameplay reference](EVERWING_GAMEPLAY_REFERENCE.md).
+
+## 2026-12-05 flight presentation
+
+The [master Notion specification](https://app.notion.com/p/42dfc50fd4bc81d4b2cbf13210219fae) records historical observations and estimates from five recordings. The original video files were unavailable for this pass. The following figures describe Above All's own logical playfield and are suitable for reproducing the captures.
+
+| Item | Above All presentation |
+| --- | --- |
+| Guardian | About 97 × 108 logical px draw box on the 480 × 854 reference field. Default center is (240, 700), about 82% down the field. |
+| Companions | 58 × 58 draw boxes. Default centers sit 76 px to either side and 4 px below the Guardian. The local continuous preset retains the true formation at both boundaries. |
+| Friendly shots | Graphic scale eases from 88% to 117% across the first 22 ticks. The simulation's existing size and position still determine hitboxes. The core remains anchored to the projectile. |
+| Rush | A tapered track follows recent Guardian positions. The aura, weapon raise and drop reactions use existing simulation cues. Scenery eases toward the configured Dash scroll rate. |
+| Arena | The original roster uses compact attached bars, weakness text and elemental edge trim. Decoration stays behind the simulation-linked hazard overlay. |
+| Biomes | Two vertically tiled terrain strips per zone, driven by separate scroll rates. A cloud mask covers the fallback silhouette change during biome blends. |
+| Interface | Illustration-led offer cards across the existing categories, a crew strip, a fruit pedestal with configured tier odds, a before-and-after upgrade ribbon, and crew portraits on results. |
+
+Guardian, Companion, enemy and boss fallback drawings are provisional art. The same view supports authored sprite clips as they arrive. Confirm reference proportions by loadout and inspect the highest-motion effects on a physical device before accepting the visuals.

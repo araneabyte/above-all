@@ -7,19 +7,29 @@ const ELEMENTS := {
 	"shadow":"#A36CD1","prismatic":"#B456BA","bubble":"#76C6C7"
 }
 
-static func paint(canvas: CanvasItem, bank: RefCounted, shot: Dictionary, elapsed: int) -> void:
+static func paint(canvas: CanvasItem, bank: RefCounted, shot: Dictionary, elapsed: int, motion: bool = true) -> void:
 	var p: Vector2 = shot["pos"]
 	var velocity: Vector2 = shot["vel"]
 	var element := str(shot.get("element", ""))
 	var factor := float(shot.get("size_scale", 1.0))
+	var age := clampf((elapsed - int(shot.get("born", elapsed))) / 22.0, 0.0, 1.0)
+	if motion:
+		factor *= lerpf(0.88, 1.17, smoothstep(0.0, 1.0, age))
 	var critical := bool(shot.get("critical", false))
 	var guardian := str(shot.get("guardian",""))
 	var tint := Color("#FFC24C") if critical else (Color(ELEMENTS.get(element, "#4CADC8")) if guardian.is_empty() else Affinity.color(element))
+	var direction := velocity.normalized()
+	if element != "bubble":
+		var length := (26.0 if not guardian.is_empty() else 17.0) * factor
+		var cross := direction.orthogonal() * factor * (4.5 if not guardian.is_empty() else 2.9)
+		var points := PackedVector2Array([p + cross, p - direction * length, p - cross, p + direction * 3.0])
+		canvas.draw_polygon(points, PackedColorArray([Color(tint, 0.4), Color(tint, 0.0), Color(tint, 0.4), Color(tint, 0.6)]))
 	if not guardian.is_empty():
 		if bank.paint_exact(canvas, "projectile_guardian_" + guardian, "flight",
 				elapsed, p, Vector2(20, 32) * factor, Color.WHITE, velocity.angle() + PI * 0.5):
 			return
 		_guardian(canvas, guardian, p, velocity, tint, Affinity.color(str(shot.get("secondary",""))), factor)
+		canvas.draw_circle(p + direction * 2.1, 1.8 * factor, Color("#FFF4DC"), true, -1, true)
 		if critical:
 			Art.glint(canvas, p, 11.0 * factor, Color(tint, 0.86))
 		return
