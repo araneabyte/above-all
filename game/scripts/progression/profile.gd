@@ -52,7 +52,7 @@ static func period_objectives() -> Array:
 	return PERIOD_OBJECTIVES
 
 func defaults() -> Dictionary:
-	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"master_volume":100,"music_volume":100,"sfx_volume":100,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"entry_seen":false,"local_name":"Player","local_avatar":"","local_emblem":"fairy","motion":true,"visual_effects":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"prior_collection_best":0,"prior_collection_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"aime_metrics":false,"aime_experiments":false,"aime_install_id":"","backup_scope":"","backup_revision":0,"reminders":true,"notice_keys":[],"objectives":{},"pending_backup":{},"reminder_categories":{},
+	return {"version":1,"coins":0,"best":0,"assist_best":0,"xp":{},"pet_xp":{},"owned":["fairy","mech","crossbreed","steampunk"],"pets":{"spark":1,"wisp":1},"evolution":{},"equipped":["spark","wisp"],"character":"fairy","eggs":0,"energy":0,"settled":{},"quest":{},"runs":0,"assist":false,"history":[],"stacks":{},"sfx":true,"music":true,"master_volume":100,"music_volume":100,"sfx_volume":100,"outbox":{},"last_replay":{},"record_replay":false,"online_attempts":{},"records":[],"totals":{},"milestones":{},"upgrades":{},"seen_training":false,"entry_seen":false,"local_name":"Player","local_avatar":"","local_emblem":"fairy","motion":true,"visual_effects":true,"trials":{},"crew_instances":{},"crew_serial":0,"crew_migrated":false,"equipped_instances":["",""],"score_ruleset":"","legacy_best":0,"legacy_assist_best":0,"prior_collection_best":0,"prior_collection_assist_best":0,"revived_best":0,"revived_assist_best":0,"legacy_revived_best":0,"legacy_revived_assist_best":0,"pending_continuation":{},"active_flight":{},"ricochet_progress":0,"aime_metrics":false,"aime_experiments":false,"aime_install_id":"","backup_scope":"","backup_revision":0,"reminders":true,"notice_keys":[],"objectives":{},"pending_backup":{},"reminder_categories":{},
 		"market_wallets":{},"market_grants":{},"market_applied":{},"market_after":{},"market_pending":{},
 		"market_device":"","market_skins":{},"market_resources":{},"companion_skin":"","armed_boost":"","boosted_best":0}
 
@@ -136,6 +136,45 @@ func commit(previous: Dictionary) -> bool:
 	data = previous
 	return false
 
+func checkpoint_flight(id: String, coins: int, score: int, wave: int, ticks: int, guardian: String, assisted: bool, bonus_spent: bool) -> bool:
+	var active: Dictionary = data["active_flight"]
+	if id.is_empty() or coins < 0 or data["settled"].has(id) or (not active.is_empty() and active["id"] != id):
+		return false
+	var previous := data.duplicate(true)
+	if bonus_spent and not bool(active.get("bonus_spent", false)):
+		if int(data["ricochet_progress"]) < 3:
+			return false
+		data["ricochet_progress"] = 0
+	data["active_flight"] = {"id":id, "coins":coins, "score":score, "wave":wave, "ticks":ticks,
+		"character":guardian, "assist":assisted, "bonus_spent":bonus_spent}
+	return commit(previous)
+
+func terminate_flight() -> bool:
+	var active: Dictionary = data["active_flight"]
+	if active.is_empty():
+		return true
+	var previous := data.duplicate(true)
+	var id: String = active["id"]
+	if not data["settled"].has(id):
+		data["coins"] += int(active["coins"])
+		data["settled"][id] = true
+		var record := active.duplicate()
+		record["ruleset"] = Replay.EXPANDED_RULESET
+		record["outcome"] = "terminated"
+		var records: Array = data["records"]
+		records.push_front(record)
+		var count := 0
+		for i in range(records.size()):
+			if records[i].get("outcome") == "terminated":
+				count += 1
+				if count > 8:
+					records.remove_at(i)
+					break
+	if data["pending_continuation"].get("id") == id:
+		data["pending_continuation"] = {}
+	data["active_flight"] = {}
+	return commit(previous)
+
 func settle(id: String, score: int, coins: int, energy: int, assisted: bool, character_id: String, pets: Array, wave: int = 0, ticks: int = 0, evidence: Dictionary = {}, stats: Dictionary = {}) -> bool:
 	if id.is_empty() or score<0 or coins<0 or energy<0:
 		return false
@@ -149,10 +188,16 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	data["settled"][id] = true
 	# A local receipt is provisional. Never treat it as a server credit.
 	var revived:=int(stats.get("revives",0))>0
+	var tracked: bool = data["active_flight"].get("id") == id
+	var completed := not revived and str(stats.get("cause", "")) not in ["time", "victory", ""]
+	if tracked:
+		data["active_flight"] = {}
+		if completed:
+			data["ricochet_progress"] = mini(3, int(data["ricochet_progress"]) + 1)
 	var source_ruleset:=str(stats.get("recovered_ruleset",Replay.RULESET))
 	var boost := str(stats.get("practice_boost",""))
 	var current:=source_ruleset == Replay.RULESET or source_ruleset in Replay.LOCAL_ROSTER_RULESETS
-	if boost.is_empty() and not revived and current:
+	if boost.is_empty() and not revived and current and source_ruleset != Replay.EXPANDED_RULESET:
 		data["outbox"][id]={"id":id,"kind":"run_summary","ruleset":source_ruleset,"score":score,"coins":coins,"energy":energy,"assist":assisted,"character":character_id,"pets":pets.duplicate(),"wave":wave,"ticks":ticks,"status":"pending"}
 	if boost.is_empty() and not revived and current and bool(data["record_replay"]) and not evidence.is_empty():
 		data["last_replay"]=evidence.duplicate(true)
@@ -164,16 +209,17 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	if not boost.is_empty():
 		best_key = "boosted_best"
 	data[best_key] = maxi(int(data[best_key]), score)
-	data["runs"] = int(data["runs"]) + 1
+	if not tracked or completed:
+		data["runs"] = int(data["runs"]) + 1
 	if boost.is_empty() and not revived and current:
 		data["history"]=Intelligence.summarize(data["history"],wave,score,ticks,assisted,stats)
 	var records: Array=data["records"]
-	records.append({"score":score,"coins":coins,"wave":wave,"ticks":ticks,"character":character_id,"assist":assisted,"ruleset":source_ruleset,"revived":revived,"boost":boost})
+	records.append({"score":score,"coins":coins,"wave":wave,"ticks":ticks,"character":character_id,"assist":assisted,"ruleset":source_ruleset,"revived":revived,"boost":boost,"outcome":"revived" if revived else ("completed" if not tracked or completed else "ended")})
 	records.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return int(a["score"])>int(b["score"]))
 	var retained: Array=[]
 	var groups: Dictionary={}
 	for record in records:
-		var group:=str(record.get("ruleset","legacy"))+":"+str(bool(record["assist"]))+":"+str(bool(record.get("revived",false)))+":"+str(not str(record.get("boost","")).is_empty())
+		var group:=str(record.get("outcome","completed"))+":"+str(record.get("ruleset","legacy"))+":"+str(bool(record["assist"]))+":"+str(bool(record.get("revived",false)))+":"+str(not str(record.get("boost","")).is_empty())
 		if int(groups.get(group,0))<8:
 			groups[group]=int(groups.get(group,0))+1
 			retained.append(record)
@@ -183,7 +229,7 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	_add_total("kills",int(stats.get("kills",0)))
 	_add_total("flight_ticks",ticks)
 	_record_objectives(int(stats.get("now", Time.get_unix_time_from_system())),
-		{"runs":1,"formations":int(stats.get("formations",0)),"bosses":int(stats.get("bosses",0))})
+		{"runs":int(not tracked or completed),"formations":int(stats.get("formations",0)),"bosses":int(stats.get("bosses",0))})
 	var xp_factor := 2 if boost == "double_xp" else 1
 	data["xp"][character_id] = int(data["xp"].get(character_id,0)) + maxi(1, score / 10)*xp_factor
 	var earned_xp: int = (maxi(0,int(stats.get("kills",0)))+50*maxi(0,int(stats.get("bosses",0))))*xp_factor
@@ -571,7 +617,7 @@ func record_backup(scope: String,revision: int) -> bool:
 func restore_backup(scope: String, backup: Dictionary) -> bool:
 	var journal: Variant = backup.get("journal")
 	var revision: Variant = backup.get("revision")
-	if scope.is_empty() or not data["pending_continuation"].is_empty() or not _whole_number(revision,1,1000000000):
+	if scope.is_empty() or not data["active_flight"].is_empty() or not data["pending_continuation"].is_empty() or not _whole_number(revision,1,1000000000):
 		return false
 	if not str(data["backup_scope"]).is_empty() and data["backup_scope"]!=scope:
 		return false
@@ -1012,6 +1058,8 @@ func checkpoint_reward(id: String,attempt: String,revives: int) -> bool:
 	return commit(previous)
 
 func recover_pending_defeat() -> bool:
+	if not terminate_flight():
+		return false
 	var pending: Dictionary=data["pending_continuation"]
 	if pending.is_empty():
 		return true
@@ -1111,6 +1159,17 @@ func _valid_snapshot(snapshot: Dictionary) -> bool:
 				return false
 		for uid in snapshot["equipped_instances"]:
 			if not uid is String or (not uid.is_empty() and not units.has(uid)):
+				return false
+	if not _whole_number(snapshot.get("ricochet_progress",0),0,3):
+		return false
+	var active: Variant = snapshot.get("active_flight", {})
+	if not active is Dictionary:
+		return false
+	if not active.is_empty():
+		if not active.get("id") is String or str(active["id"]).is_empty() or not active.get("character") is String or not active.get("assist") is bool or not active.get("bonus_spent") is bool:
+			return false
+		for key in ["coins", "score", "wave", "ticks"]:
+			if not _whole_number(active.get(key),0,9007199254740991):
 				return false
 	var pending: Dictionary=snapshot.get("pending_continuation",{})
 	if not pending.is_empty():

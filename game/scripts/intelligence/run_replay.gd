@@ -6,7 +6,8 @@ const PRIOR_ROSTER_RULESET := "flight-0.10.0"
 const BALANCED_ROSTER_RULESET := "flight-0.10.1"
 const LAYERED_ROSTER_RULESET := "flight-0.10.2"
 const ROSTER_RULESET := "flight-0.10.3"
-const LOCAL_ROSTER_RULESETS := [PRIOR_ROSTER_RULESET, BALANCED_ROSTER_RULESET, LAYERED_ROSTER_RULESET, ROSTER_RULESET]
+const EXPANDED_RULESET := "flight-0.11.0"
+const LOCAL_ROSTER_RULESETS := [PRIOR_ROSTER_RULESET, BALANCED_ROSTER_RULESET, LAYERED_ROSTER_RULESET, ROSTER_RULESET, EXPANDED_RULESET]
 const MAX_TICKS: int = Combat.RANKED_TICKS
 const START := Vector2(240,700)
 var config: Dictionary = {}
@@ -14,6 +15,8 @@ var frames: Array = []
 var overflow: bool = false
 
 static func ruleset_for(world: RefCounted) -> String:
+	if world.expanded_flight:
+		return EXPANDED_RULESET
 	if world.continuous_roster:
 		return ROSTER_RULESET
 	if world.layered_roster:
@@ -26,6 +29,8 @@ func begin(seed_value: int, world: RefCounted) -> void:
 	config={"ruleset":ruleset_for(world),"seed":seed_value,"character":world.character_id,"pets":world.pet_ids.duplicate(),"stages":world.pet_stages.duplicate(),"damage":world.permanent_damage,"assist":world.assisted,"relief":world.assist_relief}
 	if world.raid_boss>=0:
 		config["raid_boss"]=world.raid_boss
+	if world.expanded_flight and world.bonus_eligible:
+		config["bonus_eligible"] = true
 	if world.ranked:
 		config["ranked"]=true
 	frames.clear()
@@ -56,7 +61,15 @@ static func verify(record: Dictionary) -> Dictionary:
 	if (ruleset != RULESET and not modern) or (modern and spec.get("ranked", false)) or inputs.size()>MAX_TICKS:
 		return {"ok":false,"reason":"ruleset_or_length"}
 	var world := Combat.new()
-	world.configure(str(spec.get("character","fairy")),spec.get("pets",[]),spec.get("stages",{}),int(spec.get("damage",0)),bool(spec.get("assist",false)),float(spec.get("relief",0.0)),int(spec.get("raid_boss",-1)),bool(spec.get("ranked",false)),modern,ruleset != PRIOR_ROSTER_RULESET,ruleset in [LAYERED_ROSTER_RULESET, ROSTER_RULESET],ruleset == ROSTER_RULESET)
+	var continuous: bool = ruleset in [ROSTER_RULESET, EXPANDED_RULESET]
+	var layered: bool = continuous or ruleset == LAYERED_ROSTER_RULESET
+	world.configure(str(spec.get("character","fairy")), spec.get("pets",[]), spec.get("stages",{}),
+		int(spec.get("damage",0)), bool(spec.get("assist",false)), float(spec.get("relief",0.0)),
+		int(spec.get("raid_boss",-1)), bool(spec.get("ranked",false)), modern, ruleset != PRIOR_ROSTER_RULESET,
+		layered, continuous, ruleset == EXPANDED_RULESET)
+	if not spec.get("bonus_eligible", false) is bool:
+		return {"ok":false,"reason":"bonus_eligibility"}
+	world.bonus_eligible = world.expanded_flight and world.raid_boss < 0 and bool(spec.get("bonus_eligible", false))
 	world.reset(int(spec.get("seed",0)))
 	var prev := START
 	for frame in inputs:

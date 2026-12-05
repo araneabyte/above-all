@@ -7,7 +7,7 @@ const STEPS := [
 	"Catch the gem",
 	"Pick up the shield",
 	"Move clear of the marked meteor lane",
-	"Collect the Meteor Rush token",
+	"Collect the Storm Rush token",
 	"Dodge the boss volley, then fly beneath the boss to land hits"
 ]
 

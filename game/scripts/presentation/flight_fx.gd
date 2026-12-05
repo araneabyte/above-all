@@ -1,6 +1,7 @@
 extends RefCounted
 # Original vector effects; animation is presentation-only and does not consume combat RNG.
-const COLORS := {"attack":"#a3e7a0","multi":"#ee9aba","magnet":"#a6b9ff","rush":"#ffd477","speed_rush":"#ff9b50","slow":"#a7ecff","blast":"#f7b4ff","shield":"#85efd1","coin":"#f6c85f","gem":"#c4a4ff","gem20":"#ff9991","gem40":"#7de8e1","energy":"#8bbef8","star":"#ffe28b","grace":"#c7f9ff"}
+const Art = preload("res://scripts/presentation/fantasy_art.gd")
+const COLORS := {"attack":"#a3e7a0","multi":"#ee9aba","magnet":"#a6b9ff","rush":"#72E9FD","speed_rush":"#72E9FD","barrage":"#D0A6FF","judgment":"#FFF3BD","ricochet":"#9DEB9D","slow":"#a7ecff","blast":"#f7b4ff","shield":"#85efd1","coin":"#f6c85f","gem":"#c4a4ff","gem20":"#ff9991","gem40":"#7de8e1","energy":"#8bbef8","star":"#ffe28b","grace":"#c7f9ff"}
 static func tint(id: String) -> Color:
 	return Color(COLORS.get(id,"#d9ecff"))
 
@@ -23,10 +24,26 @@ static func pickup(canvas: Node2D,p: Vector2,id: String,ticks: int) -> void:
 	if id in ["gem","gem20","gem40","energy","star"]:
 		canvas.draw_colored_polygon(diamond,color)
 		canvas.draw_line(p+Vector2(0,-12),p+Vector2(0,12),Color.WHITE,1,true)
-	elif id in ["rush","speed_rush"]:
-		for i in range(2):
-			var y:=float(i)*9-4
-			canvas.draw_polyline(PackedVector2Array([p+Vector2(-9,y+4),p+Vector2(0,y-4),p+Vector2(9,y+4)]),color,3,true)
+	elif id in ["rush", "speed_rush", "blast", "barrage", "judgment", "ricochet"]:
+		var ink := Color("#223451")
+		canvas.draw_circle(p, 13.0, ink, true, -1, true)
+		canvas.draw_circle(p, 10.5, color, true, -1, true)
+		match id:
+			"rush", "speed_rush":
+				canvas.draw_polyline(PackedVector2Array([p + Vector2(3,-9), p + Vector2(-4,1),
+					p + Vector2(3,1), p + Vector2(-2,9)]), ink, 2.5, true)
+				canvas.draw_arc(p, 15, -0.1, 2.3, 20, Color("#C6F9FF"), 2, true)
+			"blast":
+				canvas.draw_line(p - Vector2(0,12), p + Vector2(0,12), Color.WHITE, 3, true)
+			"barrage":
+				for side in [-1, 0, 1]:
+					canvas.draw_line(p + Vector2(0,7), p + Vector2(side * 8,-7), ink, 2, true)
+			"judgment":
+				Art.glint(canvas, p, 8, ink)
+			"ricochet":
+				canvas.draw_polyline(PackedVector2Array([p + Vector2(-8,5), p + Vector2(-3,-5),
+					p + Vector2(3,4), p + Vector2(8,-5)]), ink, 2.5, true)
+
 	elif id=="attack":
 		canvas.draw_line(p+Vector2(0,-9),p+Vector2(0,9),color,4,true)
 		canvas.draw_line(p+Vector2(-9,0),p+Vector2(9,0),color,4,true)
@@ -51,7 +68,7 @@ static func aura(canvas: Node2D,p: Vector2,kind: String,ticks: int) -> void:
 	var phase:=float(ticks%60)/60.0
 	if kind in ["rush","speed_rush"]:
 		canvas.draw_circle(p, 50, Color(color, 0.16), true, -1, true)
-		canvas.draw_arc(p, 49, -PI * 0.5 - 1.18, -PI * 0.5 + 1.18, 32, Color("#FFF2B8", 0.87), 3, true)
+		canvas.draw_arc(p, 49, -PI * 0.5 - 1.18, -PI * 0.5 + 1.18, 32, Color("#D5FCFF", 0.87), 3, true)
 		for side in [-1.0, 1.0]:
 			var edge := p + Vector2(side * 44, -4)
 			var stream := PackedVector2Array([edge, p + Vector2(side * 41, 34), p + Vector2(side * 23, 62 + phase * 17)])
@@ -111,3 +128,14 @@ static func dash_weapon(canvas: CanvasItem,p: Vector2,id: String,color: Color,ra
 	canvas.draw_line(hilt,tip,Color(color,0.42),13,true)
 	canvas.draw_line(hilt,tip,Color("#fff1c9"),7 if machine else 3,true)
 	canvas.draw_circle(tip,6 if machine else 4,Color("#fff7e5"))
+
+static func barrage(canvas: CanvasItem, origin: Vector2, age: int, motion: bool) -> void:
+	var color := tint("barrage")
+	var points := PackedVector2Array([origin, Vector2(0,0), Vector2(480,0)])
+	if origin.y > 1:
+		canvas.draw_polygon(points, PackedColorArray([Color(color,0.22), Color(color,0.08), Color(color,0.08)]))
+	for lane in range(9):
+		var tip := Vector2(lane * 60, 0)
+		var progress := fposmod(age * 0.072 + lane * 0.21, 1.0) if motion else 0.52
+		var start := origin.lerp(tip, progress)
+		canvas.draw_line(start, start.move_toward(tip, 60), Color(color,0.72), 3, true)

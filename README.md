@@ -13,7 +13,7 @@ On macOS, use `/Applications/Godot.app/Contents/MacOS/Godot` if Godot is outside
 - Drag to steer. Your crew fires automatically. Use Skill or Space when your character’s ability is charged.
 - Fly in Free Flight or Assist. Both have local records. Your crew, coins, upgrades, incubator, expeditions, and milestones work without signing in.
 - Open **Quests → Boss trials** or **Raids → Choose a boss** to practice any of the 15 original encounters. Trials save best damage and clears in their own records.
-- Local flights and trials use `flight-0.10.3`. The verifier also accepts `flight-0.10.0`, `flight-0.10.1` and `flight-0.10.2` replays. Online flights and the existing eight verified raid slots use `flight-0.9.2` and a separate server wallet.
+- Local flights and boss trials use `flight-0.11.0`. The verifier still accepts `flight-0.10.0` through `flight-0.10.3`. Online flights and the eight verified raid slots use `flight-0.9.2` and a separate server wallet. See [flight rules and power-ups](docs/FLIGHT_011_RULES.md).
 
 ## Develop
 
@@ -34,7 +34,7 @@ Run `bash tools/test_all.sh` for the consolidated smoke suites or `python3 tools
 
 ## Guest play and online setup
 
-Continue as Guest to play offline. Choose Play for the first-flight lesson, or replay training from Settings. The device journal stores your crew, coins, records, profile picture and settings. The server maintains a separate competitive wallet. Signing in leaves the device journal available, and manual practice uploads never credit the server wallet.
+Continue as Guest to play offline. Drag on Home to start the first-flight lesson, or replay training from Settings. The device journal stores your crew, coins, records, profile picture and settings. The server maintains a separate competitive wallet. Signing in leaves the device journal available, and manual practice uploads never credit the server wallet.
 
 Characters opens the equipped Guardian and offers a separate Companion showcase and collection. Earned coins buy and upgrade Guardians. Open Mystic Fruits in Inventory to discover companions, using the same saved fruit counts and companion odds. The staging Store uses Gems for pets, pet skins and additional fruits, and Raid Tokens for single-use practice boosts. Promotional codes are entered under Settings after sign-in.
 

@@ -8,7 +8,7 @@ const FRAME_COUNT := 4
 const DROP_ART := {
 	"pickup_coin":"coin", "pickup_gem":"gem_green", "pickup_gem20":"gem_blue", "pickup_gem40":"gem_purple",
 	"pickup_attack":"clover", "pickup_multi":"mushroom", "pickup_magnet":"magnet",
-	"pickup_rush":"meteor", "pickup_speed_rush":"meteor", "pickup_slow":"freeze", "pickup_blast":"kaboom",
+	"pickup_slow":"freeze",
 	"pickup_shield":"shield", "pickup_star":"star", "pickup_energy":"diamond",
 	"enemy_chest":"treasure_chest"
 }

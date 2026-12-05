@@ -122,8 +122,39 @@ var warnings: Array[Dictionary] = []
 var meteors: Array[Dictionary] = []
 var drops: Array[Dictionary] = []
 
+const BARRAGE_TICKS := 180
+const BARRAGE_CAP := 13
+const BONUS_TICKS := 480
+const BONUS_CADENCE := 48
+const BONUS_ROW := 4
+const BONUS_COIN := 2
+const BONUS_FIRST_WAVE := 3
+const SPECIAL_DROP_ROLL := 32
+const SPECIAL_KEYS := ["barrage", "judgment", "ricochet"]
+
+var expanded_flight := false
+var bonus_eligible := false
+var bonus_spent := false
+var bonus_offered := false
+var bonus_chain: Array[Vector2] = []
+var barrage_damage := 0
+var power_hits: Array[Dictionary] = []
+var boss_order: Array[int] = []
+var rotation_rng := RandomNumberGenerator.new()
+var special_rng := RandomNumberGenerator.new()
+
 func reset(seed_value: int) -> void:
 	practice_boost = ""
+	bonus_spent = false
+	bonus_offered = false
+	bonus_chain.clear()
+	power_hits.clear()
+	barrage_damage = 0
+	boss_order.clear()
+	if expanded_flight:
+		rotation_rng.seed = seed_value ^ 0x73D28A
+		special_rng.seed = seed_value ^ 0x89B275
+		_shuffle_bosses()
 	boost_revived = false
 	lab_attack.clear()
 	rng.seed = seed_value
@@ -247,6 +278,13 @@ func spawn_row() -> void:
 			e["attack_at"] = ticks + 128 + lane*15
 		e["radius"]=(25.0 if kind=="armored" else (17.0 if kind=="shadow" else 20.0))*float(lab_tuning.get("enemy_scale",1.0))
 	formation_kills.erase(wave-12)
+	if expanded_flight and raid_boss < 0 and wave >= BONUS_FIRST_WAVE:
+		if bonus_eligible and not bonus_offered:
+			bonus_offered = true
+			spawn_drop(Vector2(last_player.x, 420), 1, "ricochet")
+		elif special_rng.randi_range(1, SPECIAL_DROP_ROLL) == 1:
+			spawn_drop(Vector2(special_rng.randf_range(48, WIDTH - 48), 290), 1,
+				"barrage" if special_rng.randi_range(0, 1) == 0 else "judgment")
 
 func warn_meteor(x: float, track: bool = false, speed: float = 490.0) -> void:
 	warnings.append({"x":clampf(x,35.0,WIDTH-35.0),"remaining":WARNING_TICKS,"tracking":track,"speed":speed})
@@ -257,12 +295,14 @@ func spawn_meteor(x: float, speed: float = 490.0) -> void:
 func spawn_drop(p: Vector2, value: int, kind: String = "coin", drift: Vector2 = Vector2.ZERO) -> void:
 	if kind in ["rush", "speed_rush"] and not rush_available():
 		return
+	if kind in SPECIAL_KEYS and (not expanded_flight or (kind != "barrage" and boss_encounter())):
+		return
 	var drop := {"pos":p,"value":maxi(1,value),"kind":kind,"drift":drift,"born":ticks}
 	if GEM_DROPS.has(kind):
 		drop["pose"] = visual_rng.randi_range(0, 2)
 	drops.append(drop)
 
-func configure(id: String, pets: Array, stages: Dictionary, damage: int, assist: bool, relief: float = 0.2, raid_slot: int = -1, ranked_flight: bool = false, use_original_roster: bool = false, use_roster_balance: bool = true, use_layered_attacks: bool = true, use_continuous_flight: bool = true) -> void:
+func configure(id: String, pets: Array, stages: Dictionary, damage: int, assist: bool, relief: float = 0.2, raid_slot: int = -1, ranked_flight: bool = false, use_original_roster: bool = false, use_roster_balance: bool = true, use_layered_attacks: bool = true, use_continuous_flight: bool = true, use_expanded_flight: bool = false) -> void:
 	character_id = id
 	pet_ids = pets.duplicate()
 	pet_stages = stages.duplicate()
@@ -272,6 +312,8 @@ func configure(id: String, pets: Array, stages: Dictionary, damage: int, assist:
 	balanced_roster = original_roster and use_roster_balance
 	layered_roster = balanced_roster and use_layered_attacks
 	continuous_roster = layered_roster and use_continuous_flight
+	expanded_flight = continuous_roster and use_expanded_flight
+	bonus_eligible = false
 	var count := OriginalBosses.ROSTER.size() if original_roster else Catalog.BOSSES.size()
 	raid_boss=raid_slot if raid_slot>=0 and raid_slot<count else -1
 	ranked=ranked_flight
@@ -292,18 +334,37 @@ func rushing() -> bool:
 	return active("rush") or active("speed_rush")
 
 func rush_available() -> bool:
-	return not continuous_roster or (ticks >= rush_resume_tick and boss_alert == 0 and boss_entry == 0 and boss_phase_shift == 0 and boss_recovery == 0 and boss.is_empty())
+	return (not continuous_roster or (ticks >= rush_resume_tick and not boss_encounter())) and (
+		not expanded_flight or not (active("blast") or active("barrage") or active("ricochet")))
+
+func boss_encounter() -> bool:
+	return boss_alert > 0 or boss_entry > 0 or boss_phase_shift > 0 or boss_recovery > 0 or not boss.is_empty()
+
+func can_collect_power(kind: String) -> bool:
+	match kind:
+		"rush", "speed_rush": return rush_available()
+		"blast", "barrage":
+			return not (rushing() or active("blast") or active("barrage") or active("ricochet"))
+		"judgment": return not boss_encounter() and not active("ricochet")
+		"ricochet":
+			return bonus_eligible and not bonus_spent and not boss_encounter() and not (
+				rushing() or active("blast") or active("barrage"))
+	return true
 
 func unrestricted_steering_speed() -> float:
 	return (RUSH_STEER_SPEED if rushing() else STEER_SPEED) * (1.0 + float(lab_tuning.get("bird_speed",5))*0.01 if pet_ids.has("bird") else 1.0)
 
 func steering_speed() -> float:
+	if active("barrage"):
+		return 0.0
 	var base := unrestricted_steering_speed()
 	if not original_roster or rushing():
 		return base
 	return 0.0 if active("boss_stun") else base * RosterAttack.movement_factor(boss, last_player)
 
 func drift_position(origin: Vector2) -> Vector2:
+	if active("barrage"):
+		return origin
 	return RosterAttack.drift(boss, origin, balanced_roster) if original_roster and not rushing() else origin
 
 func move_guardian(origin: Vector2, target: Vector2, delta: float) -> Vector2:
@@ -318,7 +379,21 @@ func invulnerable() -> bool:
 	return rushing() or active("blast") or active("grace")
 
 func apply_boost(kind: String) -> void:
+	if expanded_flight and not can_collect_power(kind):
+		return
 	match kind:
+		"barrage":
+			if expanded_flight:
+				barrage_damage = 0
+				effects["barrage"] = BARRAGE_TICKS
+		"judgment":
+			if expanded_flight:
+				_special_strikes(true)
+		"ricochet":
+			if expanded_flight:
+				bonus_spent = true
+				effects["ricochet"] = BONUS_TICKS
+				bonus_chain.clear()
 		"attack":
 			attack_level = mini(70, attack_level + 1)
 		"multi","magnet","slow","shield":
@@ -392,24 +467,31 @@ func _blast_sweep(player: Vector2,boss_hit: int) -> void:
 	if not boss.is_empty() and (not original_roster or boss_targetable()) and _beam_hits(boss["pos"],float(boss["radius"]),player):
 		_damage_boss(boss_hit)
 
-func activate_skill() -> void:
+func skill_available() -> bool:
 	if charge < 10 or defeated:
+		return false
+	match character_id:
+		"ascendant":
+			return rush_available()
+		"rebound":
+			return blade.is_empty() and (not expanded_flight or not (
+				active("barrage") or active("ricochet") or active("blast") or rushing()))
+		"echo", "glacier":
+			return true
+	return false
+
+func activate_skill() -> void:
+	if not skill_available():
 		return
 	match character_id:
 		"ascendant":
-			if not rush_available():
-				return
 			apply_boost("rush")
 		"echo":
 			effects["echo"] = 360
 		"glacier":
 			apply_boost("slow")
 		"rebound":
-			if not blade.is_empty():
-				return
 			blade = {"pos":Vector2.ZERO,"age":0}
-		_:
-			return
 	charge = 0
 
 static func companion_position(player: Vector2,slot: int, fixed_formation: bool = false) -> Vector2:
@@ -428,6 +510,10 @@ func step(player: Vector2) -> void:
 	var travel := player.distance_to(previous_player)
 	last_player=player
 	ticks += 1
+	if expanded_flight:
+		power_hits.clear()
+	var bonus_ending := int(effects.get("ricochet", 0)) == 1
+	var barrage_firing := active("barrage")
 	if pet_ids.has("bird") and travel >= 20.0:
 		_mark_bird_wind()
 	if (raid_boss>=0 and ticks>=RAID_TICKS and boss_recovery==0) or (ranked and ticks>=RANKED_TICKS):
@@ -436,13 +522,19 @@ func step(player: Vector2) -> void:
 		return
 	for key in effects.keys():
 		effects[key] = maxi(0,int(effects[key])-1)
+	if bonus_ending:
+		_finish_bonus()
 	if boss_alert>0 or boss_entry>0 or boss_recovery>0:
-		_step_boss_transition(player)
+		_step_boss_transition(player, barrage_firing)
+		if barrage_firing and int(effects.get("barrage", 0)) % 6 == 0:
+			_special_strikes(false)
 		return
-	var row_due:=ticks>=next_row_tick or (rushing() and ticks>=Tuning.FIRST_ROW_TICK and ticks-last_row_tick>=RUSH_ROW_INTERVAL)
+	var row_due := not active("ricochet") and (ticks>=next_row_tick or (rushing() and ticks>=Tuning.FIRST_ROW_TICK and ticks-last_row_tick>=RUSH_ROW_INTERVAL))
 	if boss.is_empty() and wave>=next_boss_wave and row_due:
 		_begin_boss_alert()
-		_step_boss_transition(player)
+		_step_boss_transition(player, barrage_firing)
+		if barrage_firing and int(effects.get("barrage", 0)) % 6 == 0:
+			_special_strikes(false)
 		return
 	if continuous_roster and festival_stars >= 5 and rush_available():
 		festival_stars = 0
@@ -450,8 +542,11 @@ func step(player: Vector2) -> void:
 	# No normal Guardian or companion attacks during dash.
 	if not rushing():
 		_advance_companions(player)
-		fire_guardian(player)
-		fire_companions(player)
+		if not barrage_firing:
+			fire_guardian(player)
+		fire_companions(player, not active("ricochet"))
+	if active("ricochet"):
+		_step_bonus()
 	if boss.is_empty() and row_due:
 		spawn_row()
 	if ticks>=next_meteor_tick and boss.is_empty():
@@ -462,6 +557,8 @@ func step(player: Vector2) -> void:
 		next_meteor_tick=ticks+(maxi(282,432-bosses_defeated*12) if balanced_roster else Tuning.meteor_interval(bosses_defeated))
 	_move_entities(player, previous_player)
 	_update_boss(player)
+	if barrage_firing and int(effects.get("barrage", 0)) % 6 == 0:
+		_special_strikes(false)
 	_update_zones()
 	_update_blade(player)
 	_resolve_shots()
@@ -672,7 +769,7 @@ func _move_entities(player: Vector2, previous_player: Vector2 = Vector2.INF) -> 
 			if int(e["hp"])<=0:
 				_kill_enemy(i,e["kind"]=="bomb")
 				continue
-		if e["kind"] in ["fire","toxic","ice"] and p.y>110 and p.y<player.y-100:
+		if not expanded_flight and e["kind"] in ["fire","toxic","ice"] and p.y>110 and p.y<player.y-100:
 			if bool(e.get("staggered",false)):
 				if not e.has("aim") and ticks>=int(e["attack_at"]):
 					e["aim"] = player
@@ -769,6 +866,8 @@ func _move_drops(player: Vector2) -> void:
 		drops[i]["drift"]=drift.move_toward(Vector2.ZERO,640.0*DT)
 		if radius>0 and p.distance_squared_to(player)<radius*radius:
 			p=p.move_toward(player,attraction*DT)
+		if drops[i]["kind"] == "bonus_coin":
+			p.y = minf(p.y, HEIGHT - 22.0)
 		drops[i]["pos"] = p
 		if p.y > HEIGHT+15:
 			drops.remove_at(i)
@@ -787,7 +886,23 @@ func boss_spec(slot: int) -> Dictionary:
 	return OriginalBosses.at(slot) if original_roster else Catalog.BOSSES[posmod(slot,Catalog.BOSSES.size())]
 
 func _boss_slot() -> int:
-	return raid_boss if raid_boss>=0 else boss_count % (OriginalBosses.ROSTER.size() if original_roster else Catalog.BOSSES.size())
+	if raid_boss >= 0:
+		return raid_boss
+	if expanded_flight:
+		return boss_order[boss_count % boss_order.size()]
+	return boss_count % (OriginalBosses.ROSTER.size() if original_roster else Catalog.BOSSES.size())
+
+func _shuffle_bosses(previous: int = -1) -> void:
+	boss_order.assign(range(OriginalBosses.ROSTER.size()))
+	for i in range(boss_order.size() - 1, 0, -1):
+		var j := rotation_rng.randi_range(0, i)
+		var slot := boss_order[i]
+		boss_order[i] = boss_order[j]
+		boss_order[j] = slot
+	if boss_order[0] == previous:
+		var j := rotation_rng.randi_range(1, boss_order.size() - 1)
+		boss_order[0] = boss_order[j]
+		boss_order[j] = previous
 
 func boss_targetable() -> bool:
 	if boss.is_empty() or boss_entry > 0 or bool(boss.get("split_active", false)):
@@ -808,7 +923,7 @@ func _begin_boss_alert() -> void:
 	meteors.clear()
 	zones.clear()
 
-func _step_boss_transition(player: Vector2) -> void:
+func _step_boss_transition(player: Vector2, barrage_firing: bool = false) -> void:
 	# Continue firing during cinematic beats with target acquisition disabled.
 	if continuous_roster:
 		_advance_companions(player)
@@ -869,6 +984,8 @@ func _step_boss_transition(player: Vector2) -> void:
 func _spawn_boss(with_entrance: bool = false) -> void:
 	var spec := boss_spec(_boss_slot())
 	boss_count += 1
+	if expanded_flight and raid_boss < 0 and boss_count % boss_order.size() == 0:
+		_shuffle_bosses(boss_order.back())
 	boss_ticks = 0
 	cinematic_boss=with_entrance
 	boss_entry=int(lab_tuning.get("entrance_ticks",BOSS_ENTRY_TICKS)) if with_entrance else 0
@@ -1315,6 +1432,14 @@ func _kill_enemy(index: int, cleared: bool = false) -> void:
 		return
 	var p: Vector2 = e["pos"]
 	var kind := str(e["kind"])
+	if kind == "bonus":
+		if capture_visuals and defeated_enemies.size() < 48:
+			defeated_enemies.append({"kind":kind, "pos":p, "radius":e["radius"], "reward":false})
+		spawn_drop(p, BONUS_COIN, "bonus_coin")
+		enemies.remove_at(index)
+		if not cleared and bonus_chain.is_empty():
+			bonus_chain.append(p)
+		return
 	if kind=="fragment" and e.has("branch_budget"):
 		_hit_fragment(index,int(e["hp"]))
 		return
@@ -1607,20 +1732,97 @@ func _collect_drops(player: Vector2) -> void:
 		var p: Vector2 = drops[i]["pos"]
 		if p.distance_squared_to(player) <= pow(float(lab_tuning.get("pickup_radius",PLAYER_RADIUS+10.0)),2):
 			var kind := str(drops[i].get("kind","coin"))
-			if kind in ["rush", "speed_rush"] and not rush_available():
+			if (expanded_flight and not can_collect_power(kind)) or (
+				not expanded_flight and kind in ["rush", "speed_rush"] and not rush_available()):
 				continue
 			pickup_serial+=1
 			last_pickup=kind
 			last_pickup_pos=p
-			if kind == "coin":
+			if kind in ["coin", "bonus_coin"]:
 				var value: int = drops[i]["value"]
-				coins += value * (2 if character_id == "treasurer" else 1)
-				score += value
-				charge = mini(10,charge+1)
+				coins += value * (2 if kind == "coin" and character_id == "treasurer" else 1)
+				if kind == "coin":
+					score += value
+					charge = mini(10,charge+1)
 				drops.remove_at(i)
 			else:
 				drops.remove_at(i)
 				apply_boost(kind)
+
+func _power_hit(kind: String, origin: Vector2, point: Vector2) -> void:
+	if capture_visuals and power_hits.size() < 48:
+		power_hits.append({"kind":kind, "from":origin, "point":point})
+
+func _special_strikes(judgment: bool) -> void:
+	var kind := "judgment" if judgment else "barrage"
+	for i in range(enemies.size() - 1, -1, -1):
+		var enemy := enemies[i]
+		if enemy["kind"] in ["fragment", "bonus"] or not _enemy_targetable(enemy):
+			continue
+		if judgment and enemy.has("spirit_slot"):
+			continue
+		var point: Vector2 = enemy["pos"]
+		_power_hit(kind, Vector2(point.x, 0) if judgment else last_player, point)
+		_kill_enemy(i, true)
+	if judgment or not boss_targetable():
+		return
+	var point: Vector2 = boss["pos"]
+	var cap := int(boss["max_hp"]) * BARRAGE_CAP / 100
+	var remaining := cap - barrage_damage
+	if remaining <= 0 or point.y >= last_player.y:
+		return
+	# Sample the same upward fan drawn at the fixed firing origin.
+	for lane in range(9):
+		var tip := Vector2(lane * WIDTH / 8.0, 0)
+		var nearest := Geometry2D.get_closest_point_to_segment(point, last_player, tip)
+		if nearest.distance_to(point) > float(boss["radius"]):
+			continue
+		var before := boss_damage
+		_damage_boss(mini(remaining, maxi(1, ceili(cap / 12.0))))
+		barrage_damage += boss_damage - before
+		if boss_damage > before:
+			_power_hit(kind, last_player, point)
+		break
+
+func _step_bonus() -> void:
+	var age := BONUS_TICKS - int(effects["ricochet"])
+	if age % BONUS_CADENCE == 1:
+		for lane in range(BONUS_ROW):
+			var shift := 47.0 if (age / BONUS_CADENCE) % 2 == 0 else -47.0
+			var x := clampf((lane + 0.5) * WIDTH / BONUS_ROW + shift, 34.0, WIDTH - 34.0)
+			spawn_enemy(Vector2(x, 80.0 + lane * 26.0), 1, 145.0, false, "bonus")
+	if age % 10 != 0 or bonus_chain.is_empty():
+		return
+	var origin := bonus_chain.back() as Vector2
+	var nearest := -1
+	var distance := 185.0 * 185.0
+	for i in range(enemies.size()):
+		var enemy := enemies[i]
+		if enemy["kind"] != "bonus" or not _enemy_targetable(enemy):
+			continue
+		var candidate := origin.distance_squared_to(enemy["pos"])
+		if candidate < distance:
+			distance = candidate
+			nearest = i
+	if nearest < 0:
+		bonus_chain.clear()
+		return
+	var target: Vector2 = enemies[nearest]["pos"]
+	_power_hit("ricochet", origin, target)
+	_kill_enemy(nearest, true)
+	bonus_chain.append(target)
+	if bonus_chain.size() >= 4:
+		bonus_chain.clear()
+
+func _finish_bonus() -> void:
+	bonus_chain.clear()
+	for i in range(enemies.size() - 1, -1, -1):
+		if enemies[i]["kind"] == "bonus":
+			enemies.remove_at(i)
+	for i in range(drops.size() - 1, -1, -1):
+		if drops[i]["kind"] == "bonus_coin":
+			coins += int(drops[i]["value"])
+			drops.remove_at(i)
 
 func _update_zones() -> void:
 	for i in range(zones.size()-1,-1,-1):

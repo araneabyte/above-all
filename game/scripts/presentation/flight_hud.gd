@@ -31,7 +31,7 @@ func sync(world: RefCounted, previous_best: int, seconds: int = -1) -> void:
 		var active: bool = not world.blade.is_empty() if effect == "blade" else world.active(effect)
 		next_state = "Active" if active else ("Charging" if next_fill > 0 else "Depleted")
 		if next_fill == 10 and not active:
-			next_state = "Stored" if effect == "rush" and not world.rush_available() else "Ready"
+			next_state = "Ready" if world.skill_available() else "Stored"
 	if best == next_best and coins == next_coins and remaining_seconds == seconds and skill_fill == next_fill and skill_state == next_state:
 		return
 	skill_fill = next_fill

@@ -216,8 +216,11 @@ static func telegraph(canvas: CanvasItem, bank: RefCounted, unit: Dictionary, bo
 		var damaging := active and Attack.harmful(id, local_age)
 		var point: Vector2 = region["point"]
 		var radius: float = region["radius"]
-		var edge := Color(tint.darkened(0.38), 0.79)
-		var fill := Color(tint, 0.30 if damaging else (0.22 if active else 0.13))
+		var tracking := state == "track"
+		var edge := Color("#FFAE9D") if tracking else Color("#FFF1DD")
+		var red := Color("#F2384B")
+		var fill := Color(red, 0.42 if damaging else (0.14 if tracking else 0.27))
+		_danger_outline(canvas, region, fill, edge, tracking, 4.0 if damaging else 2.5)
 		if id == "toxic_toad" and active and age < 20:
 			var from: Vector2 = region.get("from", special["from"])
 			var prog := clampf(age / 20.0,0.0,1.0)
@@ -227,8 +230,6 @@ static func telegraph(canvas: CanvasItem, bank: RefCounted, unit: Dictionary, bo
 			continue
 		match region["shape"]:
 			"disc":
-				canvas.draw_circle(point, radius, fill, true, -1, true)
-				canvas.draw_arc(point, radius, 0, TAU, 44, edge, 3 if damaging else 2, true)
 				if id == "octopus" and active and local_age >= 0 and region.has("from"):
 					var from: Vector2 = region["from"]
 					var tip := from.lerp(point, smoothstep(0.0, 3.0, local_age))
@@ -250,7 +251,6 @@ static func telegraph(canvas: CanvasItem, bank: RefCounted, unit: Dictionary, bo
 			"path":
 				var from: Vector2 = region["from"]
 				var tip: Vector2 = point
-				canvas.draw_line(from, tip, fill, radius*2, true)
 				if damaging:
 					if id == "tortoise" and not bank.paint_exact(canvas, "boss_tortoise_neck", "attack", age,
 							(from+tip)*0.5, Vector2(52,tip.distance_to(from)), Color.WHITE,
@@ -263,10 +263,6 @@ static func telegraph(canvas: CanvasItem, bank: RefCounted, unit: Dictionary, bo
 					canvas.draw_dashed_line(from, tip, edge, 3, 12, true)
 					Art.diamond(canvas, point, 9, edge)
 			"lane":
-				var lane := Rect2(point - Vector2(radius,0), Vector2(radius*2, maxf(1.0,854-point.y)))
-				Art.wash(canvas, lane, fill, Color(tint,0.36 if damaging else 0.16))
-				for edge_x in [lane.position.x,lane.end.x]:
-					canvas.draw_dashed_line(Vector2(edge_x,point.y),Vector2(edge_x,854),edge,2,10,true)
 				if damaging:
 					for i in range(5):
 						var y := point.y + 42 + fposmod(i*108.0+(age*10 if motion else 0.0),maxf(1.0,812-point.y))
@@ -276,14 +272,47 @@ static func telegraph(canvas: CanvasItem, bank: RefCounted, unit: Dictionary, bo
 							tip+Vector2(16,-2),tip+Vector2(1,21),tip+Vector2(-12,6)], Color(tint,0.80))
 						_poly(canvas, [tip+Vector2(-7,-17),tip+Vector2(9,-11),tip+Vector2(8,1),
 							tip+Vector2(1,13)], Color("#F5B76C"))
-			"cone":
-				var from: Vector2 = region["from"]
-				var dir := from.direction_to(point)
-				var left := from+dir.rotated(-radius)*570
-				var right := from+dir.rotated(radius)*570
-				_poly(canvas, [from,left,right], fill)
-				canvas.draw_dashed_line(from,left,edge,2,12,true)
-				canvas.draw_dashed_line(from,right,edge,2,12,true)
+
+static func _danger_outline(canvas: CanvasItem, region: Dictionary, fill: Color, edge: Color, tracking: bool, width: float) -> void:
+	var point: Vector2 = region["point"]
+	var radius: float = region["radius"]
+	var ink := Color("#421523", 0.93)
+	var outline := PackedVector2Array()
+	match region["shape"]:
+		"disc":
+			canvas.draw_circle(point, radius, fill, true, -1, true)
+			for i in range(49):
+				outline.append(point + Vector2.from_angle(i * TAU / 48.0) * radius)
+		"path":
+			var origin: Vector2 = region["from"]
+			var axis := origin.direction_to(point).angle()
+			for i in range(13):
+				outline.append(point + Vector2.from_angle(axis - PI * 0.5 + i * PI / 12.0) * radius)
+			for i in range(13):
+				outline.append(origin + Vector2.from_angle(axis + PI * 0.5 + i * PI / 12.0) * radius)
+		"lane":
+			outline = PackedVector2Array([point + Vector2(-radius,0), point + Vector2(radius,0),
+				Vector2(point.x + radius,854), Vector2(point.x - radius,854)])
+		"cone":
+			var origin: Vector2 = region["from"]
+			var side := origin.direction_to(point).orthogonal() * origin.distance_to(point) * tan(radius)
+			outline = PackedVector2Array([origin, point + side, point - side])
+	if outline.size() < 3:
+		return
+	if region["shape"] != "disc":
+		canvas.draw_colored_polygon(outline, fill)
+		outline.append(outline[0])
+	canvas.draw_polyline(outline, ink, width + 3.0, true)
+	if tracking:
+		for i in range(outline.size() - 1):
+			if region["shape"] == "disc" and i % 4 >= 2:
+				continue
+			if region["shape"] == "disc":
+				canvas.draw_line(outline[i], outline[i + 1], edge, width, true)
+			else:
+				canvas.draw_dashed_line(outline[i], outline[i + 1], edge, width, 10, true)
+	else:
+		canvas.draw_polyline(outline, edge, width, true)
 
 static func foreground_attack(canvas: CanvasItem, unit: Dictionary) -> void:
 	var special: Dictionary = unit["special"]

@@ -25,14 +25,6 @@ mouse_filter = 2
 theme_override_font_sizes/font_size = 16
 text = "THE SKY IS YOURS"
 
-[node name="PauseButton" type="Button" parent="HUD"]
-offset_left = 366.0
-offset_top = 18.0
-offset_right = 460.0
-offset_bottom = 65.0
-text = "Pause"
-disabled = true
-
 [node name="ActionButton" type="Button" parent="HUD"]
 offset_left = 130.0
 offset_top = 379.0

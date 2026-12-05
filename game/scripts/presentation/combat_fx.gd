@@ -18,6 +18,10 @@ func enemy_defeat(event: Dictionary) -> void:
 	var tint:=Color("#ffdc83") if bool(event["reward"]) else Color("#d8a7ef")
 	items.append({"pos":event["pos"],"color":tint,"radius":float(event["radius"]),"age":0,"kind":"enemy_defeat","object":"enemy_"+str(event["kind"])})
 
+func power_hit(event: Dictionary, color: Color) -> void:
+	emit(event["point"], color, 28, event["kind"])
+	items.back()["from"] = event["from"]
+
 func advance() -> void:
 	for i in range(items.size()-1,-1,-1):
 		items[i]["age"]=int(items[i]["age"])+1
@@ -29,6 +33,15 @@ func paint(canvas: Node2D,bank: RefCounted) -> void:
 		var t:=float(item["age"])/24.0
 		var c: Color=item["color"]
 		c.a=(1.0-t)*0.65
+		if item.has("from"):
+			var fade := maxf(0.0, 1.0 - 2.1 * t)
+			if fade > 0:
+				var from: Vector2 = item["from"]
+				var point: Vector2 = item["pos"]
+				canvas.draw_line(from, point, Color(c, fade * 0.34), 12, true)
+				canvas.draw_line(from, point, Color("#FFF4FF", fade * 0.84), 3, true)
+				Art.glint(canvas, point, 12 * fade, Color(c, fade))
+			continue
 		if item.has("object"):
 			_paint_enemy(canvas,bank,item,t,c)
 			continue

@@ -1,6 +1,6 @@
 extends RefCounted
 
-enum Phase { READY, RUNNING, PAUSED, DEFEATED, DEFEAT_PENDING }
+enum Phase { READY, RUNNING, DEFEATED, DEFEAT_PENDING }
 
 var phase: Phase = Phase.READY
 var seed_value: int = 1
@@ -14,12 +14,6 @@ func start(new_seed: int) -> void:
 func advance() -> void:
 	if phase == Phase.RUNNING:
 		ticks += 1
-
-func toggle_pause() -> void:
-	if phase == Phase.RUNNING:
-		phase = Phase.PAUSED
-	elif phase == Phase.PAUSED:
-		phase = Phase.RUNNING
 
 func suspend_defeat() -> bool:
 	if phase!=Phase.RUNNING:

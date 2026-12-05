@@ -96,8 +96,8 @@ const BOSSES = [
 ]
 const BOOSTS = ["attack","multi","magnet","rush","slow","blast","shield","speed_rush"]
 const BOOST_LABELS = {
-	"attack":"Firepower up","multi":"Twin volley","magnet":"Magnetic field","rush":"Rush","speed_rush":"Speed rush",
-	"grace":"Recovery","slow":"Time slow","blast":"Arcane blast","shield":"Aegis","gem":"Crystal +10",
+	"attack":"Firepower up","multi":"Twin volley","magnet":"Magnetic field","rush":"Storm Rush","speed_rush":"Storm Rush",
+	"grace":"Recovery","slow":"Time slow","blast":"Arcane Laser","barrage":"Arcane Barrage","judgment":"Celestial Judgment","ricochet":"Ricochet Bonus","shield":"Aegis","gem":"Crystal +10",
 	"gem20":"Crystal +20","gem40":"Crystal +40","energy":"Raid energy","star":"Festival star"
 }
 

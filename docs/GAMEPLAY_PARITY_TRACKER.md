@@ -11,11 +11,11 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | ID | Mechanic | Acceptance criteria | Status | Reference |
 | --- | --- | --- | --- | --- |
 | CORE-01 | Portrait scrolling playfield | Responsive aspect ratio; stable world coordinates and scrolling. | IMPLEMENTED | §2.1, §3.6 |
-| CORE-02 | Drag steering | Touch and mouse; clamp bounds, handle release and pause without jumps. | IMPLEMENTED | §2.1, §3.6 |
+| CORE-02 | Drag steering | Touch and mouse; clamp bounds, handle release and activation locks without jumps. | IMPLEMENTED | §2.1, §3.6 |
 | CORE-03 | Automatic fire | Independent fire cadence, damage and hit feedback; no tap required. | IMPLEMENTED | §2.1, §3.6 |
 | CORE-04 | Collision and defeat | Readable hitboxes; standard fatal enemy, projectile or meteor contact; explicit exceptions. | IMPLEMENTED | §2.1, §3.6 |
 | CORE-05 | Score and personal best | Deterministic combat/pickup scoring; clean and assisted records separate. | IMPLEMENTED | §2.1, §3.6 |
-| CORE-06 | Run lifecycle | Loadout, countdown, active, pause, boss, defeat, revive, settlement, retry. | IN_PROGRESS | §2.1, §3.6 |
+| CORE-06 | Run lifecycle | Loadout, active flight, boss, natural death, termination and idempotent settlement. | IN_PROGRESS | §2.1, §3.6 |
 | CORE-07 | Difficulty and waves | Seeded escalating waves; post-boss escalation; preserve reachable escape lanes. | IN_PROGRESS | §2.1, §3.6 |
 | CORE-08 | Coins and drops | Collect once; show run earnings; settle atomically. | IMPLEMENTED | §2.1, §3.6 |
 | CORE-09 | Input and feedback | Touch responsiveness, hit flash, sound cues, accessible visual warnings. | IN_PROGRESS | §2.1, §3.6 |
@@ -46,7 +46,7 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 | PWR-07 | Gem/crystal pickups | Multiple reward tiers, original presentation, configurable values. | IMPLEMENTED | §2.6 |
 | PWR-08 | Raid energy | Boss drops feed raid attempts; defer online settlement until raid milestone. | IN_PROGRESS | §2.6 |
 | PWR-09 | Shield or second chance | Proposed original protection variant; not asserted as universal EverWing rule. | IMPLEMENTED | §2.6 |
-| PWR-10 | Effect composition | Test overlaps, refresh, duplicate skills, pause, death and restart. | IN_PROGRESS | §2.6 |
+| PWR-10 | Effect composition | Test overlaps, refresh, duplicate skills, death and restart. | IN_PROGRESS | §2.6 |
 
 ## BOSS — P0
 
@@ -135,7 +135,7 @@ Source: [Notion research and development plan](https://app.notion.com/p/429fc50f
 
 | ID | Mechanic | Acceptance criteria | Status | Reference |
 | --- | --- | --- | --- | --- |
-| UX-01 | Gameplay HUD | Score, coins, boss HP, active boosts, pause and clear warnings. | IN_PROGRESS | §3, §7.9 |
+| UX-01 | Gameplay HUD | Score, coins, boss HP, active boosts, exit and clear warnings. | IN_PROGRESS | §3, §7.9 |
 | UX-02 | Menus and results | Title, home, loadout, collections, upgrades, defeat, results, retry, settings and sync states. | IN_PROGRESS | §3, §7.9 |
 | UX-03 | Scrolling environments | Five procedural zones, independent parallax, gradient transitions and reduced motion. Device readability and final backgrounds pending. | IMPLEMENTED | §3, §7.9 |
 | UX-04 | Original character assets | AI-assisted original art, transparent atlases, pivots, flight/attack/hit/defeat animation. | IN_PROGRESS | §3, §7.9 |
@@ -323,3 +323,11 @@ The replay issuer and verifier use `flight-0.9.0`. Historical 0.8.5 and 0.8.6 sc
 - BOSS-01 and BOSS-09 gain elemental side trim, weakness labels, a 182 px body-relative health bar for original bosses, and original fallback idle and hit poses. Regression checks exercised both phases and all fifteen original signatures with damage enabled.
 - The original five biomes have two baked terrain layers and cloud-masked transitions. Home landmarks, destination plaques, Store offer cards, the crew showcase, fruit reveal, upgrade ribbon and results received presentation updates.
 - Captures cover both requested portrait sizes on Linux. The direct historical footage comparison, hand-authored character and boss packs, full navigation art pass and physical Android playtest remain open. See the [validation log](VALIDATION_LOG.md#2026-12-05--flight-presentation-pass).
+
+
+## 2026-12-05 flight ruleset 0.11.0
+
+- CORE-05 and CORE-06 separate completed, terminated and revived outcomes. Local interruption settles the durable coin checkpoint and returns to Home. Only a finalized natural death without a revival advances eligibility.
+- ENC-02 removes ordinary projectile attacks in the expanded local ruleset. BOSS-01 uses a seeded 15-entry rotation, and BOSS-09 retains encounter-count scaling and explicit trials. Boss warnings use red geometry with separate tracking and lock treatments.
+- PWR-04 now appears as Storm Rush. Arcane Laser retains its legacy behavior and uses a distinct orb. The local roster adds Arcane Barrage, Celestial Judgment and a persistent Ricochet Bonus.
+- See the [power-up and replay rules](FLIGHT_011_RULES.md) and the [validation log](VALIDATION_LOG.md#2026-12-05--gameplay-corrections-and-special-power-ups).

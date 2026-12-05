@@ -32,6 +32,7 @@ SUITES = [
     ("combat_balance_smoke", "PASS: measured practice balance and Guardian-speed dodge routes"),
     ("companion_smoke", "PASS: companion abilities, slot independence and 0.8.5 save migration"),
     ("aime_smoke", "PASS: AIME policy and continuation tests"),
+    ("expanded_flight_smoke", "PASS: expanded flight powers, roster and journal recovery"),
 ]
 BAD = re.compile(r"SCRIPT ERROR|Parse Error|FAIL:|ERROR: Failed to load script|ObjectDB instances were leaked|resources still in use at exit", re.I)
 

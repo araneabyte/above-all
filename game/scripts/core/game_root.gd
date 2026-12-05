@@ -98,7 +98,6 @@ var results_label: Label
 var results_crew: HBoxContainer
 var earned_crew_xp: Dictionary = {}
 var leave_flight: Button
-var leave_dialog: ConfirmationDialog
 var hud_notice: String=""
 var settings_dialog: AcceptDialog
 var welcome_dialog: AcceptDialog
@@ -157,6 +156,7 @@ var sfx_toggle: CheckButton
 var music_toggle: CheckButton
 var profile := Profile.new()
 var run_id: String = ""
+var last_coin_checkpoint := 0
 var run_instances: Array=[]
 var policy_store:=PolicyStore.new()
 var revive:=ReviveDirector.new()
@@ -197,20 +197,19 @@ var perf_steps: int=0
 var perf_draws: int=0
 
 @onready var state_label: Label = $HUD/StateLabel
-@onready var pause_button: Button = $HUD/PauseButton
 @onready var action_button: Button = $HUD/ActionButton
 @onready var hint: Label = $HUD/Hint
 
 func _ready() -> void:
 	perf_enabled=OS.get_cmdline_user_args().has("--perf")
 	perf_since=Time.get_ticks_msec()
+	next_seed = int(Crypto.new().generate_random_bytes(4).decode_u32(0))
 	action_button.pressed.connect(_on_action)
-	pause_button.pressed.connect(_toggle_pause)
 	if OS.is_debug_build() and OS.has_feature("pc") and (OS.get_cmdline_user_args().has("--lab") or OS.get_cmdline_user_args().has("--studio")):
 		lab=Lab.new()
 		profile.path="user://above_all_lab_%s.json" % Crypto.new().generate_random_bytes(8).hex_encode()
 	profile.load_profile()
-	var had_checkpoint: bool=not profile.data["pending_continuation"].is_empty()
+	var had_checkpoint: bool=not profile.data["pending_continuation"].is_empty() or not profile.data["active_flight"].is_empty()
 	recovery_blocked=not profile.recover_pending_defeat()
 	session_started_ms=Time.get_ticks_msec()
 	policy_store.restore(int(Time.get_unix_time_from_system()))
@@ -252,7 +251,9 @@ func _generate_stars(seed_value: int) -> void:
 		stars.append(Vector2(rng.randf_range(0.0, WORLD_SIZE.x), rng.randf_range(0.0, WORLD_SIZE.y)))
 
 func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1, training: bool=false) -> void:
-	if recovery_blocked or not settlement_ok or run.phase==RunState.Phase.DEFEAT_PENDING or not profile.data["pending_continuation"].is_empty():
+	if run.phase in [RunState.Phase.RUNNING, RunState.Phase.DEFEAT_PENDING]:
+		_leave_flight()
+	if recovery_blocked or not settlement_ok or run.phase==RunState.Phase.DEFEAT_PENDING or not profile.data["pending_continuation"].is_empty() or not profile.data["active_flight"].is_empty():
 		hud_notice="Finish or recover the previous flight first."
 		return
 	_close_screens()
@@ -268,8 +269,15 @@ func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1, training: boo
 	revive.provider.preload_reward()
 	settlement_ok = true
 	var id := profile.flight_guardian()
-	combat.configure(id, profile.flight_families(), profile.equipped_combat_stages(), profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])),trial_slot,false,true)
+	combat.configure(id, profile.flight_families(), profile.equipped_combat_stages(), profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])),trial_slot,false,true,true,true,true,not training)
+	combat.bonus_eligible = not training and trial_slot < 0 and lab == null and str(profile.data["armed_boost"]).is_empty() and int(profile.data["ricochet_progress"]) >= 3
 	combat.reset(seed_value)
+	last_coin_checkpoint = 0
+	if _tracks_flight() and not _checkpoint_flight():
+		run.reset()
+		_notice("Could not start the flight journal.")
+		_sync_hud()
+		return
 	if not training and trial_slot < 0 and lab == null:
 		combat.arm_practice_boost(profile.consume_armed_boost())
 	if tutorial!=null:
@@ -316,6 +324,7 @@ func _advance_flight(delta: float) -> void:
 	var old_pickup:=combat.pickup_serial
 	var was_rushing:=combat.rushing()
 	var was_blast:=combat.active("blast")
+	var bonus_was_spent: bool = combat.bonus_spent
 	var old_coins := combat.coins
 	var old_score := combat.score
 	var old_damage:=combat.boss_damage
@@ -345,6 +354,14 @@ func _advance_flight(delta: float) -> void:
 		combat.coins += combat.coins - old_coins
 	elif combat.practice_boost == "double_score":
 		combat.score += combat.score - old_score
+	if _tracks_flight():
+		var consumed: bool = combat.bonus_spent and not bonus_was_spent
+		if consumed or combat.ticks % 600 == 0 or (combat.coins != last_coin_checkpoint and combat.ticks % 12 == 0):
+			if not _checkpoint_flight() and consumed:
+				combat.bonus_spent = false
+				combat.effects.erase("ricochet")
+				_leave_flight()
+				return
 	dash_pose=move_toward(dash_pose,1.0 if combat.rushing() else 0.0,0.13)
 	feedback.advance(player_position,player_position-previous_player,dash_pose > 0.0,bool(profile.data.get("motion",true)))
 	if combat.coins>old_coins:
@@ -364,6 +381,8 @@ func _advance_flight(delta: float) -> void:
 	if bool(profile.data["visual_effects"]):
 		for event in combat.defeated_enemies:
 			effects.enemy_defeat(event)
+	for event in combat.power_hits:
+		effects.power_hit(event, FlightFX.tint(event["kind"]))
 	combat.defeated_enemies.clear()
 	if combat.boss_recovery==Combat.BOSS_RECOVERY_TICKS-Combat.BOSS_DEATH_TICKS:
 		effects.emit(previous_boss_pos if combat.fallen_boss.is_empty() else combat.fallen_boss["pos"],Color("#ffe89b"),160,"boss_rewards")
@@ -382,11 +401,11 @@ func _advance_flight(delta: float) -> void:
 		boost_banner_ticks=66
 		effects.emit(combat.last_pickup_pos,FlightFX.tint(combat.last_pickup),78,"pickup_"+combat.last_pickup)
 	if not was_rushing and combat.rushing():
-		boost_banner="SPEED RUSH" if combat.active("speed_rush") else "RUSH"
+		boost_banner="STORM RUSH"
 		boost_banner_ticks=78
 		effects.emit(player_position,FlightFX.tint("rush"),110,"rush_start")
 	elif not was_blast and combat.active("blast"):
-		boost_banner="ARCANE BLAST"
+		boost_banner="ARCANE LASER"
 		boost_banner_ticks=78
 	if combat.bosses_defeated>old_wins:
 		effects.emit(previous_boss_pos,Color("#ffdc89"),210,"boss_defeat")
@@ -561,10 +580,10 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_handle_back(true)
 		return
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
 		_clear_input()
-		if run.phase == RunState.Phase.RUNNING:
-			_toggle_pause()
+		if run.phase in [RunState.Phase.RUNNING, RunState.Phase.DEFEAT_PENDING] and lab == null:
+			_leave_flight()
 	elif what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED] and home_panel != null:
 		_layout_field()
 
@@ -576,12 +595,8 @@ func _handle_back(android: bool = false) -> void:
 		popup.hide()
 	elif not screen_stack.is_empty():
 		_back_screen()
-	elif run.phase == RunState.Phase.DEFEAT_PENDING:
-		_finish_continuation("declined")
-	elif run.phase == RunState.Phase.DEFEATED:
-		_leave_flight()
 	elif run.phase != RunState.Phase.READY:
-		_toggle_pause()
+		_leave_flight()
 	elif android:
 		get_tree().quit()
 
@@ -603,20 +618,13 @@ func _clear_input() -> void:
 	mouse_dragging = false
 	target_position = player_position
 
-func _toggle_pause() -> void:
-	run.toggle_pause()
-	_clear_input()
-	_sync_hud()
-
 func _on_action() -> void:
 	if recovery_blocked:
 		recovery_blocked = not profile.recover_pending_defeat()
 		hud_notice = "Could not recover the flight journal." if recovery_blocked else ""
 		_sync_hud()
 		return
-	if run.phase == RunState.Phase.PAUSED:
-		_toggle_pause()
-	elif run.phase == RunState.Phase.DEFEATED:
+	if run.phase == RunState.Phase.DEFEATED:
 		if not settlement_ok:
 			_settle_run()
 			_draw_results_crew()
@@ -632,11 +640,9 @@ func _on_action() -> void:
 
 func _sync_hud() -> void:
 	var ready := run.phase == RunState.Phase.READY
-	var paused := run.phase == RunState.Phase.PAUSED
 	var defeated := run.phase == RunState.Phase.DEFEATED and defeat_age >= 54
 	var pending := run.phase == RunState.Phase.DEFEAT_PENDING
 	var running := run.phase == RunState.Phase.RUNNING
-	pause_button.hide()
 	state_label.hide()
 	$HUD/Title.hide()
 	var on_home := ready and screen_stack.is_empty()
@@ -671,15 +677,15 @@ func _sync_hud() -> void:
 			results_panel.modulate.a = 0.68
 			var reveal := results_panel.create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 			reveal.tween_property(results_panel, "modulate:a", 1.0, 0.22)
-	action_button.visible = paused or defeated or (ready and recovery_blocked)
-	action_button.text = "Resume" if paused else ("Recover journal" if recovery_blocked else (
+	action_button.visible = defeated or (ready and recovery_blocked)
+	action_button.text = "Recover journal" if recovery_blocked else (
 		"Retry save" if not settlement_ok else ("Online results" if online_run else "Retry")
-	))
+	)
 	hint.hide()
 	_sync_idle_notice()
 	return_button.visible = defeated and settlement_ok
-	leave_flight.visible = paused
-	flight_hud.visible = running or paused or pending
+	leave_flight.visible = running and tutorial == null
+	flight_hud.visible = running or pending
 	tutorial_tip.visible = tutorial != null and running
 	tutorial_skip.visible = tutorial_tip.visible
 	continuation_panel.visible = pending
@@ -687,7 +693,7 @@ func _sync_hud() -> void:
 
 # Only the visible in-flight controls need periodic updates.
 func _sync_flight_hud() -> void:
-	var skill_ready:=combat.charge>=10 and (combat.character_id != "ascendant" or combat.rush_available())
+	var skill_ready := combat.skill_available()
 	var skill_visible:=run.phase==RunState.Phase.RUNNING and skill_ready and combat.character_id in ["ascendant","echo","glacier","rebound"]
 	if skill_button.visible!=skill_visible:
 		skill_button.visible=skill_visible
@@ -757,7 +763,7 @@ func _paint_frame() -> void:
 		for i in range(18):
 			var x:=float((i*97+17)%480)
 			var y:=fposmod(float(i*131)+flight_scroll*9.0,960.0)-60.0
-			draw_line(Vector2(x,y),Vector2(x,y+64.0+float(i%3)*22.0),Color(1.0,0.82,0.47,0.16),2,true)
+			draw_line(Vector2(x,y),Vector2(x,y+64.0+float(i%3)*22.0),Color(0.55,0.92,1.0,0.17),2,true)
 	_draw_combat()
 	if lab!=null:
 		lab.paint(self)
@@ -767,7 +773,9 @@ func _paint_frame() -> void:
 		if combat.active(effect_id) and not (combat.rushing() and effect_id=="blast"):
 			if not sprite_bank.paint(self,"fx_"+effect_id,"active",combat.ticks if motion else 0,player_position,Vector2(154,154)):
 				FlightFX.aura(self,player_position,effect_id,run.ticks if motion else 0)
-	if visual_fx and motion:
+	if combat.active("barrage"):
+		FlightFX.barrage(self, player_position, combat.ticks, motion and visual_fx)
+	if visual_fx and motion or not combat.power_hits.is_empty():
 		effects.paint(self,sprite_bank)
 	_draw_crew(false)
 	feedback.paint(self,player_position,motion)
@@ -829,7 +837,7 @@ func _draw_crew(idle: bool) -> void:
 	var authored_rush:=flight_state=="rush" and sprite_bank.paint_exact(self,guardian_id,"rush",elapsed if motion else 0,art_position,art_size,art_modulate)
 	if not authored_rush:
 		_draw_object(guardian_id,flight_state,str(spec["id"]),Color(spec["color"]),art_position,art_size,elapsed if motion else 0,art_modulate,Pose.bank(feedback.bank_angle, -1, pose_tick, motion and run.phase == RunState.Phase.RUNNING))
-		if dash_pose>0.0 and run.phase in [RunState.Phase.RUNNING,RunState.Phase.PAUSED]:
+		if dash_pose>0.0 and run.phase == RunState.Phase.RUNNING:
 			FlightFX.dash_weapon(self,art_position,str(spec["id"]),Color(spec["color"]),dash_pose if motion else float(combat.rushing()))
 	var pets: Array = idle_pets if idle else combat.pet_ids
 	var stages := idle_stages if idle else combat.pet_stages
@@ -893,7 +901,7 @@ func _draw_combat() -> void:
 			draw_dashed_line(p,p.move_toward(aim,100),Color("#FFAA76"),2,5)
 			draw_arc(p,28,0,TAU,24,Color("#FFCA9A"),2,true)
 		var radius: float = enemy["radius"]
-		var color := Color("#e88c75") if bool(enemy["reward"]) else Color("#bb8ce8")
+		var color := Color("#91E7A9") if enemy["kind"] == "bonus" else (Color("#e88c75") if bool(enemy["reward"]) else Color("#bb8ce8"))
 		if p.y<-64.0 or p.y>914.0:
 			continue
 		if int(enemy["flash"]) > 0:
@@ -937,6 +945,8 @@ func _draw_combat() -> void:
 	for drop in combat.drops:
 		var p: Vector2=drop["pos"]
 		var kind:=str(drop.get("kind","coin"))
+		if kind == "bonus_coin":
+			kind = "coin"
 		var size:=Vector2.ONE*(22 if kind=="coin" else 44)
 		if Combat.GEM_DROPS.has(kind):
 			var gem := sprite_bank.approved_pose(Combat.GEM_DROPS[kind], int(drop.get("pose", 0)))
@@ -1188,7 +1198,7 @@ func _settle_run() -> void:
 	_refresh_wallet()
 
 func _build_menu() -> void:
-	for node in [$HUD/Title,state_label,pause_button,action_button,hint]:
+	for node in [$HUD/Title,state_label,action_button,hint]:
 		node.theme = mobile_theme
 	action_button.pressed.connect(func() -> void: action_button.release_focus())
 	VisualTheme.primary(action_button)
@@ -1494,17 +1504,12 @@ func _build_menu() -> void:
 	tutorial_skip.pressed.connect(_skip_flight_lesson)
 	$HUD.add_child(tutorial_skip)
 	_build_entry_and_profile()
-	leave_dialog=ConfirmationDialog.new()
-	leave_dialog.title="Leave this flight?"
-	leave_dialog.theme=mobile_theme
-	leave_dialog.confirmed.connect(_leave_flight)
-	$HUD.add_child(leave_dialog)
 	leave_flight=Button.new()
 	leave_flight.theme=mobile_theme
-	leave_flight.text="Leave flight"
+	leave_flight.text="End flight"
 	leave_flight.position=Vector2(24,768)
 	leave_flight.size=Vector2(432,48)
-	leave_flight.pressed.connect(_ask_leave)
+	leave_flight.pressed.connect(_leave_flight)
 	$HUD.add_child(leave_flight)
 	flight_hud=FlightHUD.new()
 	flight_hud.position=Vector2(12,9)
@@ -1691,14 +1696,23 @@ func _remove_avatar() -> void:
 	else:
 		profile_status.text="Picture could not be removed."
 
-func _ask_leave() -> void:
-	leave_dialog.dialog_text="An unfinished online attempt can be abandoned from Online." if online_run else "Return to the sky without this flight’s earnings?"
-	leave_dialog.popup_centered(Vector2i(396,189))
+func _tracks_flight() -> bool:
+	return not online_run and trial_slot < 0 and tutorial == null and lab == null
+
+func _checkpoint_flight() -> bool:
+	if not profile.checkpoint_flight(run_id, combat.coins, combat.score, combat.wave, combat.ticks,
+			combat.character_id, combat.assisted, combat.bonus_spent):
+		return false
+	last_coin_checkpoint = combat.coins
+	return true
 
 func _leave_flight() -> void:
-	if tutorial==null and not profile.discard_continuation(run_id):
-		_notice("Could not close the flight journal. Retry leaving.")
-		return
+	if profile.data["active_flight"].get("id") == run_id:
+		if not _checkpoint_flight() or not profile.terminate_flight():
+			recovery_blocked = true
+			hud_notice = "Could not save the flight. Recover the journal to retry."
+	elif tutorial == null and not profile.discard_continuation(run_id):
+		recovery_blocked = true
 	revive.finish("declined")
 	tutorial=null
 	run.reset()
@@ -1764,8 +1778,8 @@ func _apply_safe_layout() -> void:
 	return_button.size = Vector2(332, 49)
 	recovery_status.position = Vector2(center - 220, bottom - 48)
 	recovery_status.size = Vector2(440, 40)
-	leave_flight.position = Vector2(center - 166, bottom - 105)
-	leave_flight.size = Vector2(332, 48)
+	leave_flight.position = Vector2(safe_bounds.position.x + 10, bottom - 50)
+	leave_flight.size = Vector2(111, 44)
 	tutorial_tip.position = Vector2(center - 218, safe_bounds.position.y + 90)
 	tutorial_skip.position = Vector2(safe_bounds.position.x + 23, bottom - 65)
 	skill_button.position = Vector2(safe_bounds.end.x - 102, bottom - 96)
@@ -3254,7 +3268,7 @@ func _draw_ranks(page: IslandScreen, feed: Dictionary, signed_in: bool, error: S
 func _draw_personal_records(page: IslandScreen) -> void:
 	page.section(page.body, "Personal flight log")
 	var log := page.card(page.body)
-	page.label(log, "%d flights" % profile.data["runs"], 15)
+	page.label(log, "%d completed flights" % profile.data["runs"], 15)
 	if int(profile.data["revived_best"]) > 0 or int(profile.data["revived_assist_best"]) > 0:
 		page.label(log, "Continued bests · %d free flight · %d Assist" % [
 			profile.data["revived_best"], profile.data["revived_assist_best"]], 14)
@@ -3262,6 +3276,10 @@ func _draw_personal_records(page: IslandScreen) -> void:
 		page.label(log, "Boosted practice best · %d pts" % profile.data["boosted_best"], 14)
 	for record in profile.data["records"].slice(0, 5):
 		var mode := " · Assist" if bool(record["assist"]) else ""
+		var outcome := str(record.get("outcome", "revived" if record.get("revived", false) else "completed"))
+		mode += " · " + outcome.capitalize()
+		if outcome == "terminated":
+			mode += " · %d coins saved" % int(record["coins"])
 		if not str(record.get("boost", "")).is_empty():
 			mode += " · Boosted"
 		page.label(log, "%d pts · Wave %d · %s%s" % [record["score"], record["wave"],
@@ -3518,7 +3536,7 @@ func _open_online() -> void:
 func _start_online(spec: Dictionary) -> void:
 	if lab!=null:
 		return
-	if recovery_blocked or not settlement_ok or not profile.data["pending_continuation"].is_empty() or run.phase in [RunState.Phase.RUNNING,RunState.Phase.PAUSED,RunState.Phase.DEFEAT_PENDING]:
+	if recovery_blocked or not settlement_ok or not profile.data["pending_continuation"].is_empty() or run.phase in [RunState.Phase.RUNNING,RunState.Phase.DEFEAT_PENDING]:
 		return
 	if spec.get("ruleset","")!=Replay.RULESET or str(spec.get("character",""))!="fairy" or spec.get("pets",[])!=["spark","wisp"] or int(spec.get("damage",-1))!=0 or bool(spec.get("assist",true)):
 		menu_message.text="Unsupported online ruleset."
@@ -3569,7 +3587,7 @@ func _test_continuation_allowed() -> bool:
 	return OS.is_debug_build() and DisplayServer.get_name()=="headless" and not test_policy.is_empty()
 
 func _flight_stats() -> Dictionary:
-	return {"practice_boost":combat.practice_boost,"recovered_ruleset":Replay.ruleset_for(combat),"bosses":combat.bosses_defeated,"formations":combat.formations_cleared,"cause":combat.defeat_cause,"kills":combat.enemy_kills,"instances":run_instances.duplicate(),"revives":revive.revived,"now":int(Time.get_unix_time_from_system())}
+	return {"practice_boost":combat.practice_boost,"recovered_ruleset":Replay.ruleset_for(combat),"bosses":combat.bosses_defeated,"formations":combat.formations_cleared,"cause":combat.defeat_cause,"kills":combat.enemy_kills,"instances":run_instances.duplicate(),"revives":maxi(revive.revived, int(combat.boost_revived)),"now":int(Time.get_unix_time_from_system())}
 
 func _local_best_key() -> String:
 	if not combat.practice_boost.is_empty():
@@ -3584,7 +3602,7 @@ func _on_combat_defeat() -> void:
 	var now:=Time.get_ticks_msec()
 	if revive.offer(now,int(profile.data["runs"]),now-session_started_ms,allowed_mode,_test_continuation_allowed()):
 		var checkpoint: Dictionary={"id":run_id,"ruleset":Replay.ruleset_for(combat),"score":combat.score,"coins":combat.coins,"energy":combat.energy,"assist":combat.assisted,"character":combat.character_id,"pets":combat.pet_ids.duplicate(),"wave":combat.wave,"ticks":combat.ticks,"stats":_flight_stats()}
-		if profile.checkpoint_defeat(checkpoint) and run.suspend_defeat():
+		if (not _tracks_flight() or _checkpoint_flight()) and profile.checkpoint_defeat(checkpoint) and run.suspend_defeat():
 			aime_metrics.record("offer_shown")
 			audio.set_scene("home")
 			continuation_label.text="Test continuation available. No real advertisement."

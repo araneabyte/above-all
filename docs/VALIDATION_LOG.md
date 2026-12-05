@@ -257,3 +257,14 @@ Owner observed a parse error on direct macOS launch following a git pull. Replac
 - [ ] Play every boss in both phases with damage enabled. Check tells, body origins, avoidability, health readability and rewards. Repeat with motion and effects reduced.
 - [ ] Visit each destination from idle Home and check Android Back and scroll restoration. Equip left and right companions, run an upgrade, and inspect a fruit reveal and settled results.
 - [ ] Profile frame pacing on a physical Android device. Review provisional artwork and compare firing and movement against the original recordings when available.
+
+## 2026-12-05 — Gameplay corrections and special power-ups
+
+Baseline `3de1e2fdc69f5e84244f0d3b0ec55545300f81f9`. Local ruleset `flight-0.11.0`. Godot 4.7.2 on Linux.
+
+- **Roster** — 120 seeds, two 15-encounter rotations each. All 15 bosses appeared first, with 3–13 first slots per boss. Every rotation contained all bosses. No boundary duplicates or mismatched announcement and entrance identities. Octopus appeared first on 13 seeds and remained available as an explicit trial.
+- **Regression** — 19/19 consolidated suites. The existing checks cover all 15 dodge routes in both phases, layered hostile attacks, replay compatibility and older saves. The new suite covers sample replay verification in the expanded mode, actual Barrage hits and phase gating, Judgment targeting, Ricochet overlap and payout, and completed, revived and terminated journal cases.
+- **Economy sample** — 54 Barrage and 51 Judgment tokens over 3,360 eligible simulated normal-wave draws. A stationary Ricochet fixture earned 50 coins with 15 chain links. Twelve steered rehearsals earned 66–80 coins, with no bonus points and no payout above 80.
+- **Extended flight** — 24 damage-enabled pilots replay-verified, with a 5,400-tick ceiling and a maximum of 103 coins in the sample. Six collision-protected two-minute pilots cleared three bosses each. Peak enemies, friendlies, hostiles and drops reached 48–55 combined.
+- **Hard interruption** — Killed the game process after a durable 17-coin checkpoint. Two separate launches recovered one Terminated record, a 17-coin wallet, zero completed runs and idle Home. Journal fixtures also cover loss of eligibility only on collection, restart after collection, duplicate settlement and later death following a revival.
+- **Rendered review** — 46 frames at each of 480 × 854 and 432 × 936. Captured pickup and activation states, a Ricochet chain, all 15 boss target locks and active attacks, reduced-motion Octopus, ordinary flight, and Home after terminating. These are scripted desktop captures. Physical Android, mobile lifecycle callbacks and final artwork require owner review.
