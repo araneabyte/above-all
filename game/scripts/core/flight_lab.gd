@@ -649,7 +649,7 @@ func _rehearse() -> void:
 
 func _rehearse_crew() -> void:
 	game.start_run(42)
-	game.combat.configure("fairy",[crew[0].get_item_text(crew[0].selected).replace("Empty",""),crew[1].get_item_text(crew[1].selected).replace("Empty","")],{},0,false,0.0,-1,false,true,true,true,true,true)
+	game.combat.configure("fairy",[crew[0].get_item_text(crew[0].selected).replace("Empty",""),crew[1].get_item_text(crew[1].selected).replace("Empty","")],{},0,false,0.0,-1,false,true,true,true,true,true,true)
 	game.combat.reset(42)
 	hide()
 

@@ -106,7 +106,9 @@ func _test() -> void:
 	game.start_run(42)
 	game.combat.coins=9
 	game.combat.score=11
-	game.combat._take_hit("meteor")
+	for life in range(3):
+		game.combat.effects.erase("grace")
+		game.combat._take_hit("meteor")
 	game._on_combat_defeat()
 	check(game.run.phase==RunState.Phase.DEFEAT_PENDING and int(game.profile.data["coins"])==0,"suspended before settlement")
 	game._accept_continuation()
@@ -115,9 +117,11 @@ func _test() -> void:
 	check(game.run.phase==RunState.Phase.DEFEAT_PENDING,"reward alone does not resume behind ad")
 	provider.emit_test("closed")
 	game._poll_continuation()
-	check(game.run.phase==RunState.Phase.RUNNING and not game.combat.defeated and game.combat.active("grace") and game.combat.coins==9,"same-run recovery")
+	check(game.run.phase==RunState.Phase.RUNNING and not game.combat.defeated and game.combat.active("grace") and game.combat.coins==9 and game.combat.base_lives==3,"same-run recovery restores base protection")
 	game.combat.effects["grace"]=0
-	game.combat._take_hit("meteor")
+	for life in range(3):
+		game.combat.effects.erase("grace")
+		game.combat._take_hit("meteor")
 	game._on_combat_defeat()
 	check(game.run.phase==RunState.Phase.DEFEATED and int(game.profile.data["coins"])==9 and int(game.profile.data["revived_best"])==11,"final settlement after cap")
 	check(game.profile.data["pending_continuation"].is_empty(),"checkpoint cleared")

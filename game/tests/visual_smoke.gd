@@ -93,7 +93,9 @@ func _test() -> void:
 	check(game.profile.data["outbox"].is_empty(),"trial does not enqueue competitive data")
 	game.start_run(42)
 	check(not game.home_panel.visible and not game.has_node("HUD/PauseButton") and game.flight_hud.visible,"flight HUD visibility without pause button")
-	check(game.flight_hud.best==int(game.profile.data["assist_best"] if game.combat.assisted else game.profile.data["best"]),"local high score reference")
+	game.combat.score = 36
+	game._sync_flight_hud()
+	check(game.flight_hud.points == 36, "HUD shows live score")
 	game.combat.apply_boost("rush")
 	game._sync_hud()
 	check(game.flight_hud.remaining_seconds==-1 and not game.state_label.visible,"ordinary flight stays minimal during boosts")
@@ -101,6 +103,21 @@ func _test() -> void:
 	game._sync_hud()
 	check(game.flight_hud.coins==game.combat.coins,"coin counter follows actual collection")
 	check(not game.skill_button.visible,"no skill control on ordinary starter flight")
+	var player: Vector2 = game.player_position
+	game.combat.spawn_enemy(player, 10, 0)
+	game._advance_flight(1.0 / 60.0)
+	check(game.combat.base_lives == 2 and game.position != game.field_origin and game.player_position == player
+		and game.get_node("HUD").offset == game.field_origin, "shake offsets drawing only")
+	game.active_touch = 0
+	var shake_drag := InputEventScreenDrag.new()
+	shake_drag.index = 0
+	shake_drag.relative = Vector2(17, -8)
+	game._unhandled_input(shake_drag)
+	check(game.target_position == player + Vector2(17, -8), "touch movement through shake remains identical")
+	game.profile.data["motion"] = false
+	game._update_hit_shake()
+	check(game.position == game.field_origin, "reduced motion suppresses shake")
+	game.profile.data["motion"] = true
 	game.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	check(game.home_panel.visible and game.run.phase == game.RunState.Phase.READY,"backgrounding ends the flight")
 	game._show_training()
@@ -226,6 +243,13 @@ func _test_island_routes(game) -> void:
 	game._open_inventory()
 	game._open_fruit()
 	check(game.screen_stack==["store","inventory","fruit"],"fruit opening keeps its route history")
+	game.profile.data["eggs"] = 1
+	var before: int = game.profile.data["crew_instances"].size()
+	game._hatch_companion()
+	game._skip_fruit_reveal()
+	game._hatch_companion()
+	check(game.fruit_skipped and game.profile.data["eggs"] == 0 and game.profile.data["crew_instances"].size() == before + 1,
+		"skipping the reveal and repeated taps preserve exactly one reward")
 	game.island_screens["fruit"].back_button.pressed.emit()
 	check(game._current_screen()=="inventory","header Back returns to the inventory")
 	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)

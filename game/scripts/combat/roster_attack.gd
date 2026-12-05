@@ -65,6 +65,28 @@ static func reset_schedule(world: RefCounted, boss: Dictionary) -> void:
 static func _pressure(world: RefCounted, boss: Dictionary) -> int:
 	return mini(15, world.bosses_defeated * 3) + (12 if boss["phase"] == 2 else 0)
 
+static func lock_duration(world: RefCounted, boss: Dictionary) -> int:
+	var duration := int(boss["spec"]["lock_ticks"]) + (5 if world.balanced_roster and world.assisted else 0)
+	if world.survival_flight:
+		duration = maxi(30, duration) + maxi(0, 4 - world.bosses_defeated)
+	return duration
+
+static func _recover_duration(world: RefCounted, spec: Dictionary) -> int:
+	if world.survival_flight:
+		return clampi(int(spec["recover"]), 36, 72)
+	return int(spec["recover"]) - (12 if world.layered_roster else 0) if world.balanced_roster else RECOVERY_TICKS
+
+static func _track_target(world: RefCounted, timeline: Dictionary, sampled: Vector2) -> Vector2:
+	var previous: Vector2 = timeline["target"]
+	var velocity: Vector2 = timeline.get("target_velocity", Vector2.ZERO)
+	var offset := sampled - previous
+	const ACCELERATION := 0.34
+	var max_step := 2.4 + mini(8, world.bosses_defeated) * 0.20
+	var speed := minf(max_step, sqrt(2.0 * ACCELERATION * offset.length()))
+	velocity = velocity.move_toward(offset.normalized() * speed, ACCELERATION)
+	timeline["target_velocity"] = velocity
+	return (previous + velocity).clamp(Vector2(32, 284), Vector2(448, 784))
+
 static func step(world: RefCounted, boss: Dictionary, player: Vector2) -> void:
 	var timeline: Dictionary = boss["special"]
 	var id: String = boss["pattern"]
@@ -78,10 +100,11 @@ static func step(world: RefCounted, boss: Dictionary, player: Vector2) -> void:
 	var center := Vector2(240 + sin(world.boss_ticks * float(spec["pace"])) * float(spec["sway"]),
 		260 + cos(world.boss_ticks * float(spec["pace"]) * 0.71) * (34 if id in ["sonic_bat","thunder_butterfly","astral_manta"] else 14))
 	var p: Vector2 = boss["pos"]
-	var track_point := player.clamp(Vector2(32, 284), Vector2(448, 784))
+	var sampled: Vector2 = world.delayed_target() if world.survival_flight else player
+	var track_point := sampled.clamp(Vector2(32, 284), Vector2(448, 784))
 	var balanced: bool = world.balanced_roster
 	var layered: bool = world.layered_roster
-	var lock_ticks := int(spec["lock_ticks"]) + (5 if balanced and world.assisted else 0)
+	var lock_ticks := lock_duration(world, boss)
 	match state:
 		"idle":
 			boss["pos"] = p.move_toward(center, 3.2)
@@ -94,6 +117,10 @@ static func step(world: RefCounted, boss: Dictionary, player: Vector2) -> void:
 			if not layered and t >= interval:
 				_begin(world, boss, track_point)
 		"track":
+			var track_ticks := int(spec["track"]) if balanced else TRACK_TICKS
+			if world.survival_flight:
+				track_point = _track_target(world, timeline, track_point)
+				track_ticks = maxi(track_ticks, 48)
 			if id in ["black_cat","steel_porcupine","tortoise","fat_dragon","sonic_bat"]:
 				var follow_speed := 5.1 if id in ["black_cat","steel_porcupine"] else 3.2
 				boss["pos"] = p.move_toward(Vector2(track_point.x, center.y), follow_speed)
@@ -101,7 +128,7 @@ static func step(world: RefCounted, boss: Dictionary, player: Vector2) -> void:
 				boss["pos"] = p.move_toward(Vector2(p.x, -110), 13.0)
 			timeline["target"] = track_point
 			timeline["regions"] = _regions(world, boss, track_point, false)
-			if t >= (int(spec["track"]) if balanced else TRACK_TICKS):
+			if t >= track_ticks:
 				if id == "jellyfish":
 					boss["pos"] = Vector2(p.x, -110)
 				timeline["from"] = boss["pos"]
@@ -127,10 +154,11 @@ static func step(world: RefCounted, boss: Dictionary, player: Vector2) -> void:
 					boss["completed_signature"] = true
 				timeline.merge({"state":"recover","age":0,"exposure":0}, true)
 				if layered and not timeline.get("encore", false) and ENCORES.has(id) and (phase == 2 or id == "tortoise" or id == "sonic_bat"):
-					boss["schedule"]["follow"] = world.boss_ticks + int(ENCORES[id])
+					var gap := maxi(int(ENCORES[id]), _recover_duration(world, spec)) if world.survival_flight else int(ENCORES[id])
+					boss["schedule"]["follow"] = world.boss_ticks + gap
 		"recover":
 			boss["pos"] = p.move_toward(center, 9.0 if id in ["jellyfish","black_cat","steel_porcupine"] else 4.2)
-			if t >= (int(spec["recover"]) - (12 if layered else 0) if balanced else RECOVERY_TICKS):
+			if t >= _recover_duration(world, spec):
 				timeline.clear()
 	if layered:
 		_layered_step(world, boss, player, track_point)
@@ -157,6 +185,7 @@ static func _layered_step(world: RefCounted, boss: Dictionary, player: Vector2, 
 	var tick: int = world.boss_ticks
 	var state: String = timeline.get("state", "idle")
 	var pressure := _pressure(world, boss)
+	var spacing := maxi(4, 16 - world.bosses_defeated * 2) if world.survival_flight else 0
 	if int(schedule["follow"]) >= 0 and tick >= int(schedule["follow"]):
 		schedule["follow"] = -1
 		_begin(world, boss, track_point, true)
@@ -165,7 +194,7 @@ static func _layered_step(world: RefCounted, boss: Dictionary, player: Vector2, 
 		var gap := 94
 		if world.continuous_roster:
 			gap = 86 if boss["pattern"] == "jellyfish" else 24
-		schedule["signature"] = tick + int(spec["idle"]) + gap - pressure + (18 if world.assisted else 0)
+		schedule["signature"] = tick + int(spec["idle"]) + gap - pressure + spacing + (18 if world.assisted else 0)
 		_begin(world, boss, track_point)
 	var burst := int(schedule["burst"]) >= 0 and tick >= int(schedule["burst"])
 	if not burst and tick < int(schedule["normal"]):
@@ -178,8 +207,9 @@ static func _layered_step(world: RefCounted, boss: Dictionary, player: Vector2, 
 		schedule["burst"] = -1
 	else:
 		schedule["volley_index"] += 1
-		schedule["normal"] = tick + int(rhythm[0]) - pressure / 2 - (16 if world.continuous_roster else 0) + (12 if world.assisted else 0)
-	var shots := _normal_shots(world, boss, player, rhythm, int(schedule["volley_index"]), burst)
+		schedule["normal"] = tick + int(rhythm[0]) - pressure / 2 - (16 if world.continuous_roster else 0) + spacing + (12 if world.assisted else 0)
+	var aim: Vector2 = world.delayed_target() if world.survival_flight else player
+	var shots := _normal_shots(world, boss, aim, rhythm, int(schedule["volley_index"]), burst)
 	if not shots.is_empty() and dodge_route(world, boss, timeline, player, shots):
 		world.hostile.append_array(shots)
 		boss["normal_fired_at"] = tick
@@ -227,17 +257,25 @@ static func _normal_shots(world: RefCounted, boss: Dictionary, player: Vector2, 
 	return shots
 
 static func _lock_signature(world: RefCounted, boss: Dictionary, timeline: Dictionary, player: Vector2) -> void:
-	if dodge_route(world, boss, timeline, player):
+	if _reserve_dodge(world, boss, timeline, player):
 		return
 	if (timeline["regions"] as Array).size() > 1 and (not world.continuous_roster or boss["pattern"] != "fat_dragon"):
 		timeline["regions"] = [timeline["regions"][0]]
-		if dodge_route(world, boss, timeline, player):
+		if _reserve_dodge(world, boss, timeline, player):
 			return
 	# Keep the existing field intact. An unsafe tell ends before it locks.
 	boss["special"] = {"state":"recover","age":0}
 	boss["warning"] = false
 	var schedule: Dictionary = boss["schedule"]
 	schedule["signature"] = mini(int(schedule["signature"]), world.boss_ticks + 78)
+
+static func _reserve_dodge(world: RefCounted, boss: Dictionary, timeline: Dictionary, player: Vector2) -> bool:
+	var goal: Variant = dodge_goal(world, boss, timeline, player)
+	if goal == null:
+		return false
+	if world.survival_flight:
+		timeline["escape_goal"] = goal
+	return true
 
 static func volley(world: RefCounted, boss: Dictionary, player: Vector2, count: int) -> void:
 	var from: Vector2 = boss["pos"]
@@ -386,26 +424,29 @@ static func _emit_signature(world: RefCounted, boss: Dictionary, player: Vector2
 # committed projectiles, scheduled signature emissions, collision regions and
 # movement effects. Rejected attacks leave the live projectile field untouched.
 static func dodge_route(world: RefCounted, boss: Dictionary, timeline: Dictionary, player: Vector2, proposed: Array[Dictionary] = []) -> bool:
-	return dodge_goal(world, boss, timeline, player, proposed) != null
+	return dodge_goal(world, boss, timeline, player, proposed, timeline.get("escape_goal")) != null
 
-static func dodge_goal(world: RefCounted, boss: Dictionary, timeline: Dictionary, player: Vector2, proposed: Array[Dictionary] = []) -> Variant:
+static func dodge_goal(world: RefCounted, boss: Dictionary, timeline: Dictionary, player: Vector2, proposed: Array[Dictionary] = [], escape_goal: Variant = null) -> Variant:
 	var state: String = timeline.get("state", "idle")
 	var locked := state in ["lock", "active"]
 	var id: String = boss["pattern"]
 	var age := int(timeline.get("age", 0))
-	var lock := int(boss["spec"]["lock_ticks"]) + (5 if world.assisted else 0)
+	var lock := lock_duration(world, boss)
 	var first_age := age if state == "active" else age - lock
 	var duration := _duration(boss, timeline)
+	var horizon := maxi(ROUTE_TICKS, duration - first_age + 12) if world.survival_flight and locked else ROUTE_TICKS
 	var radius: float = world.player_radius() + 3.0
 	var speed: float = world.unrestricted_steering_speed() * 0.64 / 60.0
 	var rushing: bool = world.rushing()
 	var body: Vector2 = boss["pos"]
 	var body_radius := pow(float(boss["radius"]) + radius, 2.0)
 	var stun_left := int(world.effects.get("boss_stun", 0))
+	if world.survival_flight:
+		stun_left = maxi(stun_left, int(world.effects.get("barrage", 0)))
 	var slow_left := int(world.effects.get("slow", 0))
 	var travel := PackedFloat32Array([0.0])
 	var ages := PackedInt32Array([first_age])
-	for tick in range(1, ROUTE_TICKS + 1):
+	for tick in range(1, horizon + 1):
 		var is_slow := tick < slow_left and not rushing
 		travel.append(travel[-1] + (2.4 if rushing else (0.45 if is_slow else 1.0)))
 		ages.append(ages[-1] + (0 if is_slow and (world.ticks + tick) % 2 == 0 else 1))
@@ -422,8 +463,15 @@ static func dodge_goal(world: RefCounted, boss: Dictionary, timeline: Dictionary
 				for shot in _signature_shots(world, boss, timeline, beat):
 					shot["arrival"] = arrival
 					field.append(shot)
+	if world.survival_flight:
+		for meteor: Dictionary in world.meteors:
+			field.append({"pos":meteor["pos"], "vel":Vector2(0, float(meteor["speed"])), "radius":meteor["radius"], "life":horizon + 1})
+		for warning: Dictionary in world.warnings:
+			if not warning.get("tracking", false):
+				field.append({"pos":Vector2(float(warning["x"]), -36), "vel":Vector2(0, float(warning["speed"])),
+					"radius":23.0, "life":horizon + 1, "arrival":warning["remaining"]})
 	var danger: Array[Array] = []
-	for tick in range(ROUTE_TICKS + 1):
+	for tick in range(horizon + 1):
 		var points: Array[Vector3] = []
 		for shot in field:
 			var start := int(shot.get("arrival", 0))
@@ -435,15 +483,19 @@ static func dodge_goal(world: RefCounted, boss: Dictionary, timeline: Dictionary
 			if at.x >= FLOOR.x - 45.0 and at.x <= CEILING.x + 45.0 and at.y >= FLOOR.y - 45.0 and at.y <= CEILING.y + 45.0:
 				points.append(Vector3(at.x, at.y, pow(radius + float(shot["radius"]), 2.0)))
 		danger.append(points)
-	var goals: Array[Vector2] = [player]
-	for distance in [136.0, 390.0]:
-		for direction: Vector2 in ROUTE_DIRECTIONS:
-			goals.append((player + direction.normalized() * distance).clamp(FLOOR, CEILING))
+	var goals: Array[Vector2] = []
+	if escape_goal is Vector2 and locked:
+		goals.append(escape_goal)
+	else:
+		goals.append(player)
+		for distance in [136.0, 390.0]:
+			for direction: Vector2 in ROUTE_DIRECTIONS:
+				goals.append((player + direction.normalized() * distance).clamp(FLOOR, CEILING))
 	for goal in goals:
 		var point := player
 		var exposure := int(timeline.get("exposure", 0))
 		var safe := true
-		for tick in range(ROUTE_TICKS + 1):
+		for tick in range(horizon + 1):
 			var signature_age := ages[tick]
 			var active := locked and signature_age >= 0 and signature_age < duration
 			var frozen := active and id == "frost_bear" and _in_regions(timeline["regions"], point, 0.0)

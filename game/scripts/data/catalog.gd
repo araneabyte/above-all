@@ -49,7 +49,7 @@ const ANIMALS := {
 	"cat":"Widens Guardian shots by 8% and grants a 5% chance for a critical hit.",
 	"dog":"Basic strikes hit a nearby enemy. Its bark briefly boosts Guardian damage.",
 	"bird":"Improves steering by 5% and reduces the Guardian hit radius by 8%.",
-	"capybara":"Fires bubbles while asleep. An extra heart and a one-use emergency shield protect the Guardian."
+	"capybara":"Fires bubbles while asleep. Provides emergency protection once base lives are spent. Crossbreed shares the first rescue."
 }
 const ANIMAL_COLORS := {"mouse":"#B39ACF","cat":"#EAAC69","dog":"#CC916F","bird":"#7FBCA8","capybara":"#BB9274"}
 const PETS = [

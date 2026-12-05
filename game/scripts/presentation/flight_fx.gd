@@ -139,3 +139,24 @@ static func barrage(canvas: CanvasItem, origin: Vector2, age: int, motion: bool)
 		var progress := fposmod(age * 0.072 + lane * 0.21, 1.0) if motion else 0.52
 		var start := origin.lerp(tip, progress)
 		canvas.draw_line(start, start.move_toward(tip, 60), Color(color,0.72), 3, true)
+
+static func hit_vignette(canvas: CanvasItem, bounds: Rect2, age: int, full_effects: bool) -> void:
+	var outer := bounds.grow(5)
+	var inner := outer.grow(-39)
+	var opacity := (0.65 if full_effects else 0.40) * (1.0 - age / 24.0)
+	var red := Color("#DB2C4D", opacity)
+	var clear := Color(red, 0.0)
+	var points := PackedVector2Array([outer.position, Vector2(outer.end.x, outer.position.y),
+		outer.end, Vector2(outer.position.x, outer.end.y)])
+	var inside := PackedVector2Array([inner.position, Vector2(inner.end.x, inner.position.y),
+		inner.end, Vector2(inner.position.x, inner.end.y)])
+	for i in range(4):
+		var j := (i + 1) % 4
+		canvas.draw_polygon(PackedVector2Array([points[i], points[j], inside[j], inside[i]]),
+			PackedColorArray([red, red, clear, clear]))
+
+static func healing(canvas: CanvasItem, at: Vector2, age: int, motion: bool) -> void:
+	var fade := 1.0 - age / 40.0
+	var radius := 63.0 + (age * 0.35 if motion else 0.0)
+	canvas.draw_circle(at, radius, Color("#8FF3B1", fade * 0.17), true, -1, true)
+	canvas.draw_arc(at, radius, 0, TAU, 40, Color("#A9FFB7", fade * 0.90), 3.0, true)

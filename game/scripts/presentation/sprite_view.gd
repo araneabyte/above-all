@@ -1,7 +1,7 @@
 extends Control
 
 const Art = preload("res://scripts/presentation/fantasy_art.gd")
-const REVEAL_FRAME := 27.0
+const REVEAL_FRAME := 34.0
 
 var bank: RefCounted
 var art_id: String

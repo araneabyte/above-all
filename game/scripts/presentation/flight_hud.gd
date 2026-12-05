@@ -5,7 +5,7 @@ const Art = preload("res://scripts/presentation/fantasy_art.gd")
 
 var avatar_texture: Texture2D
 var coin_texture: Texture2D
-var best := 0
+var points := 0
 var coins := 0
 var remaining_seconds := -1
 var skill_fill := -1
@@ -13,15 +13,15 @@ var skill_state := ""
 var plaque := Palette.frame(Color(Palette.NIGHT, 0.93), Color("#BE9A69"), 15)
 
 func reset() -> void:
-	best = 0
+	points = 0
 	coins = 0
 	remaining_seconds = -1
 	skill_fill = -1
 	skill_state = ""
 	queue_redraw()
 
-func sync(world: RefCounted, previous_best: int, seconds: int = -1) -> void:
-	var next_best := maxi(0, previous_best)
+func sync(world: RefCounted, seconds: int = -1) -> void:
+	var next_points := int(world.score)
 	var next_coins := int(world.coins)
 	var next_fill := -1
 	var next_state := ""
@@ -32,11 +32,11 @@ func sync(world: RefCounted, previous_best: int, seconds: int = -1) -> void:
 		next_state = "Active" if active else ("Charging" if next_fill > 0 else "Depleted")
 		if next_fill == 10 and not active:
 			next_state = "Ready" if world.skill_available() else "Stored"
-	if best == next_best and coins == next_coins and remaining_seconds == seconds and skill_fill == next_fill and skill_state == next_state:
+	if points == next_points and coins == next_coins and remaining_seconds == seconds and skill_fill == next_fill and skill_state == next_state:
 		return
 	skill_fill = next_fill
 	skill_state = next_state
-	best = next_best
+	points = next_points
 	coins = next_coins
 	remaining_seconds = seconds
 	queue_redraw()
@@ -45,7 +45,7 @@ func _draw() -> void:
 	var body := ThemeDB.fallback_font
 	var display := Palette.display_font()
 	var avatar := Vector2(24, 23)
-	var score := str(best)
+	var score := str(points)
 	var score_size := 24 if score.length() < 8 else 19
 	var score_width := display.get_string_size(score, HORIZONTAL_ALIGNMENT_LEFT, -1, score_size).x
 	draw_style_box(plaque, Rect2(20, 2, 52 + maxf(39, score_width), 42))
@@ -56,7 +56,7 @@ func _draw() -> void:
 	else:
 		Art.diamond(self, avatar, 12, Palette.JADE, 0.78)
 	draw_arc(avatar, 20, 0, TAU, 40, Color("#ECC687"), 2, true)
-	draw_string(body, Vector2(52, 15), "BEST", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#E4D3B5"))
+	draw_string(body, Vector2(52, 15), "SCORE", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#E4D3B5"))
 	draw_string(display, Vector2(52, 35), score, HORIZONTAL_ALIGNMENT_LEFT, -1, score_size, Palette.TEXT)
 	var value := str(coins)
 	var width := display.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x

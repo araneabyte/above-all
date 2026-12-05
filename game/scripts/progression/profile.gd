@@ -136,7 +136,7 @@ func commit(previous: Dictionary) -> bool:
 	data = previous
 	return false
 
-func checkpoint_flight(id: String, coins: int, score: int, wave: int, ticks: int, guardian: String, assisted: bool, bonus_spent: bool) -> bool:
+func checkpoint_flight(id: String, coins: int, score: int, wave: int, ticks: int, guardian: String, assisted: bool, bonus_spent: bool, ruleset: String = Replay.EXPANDED_RULESET, bosses: int = 0) -> bool:
 	var active: Dictionary = data["active_flight"]
 	if id.is_empty() or coins < 0 or data["settled"].has(id) or (not active.is_empty() and active["id"] != id):
 		return false
@@ -146,7 +146,7 @@ func checkpoint_flight(id: String, coins: int, score: int, wave: int, ticks: int
 			return false
 		data["ricochet_progress"] = 0
 	data["active_flight"] = {"id":id, "coins":coins, "score":score, "wave":wave, "ticks":ticks,
-		"character":guardian, "assist":assisted, "bonus_spent":bonus_spent}
+		"character":guardian, "assist":assisted, "bonus_spent":bonus_spent, "ruleset":ruleset, "bosses":bosses}
 	return commit(previous)
 
 func terminate_flight() -> bool:
@@ -159,7 +159,7 @@ func terminate_flight() -> bool:
 		data["coins"] += int(active["coins"])
 		data["settled"][id] = true
 		var record := active.duplicate()
-		record["ruleset"] = Replay.EXPANDED_RULESET
+		record["ruleset"] = active.get("ruleset", Replay.EXPANDED_RULESET)
 		record["outcome"] = "terminated"
 		var records: Array = data["records"]
 		records.push_front(record)
@@ -197,7 +197,7 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	var source_ruleset:=str(stats.get("recovered_ruleset",Replay.RULESET))
 	var boost := str(stats.get("practice_boost",""))
 	var current:=source_ruleset == Replay.RULESET or source_ruleset in Replay.LOCAL_ROSTER_RULESETS
-	if boost.is_empty() and not revived and current and source_ruleset != Replay.EXPANDED_RULESET:
+	if boost.is_empty() and not revived and current and source_ruleset not in [Replay.EXPANDED_RULESET, Replay.SURVIVAL_RULESET]:
 		data["outbox"][id]={"id":id,"kind":"run_summary","ruleset":source_ruleset,"score":score,"coins":coins,"energy":energy,"assist":assisted,"character":character_id,"pets":pets.duplicate(),"wave":wave,"ticks":ticks,"status":"pending"}
 	if boost.is_empty() and not revived and current and bool(data["record_replay"]) and not evidence.is_empty():
 		data["last_replay"]=evidence.duplicate(true)
@@ -214,7 +214,7 @@ func settle(id: String, score: int, coins: int, energy: int, assisted: bool, cha
 	if boost.is_empty() and not revived and current:
 		data["history"]=Intelligence.summarize(data["history"],wave,score,ticks,assisted,stats)
 	var records: Array=data["records"]
-	records.append({"score":score,"coins":coins,"wave":wave,"ticks":ticks,"character":character_id,"assist":assisted,"ruleset":source_ruleset,"revived":revived,"boost":boost,"outcome":"revived" if revived else ("completed" if not tracked or completed else "ended")})
+	records.append({"score":score,"coins":coins,"wave":wave,"ticks":ticks,"character":character_id,"assist":assisted,"ruleset":source_ruleset,"revived":revived,"boost":boost,"bosses":int(stats.get("bosses",0)),"outcome":"revived" if revived else ("completed" if not tracked or completed else "ended")})
 	records.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return int(a["score"])>int(b["score"]))
 	var retained: Array=[]
 	var groups: Dictionary={}

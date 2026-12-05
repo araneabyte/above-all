@@ -7,7 +7,8 @@ const BALANCED_ROSTER_RULESET := "flight-0.10.1"
 const LAYERED_ROSTER_RULESET := "flight-0.10.2"
 const ROSTER_RULESET := "flight-0.10.3"
 const EXPANDED_RULESET := "flight-0.11.0"
-const LOCAL_ROSTER_RULESETS := [PRIOR_ROSTER_RULESET, BALANCED_ROSTER_RULESET, LAYERED_ROSTER_RULESET, ROSTER_RULESET, EXPANDED_RULESET]
+const SURVIVAL_RULESET := "flight-0.12.0"
+const LOCAL_ROSTER_RULESETS := [PRIOR_ROSTER_RULESET, BALANCED_ROSTER_RULESET, LAYERED_ROSTER_RULESET, ROSTER_RULESET, EXPANDED_RULESET, SURVIVAL_RULESET]
 const MAX_TICKS: int = Combat.RANKED_TICKS
 const START := Vector2(240,700)
 var config: Dictionary = {}
@@ -15,6 +16,8 @@ var frames: Array = []
 var overflow: bool = false
 
 static func ruleset_for(world: RefCounted) -> String:
+	if world.survival_flight:
+		return SURVIVAL_RULESET
 	if world.expanded_flight:
 		return EXPANDED_RULESET
 	if world.continuous_roster:
@@ -42,8 +45,14 @@ func append_frame(p: Vector2, skill: bool) -> void:
 		return
 	frames.append([p.x,p.y,skill])
 
-func summary(world: RefCounted) -> Dictionary:
-	return {"score":world.score,"coins":world.coins,"energy":world.energy,"wave":world.wave,"bosses":world.bosses_defeated,"ticks":world.ticks,"defeated":world.defeated}
+static func summary(world: RefCounted) -> Dictionary:
+	var result := {"score":world.score,"coins":world.coins,"energy":world.energy,"wave":world.wave,"bosses":world.bosses_defeated,"ticks":world.ticks,"defeated":world.defeated}
+
+	if world.survival_flight:
+		result.merge({"base_lives":world.base_lives, "grace":int(world.effects.get("grace",0)),
+			"last_heal":world.heal_tick, "spare_life":world.spare_life, "capy_heart":world.capy_heart,
+			"capy_shield":int(world.effects.get("capy_shield",0)), "capy_shield_used":world.capy_shield_used})
+	return result
 
 func export_run(world: RefCounted) -> Dictionary:
 	if overflow:
@@ -61,12 +70,13 @@ static func verify(record: Dictionary) -> Dictionary:
 	if (ruleset != RULESET and not modern) or (modern and spec.get("ranked", false)) or inputs.size()>MAX_TICKS:
 		return {"ok":false,"reason":"ruleset_or_length"}
 	var world := Combat.new()
-	var continuous: bool = ruleset in [ROSTER_RULESET, EXPANDED_RULESET]
+	var expanded: bool = ruleset in [EXPANDED_RULESET, SURVIVAL_RULESET]
+	var continuous: bool = expanded or ruleset == ROSTER_RULESET
 	var layered: bool = continuous or ruleset == LAYERED_ROSTER_RULESET
 	world.configure(str(spec.get("character","fairy")), spec.get("pets",[]), spec.get("stages",{}),
 		int(spec.get("damage",0)), bool(spec.get("assist",false)), float(spec.get("relief",0.0)),
 		int(spec.get("raid_boss",-1)), bool(spec.get("ranked",false)), modern, ruleset != PRIOR_ROSTER_RULESET,
-		layered, continuous, ruleset == EXPANDED_RULESET)
+		layered, continuous, expanded, ruleset == SURVIVAL_RULESET)
 	if not spec.get("bonus_eligible", false) is bool:
 		return {"ok":false,"reason":"bonus_eligibility"}
 	world.bonus_eligible = world.expanded_flight and world.raid_boss < 0 and bool(spec.get("bonus_eligible", false))
@@ -84,7 +94,7 @@ static func verify(record: Dictionary) -> Dictionary:
 			world.activate_skill()
 		world.step(p)
 		prev=p
-	var actual := {"score":world.score,"coins":world.coins,"energy":world.energy,"wave":world.wave,"bosses":world.bosses_defeated,"ticks":world.ticks,"defeated":world.defeated}
+	var actual := summary(world)
 	for k in actual:
 		if not expected.has(k) or expected[k]!=actual[k]:
 			return {"ok":false,"reason":"result_mismatch","actual":actual}

@@ -331,3 +331,11 @@ The replay issuer and verifier use `flight-0.9.0`. Historical 0.8.5 and 0.8.6 sc
 - ENC-02 removes ordinary projectile attacks in the expanded local ruleset. BOSS-01 uses a seeded 15-entry rotation, and BOSS-09 retains encounter-count scaling and explicit trials. Boss warnings use red geometry with separate tracking and lock treatments.
 - PWR-04 now appears as Storm Rush. Arcane Laser retains its legacy behavior and uses a distinct orb. The local roster adds Arcane Barrage, Celestial Judgment and a persistent Ricochet Bonus.
 - See the [power-up and replay rules](FLIGHT_011_RULES.md) and the [validation log](VALIDATION_LOG.md#2026-12-05--gameplay-corrections-and-special-power-ups).
+
+## 2026-12-05 flight ruleset 0.12.0
+
+- CORE-04 and CORE-09 add three hidden base lives, post-hit protection, boss restoration and reduced-motion feedback in eligible local flight.
+- BOSS-01 uses delayed, bounded tracking and keeps one reachable route through the locked signature when adding compatible volleys. Original rotation and encounter progression carry forward.
+- CORE-05 and CORE-06 show live score and distinguish local completed, revived and terminated history with the stored score, coins and boss count.
+- UX retains the six full-screen destinations. Store and character states, fruit reveal, local and verified ranks, and event and raid availability use the existing catalog and access rules.
+- [Flight and replay rules](FLIGHT_012_RULES.md) and [validation](VALIDATION_LOG.md#2026-12-05--guardian-survival-and-boss-tracking).

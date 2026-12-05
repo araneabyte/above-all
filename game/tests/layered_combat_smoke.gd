@@ -181,8 +181,9 @@ func _replays_and_journal() -> void:
 	for ruleset in Replay.LOCAL_ROSTER_RULESETS:
 		var world := World.new()
 		world.configure("fairy", ["spark", "wisp"], {}, 0, false, 0.0, 13, false, true,
-			ruleset != Replay.PRIOR_ROSTER_RULESET, ruleset in [Replay.LAYERED_ROSTER_RULESET, Replay.ROSTER_RULESET, Replay.EXPANDED_RULESET],
-			ruleset in [Replay.ROSTER_RULESET, Replay.EXPANDED_RULESET], ruleset == Replay.EXPANDED_RULESET)
+			ruleset != Replay.PRIOR_ROSTER_RULESET, ruleset != Replay.PRIOR_ROSTER_RULESET and ruleset != Replay.BALANCED_ROSTER_RULESET,
+			ruleset in [Replay.ROSTER_RULESET, Replay.EXPANDED_RULESET, Replay.SURVIVAL_RULESET],
+			ruleset in [Replay.EXPANDED_RULESET, Replay.SURVIVAL_RULESET], ruleset == Replay.SURVIVAL_RULESET)
 		world.reset(42)
 		var replay := Replay.new()
 		replay.begin(42, world)

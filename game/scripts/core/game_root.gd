@@ -74,6 +74,7 @@ var skill_at: int=-120
 var dash_pose: float=0.0
 var defeat_age: int=0
 var hit_at: int=-120
+var field_origin := Vector2.ZERO
 var crew_dialog: AcceptDialog
 var home_panel: IdleField
 var field_bounds := Rect2(Vector2.ZERO, WORLD_SIZE)
@@ -128,6 +129,7 @@ var collection_filters := [0, 0]
 var collection_items: VBoxContainer
 var detail_items: VBoxContainer
 var fruit_revealed := false
+var fruit_skipped := false
 var store_category := 0
 var showcase_key := ""
 var showcase_companion := false
@@ -269,7 +271,7 @@ func start_run(seed_value: int = DEFAULT_SEED, boss_trial: int=-1, training: boo
 	revive.provider.preload_reward()
 	settlement_ok = true
 	var id := profile.flight_guardian()
-	combat.configure(id, profile.flight_families(), profile.equipped_combat_stages(), profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])),trial_slot,false,true,true,true,true,not training)
+	combat.configure(id, profile.flight_families(), profile.equipped_combat_stages(), profile.practice_damage(id), bool(profile.data["assist"]), Intelligence.relief(profile.data["history"],bool(profile.data["assist"])),trial_slot,false,true,true,true,true,not training,not training)
 	combat.bonus_eligible = not training and trial_slot < 0 and lab == null and str(profile.data["armed_boost"]).is_empty() and int(profile.data["ricochet_progress"]) >= 3
 	combat.reset(seed_value)
 	last_coin_checkpoint = 0
@@ -313,6 +315,7 @@ func _physics_process(delta: float) -> void:
 func _advance_flight(delta: float) -> void:
 	if run.phase==RunState.Phase.DEFEATED and defeat_age<54:
 		defeat_age+=1
+		_update_hit_shake()
 		if defeat_age==54:
 			_sync_hud()
 		queue_redraw()
@@ -393,7 +396,10 @@ func _advance_flight(delta: float) -> void:
 		feedback.notice("Stunned", player_position - Vector2(0, 54), Color("#BDECF8"))
 	if combat.defeated and combat.defeat_cause == "meteor":
 		effects.emit(player_position, Color("#FF965F"), 61, "meteor_impact")
-	if not old_grace and combat.active("grace"):
+	if combat.life_loss_tick == combat.ticks:
+		hit_at = combat.ticks
+		audio.cue("hit")
+	elif not old_grace and combat.active("grace"):
 		hit_at=combat.ticks
 		effects.emit(player_position,Color("#9defff"),90,"shield_break")
 	if combat.pickup_serial>old_pickup and combat.last_pickup!="coin":
@@ -453,6 +459,7 @@ func _advance_flight(delta: float) -> void:
 	elif combat.defeated:
 		_on_combat_defeat()
 
+	_update_hit_shake()
 	if run.phase in [RunState.Phase.DEFEATED,RunState.Phase.DEFEAT_PENDING]:
 		_sync_hud()
 	elif combat.ticks%3==0:
@@ -535,7 +542,7 @@ func _idle_input(event: InputEvent) -> void:
 		location = event.position
 	if pointer == -2:
 		return
-	location -= position
+	location -= field_origin
 	var allowed := Rect2(139, 206, 202, 596).intersection(safe_bounds)
 	if pressed:
 		if allowed.has_point(location):
@@ -635,8 +642,10 @@ func _on_action() -> void:
 			_leave_flight()
 			if run.phase == RunState.Phase.READY:
 				_open_raids() if destination == "raids" else _open_ranks()
+		elif trial_slot >= 0:
+			_start_trial(trial_slot)
 		else:
-			_start_from_home()
+			_start_free_flight()
 
 func _sync_hud() -> void:
 	var ready := run.phase == RunState.Phase.READY
@@ -654,6 +663,9 @@ func _sync_hud() -> void:
 	if defeated:
 		var victory := combat.defeat_cause == "victory"
 		var heading := "Personal best" if new_record and settlement_ok else "Flight results"
+		var revived: bool = revive.revived > 0 or combat.boost_revived
+		if revived:
+			heading = "Revived finish"
 		var reason := str(PAST_TENSE.get(combat.defeat_cause, "Flight ended"))
 		if combat.raid_boss >= 0:
 			var boss_name := str(combat.boss_spec(combat.raid_boss)["name"])
@@ -661,7 +673,7 @@ func _sync_hud() -> void:
 		elif victory:
 			reason = combat.last_boss_name
 		var xp := 0 if online_run or trial_slot >= 0 else maxi(1, combat.score / 10) * (2 if combat.practice_boost == "double_xp" else 1)
-		results_title.text = "Boss defeated" if victory else ("Boosted flight" if not combat.practice_boost.is_empty() else heading)
+		results_title.text = "Boss defeated" if victory else ("Boosted flight" if not revived and not combat.practice_boost.is_empty() else heading)
 		results_score.text = "%s points" % combat.score
 		results_score.add_theme_color_override("font_color", Color("#936132") if new_record else VisualTheme.INK)
 		results_label.text = "%s\n\n%d coins  ·  %d Guardian XP\n%d bosses defeated  ·  Wave %d" % [
@@ -679,7 +691,7 @@ func _sync_hud() -> void:
 			reveal.tween_property(results_panel, "modulate:a", 1.0, 0.22)
 	action_button.visible = defeated or (ready and recovery_blocked)
 	action_button.text = "Recover journal" if recovery_blocked else (
-		"Retry save" if not settlement_ok else ("Online results" if online_run else "Retry")
+		"Retry save" if not settlement_ok else ("Online results" if online_run else "Play Again")
 	)
 	hint.hide()
 	_sync_idle_notice()
@@ -702,7 +714,16 @@ func _sync_flight_hud() -> void:
 	if skill_visible and skill_button.text!="Skill":
 		skill_button.text="Skill"
 	var remaining:=maxi(0,ceili(float(Combat.RAID_TICKS-combat.ticks)/60.0)) if combat.raid_boss>=0 else -1
-	flight_hud.sync(combat,int(profile.data[_local_best_key()]),remaining)
+	flight_hud.sync(combat, remaining)
+
+func _update_hit_shake() -> void:
+	var age := combat.ticks - combat.life_loss_tick + defeat_age
+	var offset := Vector2.ZERO
+	if age < 13 and run.phase != RunState.Phase.DEFEAT_PENDING and bool(profile.data["motion"]) and bool(profile.data["visual_effects"]):
+		var strength := 2.5 if combat.life_loss_number == 1 else 4.0
+		offset = Vector2(cos(age * 1.56), sin(age * 1.76) * 0.64) * strength * (1.0 - age / 13.0)
+	# The world node draws the scene. Steering and the HUD use independent coordinates.
+	position = field_origin + offset
 
 func _draw() -> void:
 	if not perf_enabled:
@@ -740,7 +761,7 @@ func _paint_frame() -> void:
 		return
 	if ready and lab.zone < 0:
 		stage = 0
-	Skies.paint(self,sprite_bank,stars,flight_scroll if motion else 0.0,stage,blend,field_bounds,combat.lab_tuning,motion and visual_fx)
+	Skies.paint(self,sprite_bank,stars,flight_scroll if motion else 0.0,stage,blend,field_bounds.grow(4.0) if position != field_origin else field_bounds,combat.lab_tuning,motion and visual_fx)
 	if motion and visual_fx and not ready and not changing:
 		var transition := minf(run.ticks / 26.0, 1.0)
 		Biome.cloud_mask(self, field_bounds, transition, Color("#ECF0D4"))
@@ -778,6 +799,9 @@ func _paint_frame() -> void:
 	if visual_fx and motion or not combat.power_hits.is_empty():
 		effects.paint(self,sprite_bank)
 	_draw_crew(false)
+	var heal_age := combat.ticks - combat.heal_tick + defeat_age
+	if heal_age < 40:
+		FlightFX.healing(self, player_position, heal_age, motion and visual_fx)
 	feedback.paint(self,player_position,motion)
 	if formation_banner>0 and boost_banner_ticks==0:
 		_center_text("BONUS",200,16,Color(1,0.85,0.57,minf(1.0,formation_banner/16.0)))
@@ -789,6 +813,9 @@ func _paint_frame() -> void:
 			draw_arc(pos,15,0,TAU*0.84,20,Color("#ffc5ae"),4,true)
 	# Keep hostile silhouettes above banners, boost auras and impact decoration.
 	_draw_hostile()
+	var damage_age := combat.ticks - combat.life_loss_tick + defeat_age
+	if damage_age < 24:
+		FlightFX.hit_vignette(self, field_bounds, damage_age, visual_fx)
 
 func _draw_crew(idle: bool) -> void:
 	var spec := Catalog.character(idle_guardian if idle else combat.character_id)
@@ -833,6 +860,8 @@ func _draw_crew(idle: bool) -> void:
 	if flight_state == "attack":
 		art_position += Pose.recoil(attack_age, motion)
 	var art_size := Combat.GUARDIAN_SIZE * Vector2(0.865, 0.915) * scale_factor
+	if motion and bool(profile.data["visual_effects"]) and not idle and combat.active("grace") and combat.ticks - combat.life_loss_tick < Combat.HIT_GRACE:
+		opacity *= 0.82 + 0.18 * cos((combat.ticks - combat.life_loss_tick) * 0.22)
 	var art_modulate:=Color(1,1,1,opacity)
 	var authored_rush:=flight_state=="rush" and sprite_bank.paint_exact(self,guardian_id,"rush",elapsed if motion else 0,art_position,art_size,art_modulate)
 	if not authored_rush:
@@ -1234,7 +1263,7 @@ func _build_menu() -> void:
 	results.add_child(results_crew)
 	results_label = _detail_label(results, "", 17)
 	return_button = Button.new()
-	return_button.text = "Return to the sky"
+	return_button.text = "Return Home"
 	return_button.theme = mobile_theme
 	VisualTheme.quiet(return_button)
 	return_button.pressed.connect(_leave_flight)
@@ -1701,7 +1730,7 @@ func _tracks_flight() -> bool:
 
 func _checkpoint_flight() -> bool:
 	if not profile.checkpoint_flight(run_id, combat.coins, combat.score, combat.wave, combat.ticks,
-			combat.character_id, combat.assisted, combat.bonus_spent):
+			combat.character_id, combat.assisted, combat.bonus_spent, Replay.ruleset_for(combat), combat.bosses_defeated):
 		return false
 	last_coin_checkpoint = combat.coins
 	return true
@@ -1716,6 +1745,7 @@ func _leave_flight() -> void:
 	revive.finish("declined")
 	tutorial=null
 	run.reset()
+	position = field_origin
 	online_run=false
 	trial_slot=-1
 	combat.reset(DEFAULT_SEED)
@@ -1744,15 +1774,16 @@ func _mode_changed(_enabled: bool) -> void:
 
 func _layout_field() -> void:
 	var logical_size := get_viewport_rect().size
-	position = (logical_size - WORLD_SIZE) * 0.5
-	$HUD.offset = position
-	field_bounds = Rect2(-position, logical_size)
+	field_origin = (logical_size - WORLD_SIZE) * 0.5
+	position = field_origin
+	$HUD.offset = field_origin
+	field_bounds = Rect2(-field_origin, logical_size)
 	safe_bounds = field_bounds
 	if OS.has_feature("mobile"):
 		var reported := Rect2(DisplayServer.get_display_safe_area())
 		if reported.has_area():
 			var logical := get_viewport().get_screen_transform().affine_inverse() * reported
-			var clipped := field_bounds.intersection(Rect2(logical.position - position, logical.size))
+			var clipped := field_bounds.intersection(Rect2(logical.position - field_origin, logical.size))
 			if clipped.has_area():
 				safe_bounds = clipped
 	_apply_safe_layout()
@@ -2308,7 +2339,6 @@ func _show_screen() -> void:
 func _open_characters() -> void:
 	showcase_key = str(profile.data["character"])
 	showcase_companion = false
-	screen_offsets["characters"] = 0
 	_push_screen("characters")
 
 func _showcase_category(pet: bool) -> void:
@@ -2377,7 +2407,7 @@ func _draw_guardian_cards(parent: Control) -> void:
 			continue
 		var owned: bool = profile.data["owned"].has(id)
 		var affinities := Catalog.guardian_elements(id)
-		var status := "Owned" if owned else "%d coins" % item["price"]
+		var status := ("Equipped" if id == profile.flight_guardian() else "Owned") if owned else "%d coins" % item["price"]
 		var gate := "Best score %d" % Catalog.score_gate(item) if not owned and Catalog.score_gate(item) > 0 else ""
 		var card := GuardianCard.new()
 		card.setup(_character_texture(item, false, 1, 2), item["name"], Elements.label(affinities[0], affinities[1]),
@@ -2639,7 +2669,9 @@ func _open_character_detail(key: String, pet: bool, upgraded: bool = false) -> v
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	VisualTheme.heading(heading)
 	var rarity := VisualTheme.rarity(str(spec["rarity"])) if pet else Color(spec["color"])
-	var detail := _detail_label(detail_items, ("Lv %d · " % level if owned else "Locked · ") +
+	var equipped: bool = profile.flight_instances().has(key) if pet else profile.flight_guardian() == id
+	var ownership := "Equipped" if equipped else ("Owned" if owned else "Locked")
+	var detail := _detail_label(detail_items, ("%s · Lv %d · " % [ownership, level] if owned else "Locked · ") +
 		("%s · %s" % [spec["rarity"], Elements.label(Elements.normalize(spec["element"]))] if pet else Elements.label(
 			Catalog.guardian_elements(id)[0], Catalog.guardian_elements(id)[1])), 16)
 	detail.add_theme_color_override("font_color", VisualTheme.INK.lerp(rarity, 0.21))
@@ -2704,7 +2736,7 @@ func _draw_guardian_controls(spec: Dictionary, owned: bool, upgraded: bool) -> v
 	var cost := profile.damage_upgrade_cost(id)
 	var descriptions := {
 		"fairy":"Attracts nearby drops.", "mech":"Deals 1 extra damage per shot.",
-		"crossbreed":"Survives one otherwise fatal hit.", "steampunk":"Adds alternating angled shots.",
+		"crossbreed":"Survives one hit after base protection is spent.", "steampunk":"Adds alternating angled shots.",
 		"ascendant":"Spend charge to rush through enemies.", "mentor":"Doubles companion XP.",
 		"scout":"Completes expeditions faster.", "treasurer":"Doubles coins picked up in flight.",
 		"echo":"Spend charge to double companion fire.", "spectrum":"Fires prismatic shots.",
@@ -2727,9 +2759,13 @@ func _draw_guardian_controls(spec: Dictionary, owned: bool, upgraded: bool) -> v
 	VisualTheme.primary(upgrade)
 	var xp_needed := (int(profile.data["upgrades"].get(id,0)) + 1) * 100
 	var has_xp := int(profile.data["xp"].get(id,0)) >= xp_needed
-	upgrade.disabled = cost == 0 or int(profile.data["coins"]) < cost or not has_xp or profile.is_dispatched(id)
-	var equipped: bool = profile.data["character"] == id
 	var away := profile.is_dispatched(id)
+	upgrade.disabled = cost == 0 or int(profile.data["coins"]) < cost or not has_xp or away
+	if upgrade.disabled and cost > 0:
+		var reason := "Guardian is on expedition." if away else ("Earn more Guardian XP." if not has_xp else "Earn more coins.")
+		upgrade.tooltip_text = reason
+		_detail_label(detail_items, reason, 13)
+	var equipped: bool = profile.data["character"] == id
 	var equip := _menu_button(actions, "On expedition" if away else ("Equipped" if equipped else "Equip"),
 		_equip_guardian.bind(id))
 	equip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2771,7 +2807,7 @@ func _draw_guardian_projectile(id: String, shot_damage: int, upgrade_cost: int, 
 	stats.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	stats.add_theme_constant_override("separation", 3)
 	row.add_child(stats)
-	var fire_rate := 60.0 / Catalog.guardian_fire_interval(id)
+	var fire_rate := 60.0 / Catalog.guardian_fire_interval(id, true)
 	var damage_text := "%d dmg now   ·   %d next level" % [shot_damage, shot_damage + 1] if upgrade_cost > 0 else "%d damage per shot" % shot_damage
 	if upgraded:
 		var level := profile.practice_damage(id)
@@ -3012,6 +3048,7 @@ func _rarity_tint(rarity: String) -> Color:
 func _open_fruit() -> void:
 	if not screen_stack.has("fruit"):
 		fruit_revealed = false
+		fruit_skipped = false
 		screen_offsets["fruit"] = 0
 	_push_screen("fruit")
 	_draw_fruit()
@@ -3023,34 +3060,42 @@ func _draw_fruit(announce: bool = false) -> void:
 	if fruit_revealed:
 		var pet := Catalog.pet(profile.last_hatch)
 		var rarity := VisualTheme.rarity(str(pet["rarity"]))
-		var name_label := page.section(card, "%s joined your crew" % pet["name"])
-		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_label.add_theme_color_override("font_color", rarity.darkened(0.36))
-		if bool(profile.data["motion"]):
-			name_label.modulate.a = 0.0
-			var reveal_name := name_label.create_tween()
-			reveal_name.tween_interval(SpriteView.REVEAL_FRAME / 60.0)
-			reveal_name.tween_property(name_label, "modulate:a", 1.0, 0.12)
+		var animate := bool(profile.data["motion"]) and not fruit_skipped
+		var reveal := VBoxContainer.new()
 		var fruit_reveal_art := _preview_sprite(pet, true, 1, "hatch")
 		fruit_reveal_art.showcase = rarity
 		fruit_reveal_art.fruit_stage = true
+		fruit_reveal_art.reduced_motion = not animate
 		card.add_child(fruit_reveal_art)
-		var rarity_label := page.label(card, "%s · Stage 1" % pet["rarity"], 16, rarity.darkened(0.36))
-		rarity_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		if bool(profile.data["motion"]):
-			rarity_label.modulate.a = 0.0
-			var reveal_details := rarity_label.create_tween()
-			reveal_details.tween_interval(SpriteView.REVEAL_FRAME / 60.0)
-			if announce:
-				reveal_details.tween_callback(func() -> void:
-					if rarity_label.is_visible_in_tree():
-						audio.cue("hatch")
-				)
-			reveal_details.tween_property(rarity_label, "modulate:a", 1.0, 0.12)
+		card.add_child(reveal)
+		var name_label := page.section(reveal, "%s joined your crew" % pet["name"])
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.add_theme_color_override("font_color", rarity.darkened(0.36))
+		var owned: int = int(profile.data["pets"].get(pet["id"], 0))
+		var description := page.label(reveal, "%s · Stage 1 · %d owned" % [pet["rarity"], owned], 16, rarity.darkened(0.36))
+		description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		page.label(reveal, Catalog.companion_description(pet))
+		var actions := HBoxContainer.new()
+		page.body.add_child(actions)
+		var done := _menu_button(actions, "Continue", _back_screen)
+		done.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		VisualTheme.primary(done)
+		if animate:
+			reveal.modulate.a = 0.0
+			done.hide()
+			var skip := _menu_button(actions, "Skip animation", _skip_fruit_reveal)
+			skip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var opening := reveal.create_tween()
+			opening.tween_interval(SpriteView.REVEAL_FRAME / 60.0)
+			opening.tween_callback(func() -> void:
+				if reveal.is_visible_in_tree() and announce:
+					audio.cue("hatch")
+				skip.hide()
+				done.show()
+			)
+			opening.tween_property(reveal, "modulate:a", 1.0, 0.18)
 		elif announce:
 			audio.cue("hatch")
-		page.label(card, Catalog.companion_description(pet))
-		VisualTheme.primary(_menu_button(page.body, "Continue", _back_screen))
 		_menu_button(page.body, "View companions", _switch_collection.bind(1))
 		return
 	var unopened := SpriteView.new()
@@ -3071,6 +3116,11 @@ func _draw_fruit(announce: bool = false) -> void:
 	page.label(card, "%d fruit in inventory" % owned if owned > 0 else "Get one for 18 Gems or earn it in flight.")
 	var open_button := _menu_button(card, "Open Mystic Fruit" if owned > 0 else "Get Mystic Fruit", _request_fruit)
 	VisualTheme.primary(open_button)
+
+func _skip_fruit_reveal() -> void:
+	if _current_screen() == "fruit" and fruit_revealed and not fruit_skipped:
+		fruit_skipped = true
+		_draw_fruit()
 
 func _request_fruit() -> void:
 	if int(profile.data["eggs"]) > 0:
@@ -3110,7 +3160,7 @@ func _show_reveal(id: String,state: String,stage: int) -> void:
 func _confirm_character_purchase(id: String) -> void:
 	var item:=Catalog.character(id)
 	purchase_id=id
-	purchase_dialog.dialog_text="Unlock %s for %d earned coins?" % [item["name"],int(item["price"])]
+	purchase_dialog.dialog_text="Unlock 1 × %s for %d earned coins?" % [item["name"],int(item["price"])]
 	purchase_dialog.popup_centered(Vector2i(360,170))
 
 func _purchase_confirmed() -> void:
@@ -3209,15 +3259,23 @@ func _draw_events(page: IslandScreen, feed: Dictionary, signed_in: bool, error: 
 			continue
 		var event := page.card(page.body)
 		var config: Variant = item.get("config", {})
-		var kind := "Announcement" if config is Dictionary and config.get("kind", "") == "announcement" else "Active event"
-		page.label(event, kind, 13, page.accent)
+		var kind := "Announcement" if config is Dictionary and config.get("kind", "") == "announcement" else "Event"
+		var start := str(item.get("starts_at", ""))
+		var end := str(item.get("ends_at", ""))
+		var now := Time.get_unix_time_from_system()
+		var start_time := _feed_time(start)
+		var end_time := _feed_time(end)
+		var state := "Ended" if end_time > 0 and end_time <= now else ("Upcoming" if start_time > now else "Active")
+		page.label(event, "%s · %s" % [kind, state], 13, page.accent)
 		page.section(event, str(item.get("title", "Event")))
-		var ending := str(item.get("ends_at", ""))
-		if not ending.is_empty():
-			page.label(event, "Ends " + _closing_time(ending))
+		if start_time > 0:
+			page.label(event, "Starts " + _closing_time(start))
+		if end_time > 0:
+			page.label(event, ("Ended " if state == "Ended" else "Ends ") + _closing_time(end))
 	_add_refresh(page, "events", error)
 
 func _draw_ranks(page: IslandScreen, feed: Dictionary, signed_in: bool, error: String) -> void:
+	page.section(page.body, "Local bests")
 	var scores := HBoxContainer.new()
 	page.body.add_child(scores)
 	for entry in [["Free flight", "best"], ["Assist", "assist_best"]]:
@@ -3280,6 +3338,8 @@ func _draw_personal_records(page: IslandScreen) -> void:
 		mode += " · " + outcome.capitalize()
 		if outcome == "terminated":
 			mode += " · %d coins saved" % int(record["coins"])
+		if record.has("bosses"):
+			mode += " · %d bosses" % int(record["bosses"])
 		if not str(record.get("boost", "")).is_empty():
 			mode += " · Boosted"
 		page.label(log, "%d pts · Wave %d · %s%s" % [record["score"], record["wave"],
@@ -3335,7 +3395,11 @@ func _draw_raid_entry(page: IslandScreen, item: Dictionary, energy: int) -> void
 	_progress_bar(raid, hp, maximum, &"ArcadeHealth")
 	page.label(raid, "%d / %d HP · Your damage %d" % [hp, maximum, damage], 15)
 	if hp > 0:
-		page.label(raid, "Closes " + _closing_time(str(item.get("ends_at", ""))), 14)
+		var end := str(item.get("ends_at", ""))
+		if _feed_time(end) > 0:
+			page.label(raid, "Closes " + _closing_time(end), 14)
+		if not bool(item.get("open", false)):
+			page.label(raid, "Entry closed", 14)
 	if bool(item.get("open", false)):
 		var join := _menu_button(raid, "Join raid · 1 energy" if energy > 0 else "No raid energy", online_panel._issue_raid.bind(id))
 		VisualTheme.primary(join)
@@ -3367,6 +3431,9 @@ func _add_refresh(page: IslandScreen, id: String, error: String) -> void:
 func _boss_texture(slot: int) -> Texture2D:
 	var pattern := "boss_" + str(Catalog.BOSSES[slot]["pattern"])
 	return sprite_bank.object_texture(pattern, "idle", Color("#DBB483"), 0, pattern)
+
+func _feed_time(value: String) -> int:
+	return Time.get_unix_time_from_datetime_string(value.replace(" ", "T").left(19)) if value.length() >= 19 else 0
 
 func _closing_time(value: String) -> String:
 	return value.replace("T", " ").left(16) + " UTC"
@@ -3405,7 +3472,12 @@ func _build_market_dialogs() -> void:
 	market_dialog.theme = mobile_theme
 	market_dialog.wrap_controls = false
 	market_dialog.dialog_autowrap = true
-	market_dialog.confirmed.connect(func() -> void: _request_market("market_buy", market_offer_id))
+	market_dialog.confirmed.connect(func() -> void:
+		var offer := market_offer_id
+		market_offer_id = ""
+		if not offer.is_empty():
+			_request_market("market_buy", offer)
+	)
 	$HUD.add_child(market_dialog)
 
 func _market_scope() -> String:
@@ -3443,8 +3515,15 @@ func _confirm_market_offer(id: String) -> void:
 		_notice("Sign in from Settings to exchange Gems or Raid Tokens.")
 		return
 	market_offer_id = id
-	market_dialog.dialog_text = "%s for %d %s?" % [offer[2], offer[4], offer[3]]
-	market_dialog.popup_centered(Vector2i(390,168))
+	var wallet: Dictionary = profile.data["market_wallets"].get(_market_scope(), {})
+	var currency := "gems" if offer[3] == "Gems" else "raid_tokens"
+	market_dialog.dialog_text = "Buy 1 × %s for %d %s?" % [offer[2], offer[4], offer[3]]
+	if wallet.has(currency):
+		market_dialog.dialog_text += "\nAvailable balance: %d %s." % [wallet[currency], offer[3]]
+		if int(wallet[currency]) < int(offer[4]):
+			market_dialog.dialog_text += "\nThe wallet may need more " + str(offer[3]) + "."
+	market_dialog.get_ok_button().text = "Buy"
+	market_dialog.popup_centered(Vector2i(390,205))
 
 func _arm_market_boost(offer: String) -> void:
 	if str(profile.data["armed_boost"]).is_empty():
@@ -3456,6 +3535,9 @@ func _equip_market_skin(id: String) -> void:
 		queue_redraw()
 
 func _request_market(action: String, offer: String) -> void:
+	if not online_panel.client.pending.is_empty():
+		_market_feedback("Finish the current online request first.")
+		return
 	var request := profile.market_request(_market_scope(),action,offer)
 	if request.is_empty():
 		_market_feedback("Sign in or check the flight journal before continuing.")
@@ -3564,6 +3646,7 @@ func _start_online(spec: Dictionary) -> void:
 	queue_redraw()
 
 func _reset_flight_fx() -> void:
+	position = field_origin
 	effects.reset()
 	feedback.reset()
 	if is_instance_valid(flight_hud):
@@ -3597,6 +3680,8 @@ func _local_best_key() -> String:
 	return "assist_best" if combat.assisted else "best"
 
 func _on_combat_defeat() -> void:
+	if not combat.defeated:
+		return
 	_clear_input()
 	var allowed_mode:=lab==null and not online_run and trial_slot<0 and not combat.ranked and not combat.defeat_cause in ["time","victory"]
 	var now:=Time.get_ticks_msec()
@@ -3687,6 +3772,7 @@ func _poll_continuation() -> void:
 		effects.reset()
 		feedback.reset()
 		defeat_age=0
+		position = field_origin
 		audio.set_scene("flight")
 		_sync_hud()
 		queue_redraw()

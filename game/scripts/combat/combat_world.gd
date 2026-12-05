@@ -132,6 +132,17 @@ const BONUS_FIRST_WAVE := 3
 const SPECIAL_DROP_ROLL := 32
 const SPECIAL_KEYS := ["barrage", "judgment", "ricochet"]
 
+const BASE_LIVES := 3
+const HIT_GRACE := 90
+const TRACK_DELAY := 12
+
+var survival_flight := false
+var base_lives := BASE_LIVES
+var life_loss_tick := -1000
+var life_loss_number := 0
+var heal_tick := -1000
+var target_history: Array[Vector2] = []
+
 var expanded_flight := false
 var bonus_eligible := false
 var bonus_spent := false
@@ -144,6 +155,11 @@ var rotation_rng := RandomNumberGenerator.new()
 var special_rng := RandomNumberGenerator.new()
 
 func reset(seed_value: int) -> void:
+	base_lives = BASE_LIVES
+	life_loss_tick = -1000
+	life_loss_number = 0
+	heal_tick = -1000
+	_reset_target_history()
 	practice_boost = ""
 	bonus_spent = false
 	bonus_offered = false
@@ -302,7 +318,7 @@ func spawn_drop(p: Vector2, value: int, kind: String = "coin", drift: Vector2 = 
 		drop["pose"] = visual_rng.randi_range(0, 2)
 	drops.append(drop)
 
-func configure(id: String, pets: Array, stages: Dictionary, damage: int, assist: bool, relief: float = 0.2, raid_slot: int = -1, ranked_flight: bool = false, use_original_roster: bool = false, use_roster_balance: bool = true, use_layered_attacks: bool = true, use_continuous_flight: bool = true, use_expanded_flight: bool = false) -> void:
+func configure(id: String, pets: Array, stages: Dictionary, damage: int, assist: bool, relief: float = 0.2, raid_slot: int = -1, ranked_flight: bool = false, use_original_roster: bool = false, use_roster_balance: bool = true, use_layered_attacks: bool = true, use_continuous_flight: bool = true, use_expanded_flight: bool = false, use_survival: bool = false) -> void:
 	character_id = id
 	pet_ids = pets.duplicate()
 	pet_stages = stages.duplicate()
@@ -313,6 +329,7 @@ func configure(id: String, pets: Array, stages: Dictionary, damage: int, assist:
 	layered_roster = balanced_roster and use_layered_attacks
 	continuous_roster = layered_roster and use_continuous_flight
 	expanded_flight = continuous_roster and use_expanded_flight
+	survival_flight = expanded_flight and use_survival
 	bonus_eligible = false
 	var count := OriginalBosses.ROSTER.size() if original_roster else Catalog.BOSSES.size()
 	raid_boss=raid_slot if raid_slot>=0 and raid_slot<count else -1
@@ -503,6 +520,15 @@ func fire(p: Vector2, damage: int, role: String = "", element: String = "", velo
 		return
 	shots.append({"born":ticks,"pos":p,"damage":damage,"role":role,"element":element,"vel":velocity,"hits":[],"size_scale":size_scale,"critical":critical})
 
+func _reset_target_history() -> void:
+	target_history.clear()
+	if survival_flight:
+		target_history.resize(TRACK_DELAY + 1)
+		target_history.fill(Vector2(240, 700))
+
+func delayed_target() -> Vector2:
+	return target_history[posmod(ticks + 1, target_history.size())] if not target_history.is_empty() else last_player
+
 func step(player: Vector2) -> void:
 	if defeated:
 		return
@@ -510,6 +536,8 @@ func step(player: Vector2) -> void:
 	var travel := player.distance_to(previous_player)
 	last_player=player
 	ticks += 1
+	if survival_flight:
+		target_history[ticks % target_history.size()] = player
 	if expanded_flight:
 		power_hits.clear()
 	var bonus_ending := int(effects.get("ricochet", 0)) == 1
@@ -815,7 +843,8 @@ func _move_hostile(player: Vector2, rate: float) -> void:
 		var v: Vector2 = h["vel"]
 		var kind:=str(h.get("kind",""))
 		if kind=="spirit_wind":
-			v.x=move_toward(v.x,clampf((player.x-p.x)*1.6,-95.0,95.0),4.0*rate)
+			var target_x := delayed_target().x if survival_flight else player.x
+			v.x=move_toward(v.x,clampf((target_x-p.x)*1.6,-95.0,95.0),4.0*rate)
 		elif kind=="spirit_water":
 			v.y+=95.0*DT*rate
 		elif kind=="drone":
@@ -1398,6 +1427,9 @@ func _finish_boss() -> void:
 	if boss.is_empty():
 		return
 	bosses_defeated+=1
+	if survival_flight and base_lives < BASE_LIVES:
+		base_lives = BASE_LIVES
+		heal_tick = ticks
 	if assisted:
 		assist_relief=maxf(0.10,assist_relief-0.025)
 	last_boss_name=str(boss["name"])
@@ -1667,13 +1699,21 @@ func _boss_shot_damage(s: Dictionary) -> int:
 	return damage
 
 func _take_hit(cause: String = "collision") -> void:
-	if invulnerable():
+	if (survival_flight and defeated) or invulnerable():
 		return
 	if active("shield"):
 		effects["shield"] = 0
 		effects["grace"] = 75
 		_clear_field()
-	elif spare_life or capy_heart:
+		return
+	if survival_flight and base_lives > 0:
+		base_lives -= 1
+		life_loss_tick = ticks
+		life_loss_number = BASE_LIVES - base_lives
+		if base_lives > 0:
+			effects["grace"] = HIT_GRACE
+			return
+	if spare_life or capy_heart:
 		var was_crossbreed := spare_life
 		spare_life = false
 		capy_heart = false
@@ -1870,6 +1910,9 @@ func resume_after_reward() -> bool:
 	shots.clear()
 	blade.clear()
 	effects["grace"]=120
+	if survival_flight:
+		base_lives = BASE_LIVES
+		_reset_target_history()
 	next_meteor_tick=maxi(next_meteor_tick,ticks+WARNING_TICKS+120)
 	last_player=Vector2(240,700)
 	return true

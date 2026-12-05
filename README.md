@@ -13,7 +13,7 @@ On macOS, use `/Applications/Godot.app/Contents/MacOS/Godot` if Godot is outside
 - Drag to steer. Your crew fires automatically. Use Skill or Space when your character’s ability is charged.
 - Fly in Free Flight or Assist. Both have local records. Your crew, coins, upgrades, incubator, expeditions, and milestones work without signing in.
 - Open **Quests → Boss trials** or **Raids → Choose a boss** to practice any of the 15 original encounters. Trials save best damage and clears in their own records.
-- Local flights and boss trials use `flight-0.11.0`. The verifier still accepts `flight-0.10.0` through `flight-0.10.3`. Online flights and the eight verified raid slots use `flight-0.9.2` and a separate server wallet. See [flight rules and power-ups](docs/FLIGHT_011_RULES.md).
+- Local flights and boss trials use `flight-0.12.0`. Three hidden lives and delayed boss targeting are part of that ruleset. The verifier still accepts `flight-0.10.0` through `flight-0.11.0`. Online flights and the eight verified raid slots use `flight-0.9.2` and a separate server wallet. See [survival and targeting rules](docs/FLIGHT_012_RULES.md) and [power-ups](docs/FLIGHT_011_RULES.md).
 
 ## Develop
 
