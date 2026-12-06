@@ -45,6 +45,9 @@ func paint(canvas: Node2D,bank: RefCounted) -> void:
 		if item.has("object"):
 			_paint_enemy(canvas,bank,item,t,c)
 			continue
+		if item["kind"] == "meteor_impact":
+			_paint_meteor_impact(canvas, item["pos"], float(item["radius"]), t)
+			continue
 		var radius:=lerpf(8,float(item["radius"]),t)
 		if not bank.paint(canvas,"fx_"+str(item["kind"]),"burst",int(item["age"]),item["pos"],Vector2.ONE*radius*2,Color(1,1,1,1-t)):
 			canvas.draw_arc(item["pos"],radius,0,TAU,24,c,2,true)
@@ -71,3 +74,16 @@ func _paint_enemy(canvas: Node2D,bank: RefCounted,item: Dictionary,t: float,colo
 		canvas.draw_circle(at - Vector2(1, 2), size * 0.79, Color("#FFFAEA", 0.8 * (1.0 - t)), true, -1, true)
 		if i % 2 == 0:
 			Art.glint(canvas, at + direction * (size + 3.0), 5.0 * (1.0 - t), color)
+
+func _paint_meteor_impact(canvas: Node2D, p: Vector2, radius: float, t: float) -> void:
+	var fade := 1.0 - t
+	var travel := 1.0 - pow(fade, 3.0)
+	canvas.draw_arc(p, lerpf(9.0, radius, travel), 0.0, TAU, 32, Color("#FFB363", fade * 0.8), 2.5 * fade + 0.5, true)
+	for i in range(10):
+		var dir := Vector2.from_angle(TAU * float(i) / 10.0 + 0.3)
+		var at := p + dir * radius * travel * (0.7 + 0.1 * float(i % 3))
+		var size := (5.0 + 4.0 * float(i % 3)) * fade
+		canvas.draw_circle(at, size, Color("#B65E39", fade * 0.7), true, -1.0, true)
+		canvas.draw_line(at, at - dir * (8.0 + 10.0 * fade), Color("#FFDA8E", fade), maxf(1.0, 3.0 * fade), true)
+	if t < 0.38:
+		canvas.draw_circle(p, radius * (0.22 + t * 0.8), Color("#FFD68E", (1.0 - t / 0.38) * 0.8), true, -1.0, true)

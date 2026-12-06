@@ -120,6 +120,8 @@ var shots: Array[Dictionary] = []
 var enemies: Array[Dictionary] = []
 var warnings: Array[Dictionary] = []
 var meteors: Array[Dictionary] = []
+var meteor_impact_tick: int = -1
+var meteor_impact_pos: Vector2 = Vector2.ZERO
 var drops: Array[Dictionary] = []
 
 const BARRAGE_TICKS := 180
@@ -201,6 +203,8 @@ func reset(seed_value: int) -> void:
 	defeat_cause = ""
 	defeated_enemies.clear()
 	next_meteor_tick = METEOR_INTERVAL
+	meteor_impact_tick = -1
+	meteor_impact_pos = Vector2.ZERO
 	next_row_tick=Tuning.FIRST_ROW_TICK
 	last_row_tick=Tuning.FIRST_ROW_TICK-RUSH_ROW_INTERVAL
 	last_player=Vector2(240,700)
@@ -1764,6 +1768,10 @@ func _resolve_hazards(player: Vector2) -> void:
 						effects["boss_stun"] = RosterAttack.STUN_TICKS
 						effects["boss_stun_guard"] = RosterAttack.STUN_IMMUNITY
 					return
+				if bucket[1] == "meteor" and not invulnerable():
+					meteor_impact_tick = ticks
+					meteor_impact_pos = p
+					meteors.erase(e)
 				_take_hit(str(e.get("kind",bucket[1])))
 				return
 

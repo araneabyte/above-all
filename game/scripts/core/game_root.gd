@@ -6,6 +6,7 @@ const RunState = preload("res://scripts/core/run_state.gd")
 const Combat = preload("res://scripts/combat/combat_world.gd")
 const Market = preload("res://scripts/data/market_catalog.gd")
 const RosterArt = preload("res://scripts/presentation/roster_art.gd")
+const MeteorArt = preload("res://scripts/presentation/meteor_glide.gd")
 const OriginalBosses = preload("res://scripts/data/original_bosses.gd")
 const Elements = preload("res://scripts/data/elements.gd")
 const Catalog = preload("res://scripts/data/catalog.gd")
@@ -315,9 +316,13 @@ func _physics_process(delta: float) -> void:
 func _advance_flight(delta: float) -> void:
 	if run.phase==RunState.Phase.DEFEATED and defeat_age<54:
 		defeat_age+=1
+		effects.advance()
 		_update_hit_shake()
 		if defeat_age==54:
 			_sync_hud()
+		queue_redraw()
+	if run.phase == RunState.Phase.DEFEAT_PENDING and not effects.items.is_empty():
+		effects.advance()
 		queue_redraw()
 	if run.phase != RunState.Phase.RUNNING:
 		return
@@ -394,8 +399,9 @@ func _advance_flight(delta: float) -> void:
 		formation_banner=65
 	if not old_stun and combat.active("boss_stun"):
 		feedback.notice("Stunned", player_position - Vector2(0, 54), Color("#BDECF8"))
-	if combat.defeated and combat.defeat_cause == "meteor":
-		effects.emit(player_position, Color("#FF965F"), 61, "meteor_impact")
+	if combat.meteor_impact_tick == combat.ticks:
+		effects.emit(combat.meteor_impact_pos, Color("#FF965F"), 61, "meteor_impact")
+		audio.cue("hit")
 	if combat.life_loss_tick == combat.ticks:
 		hit_at = combat.ticks
 		audio.cue("hit")
@@ -967,10 +973,7 @@ func _draw_combat() -> void:
 	for meteor in combat.meteors:
 		var p: Vector2=meteor["pos"]
 		var radius: float=meteor["radius"]
-		if sprite_bank.paint_exact(self, "hazard_living_meteor", "flight", run.ticks, p, Vector2.ONE * (radius + 5.0) * 2.0):
-			sprite_bank.paint_exact(self, "fx_meteor_trail", "flight", run.ticks, p - Vector2(0, 32), Vector2(42,85))
-		else:
-			RosterArt.meteor(self, p, radius)
+		MeteorArt.paint(self, p, radius, combat.ticks, bool(profile.data.get("motion", true)) and bool(profile.data.get("visual_effects", true)))
 	for drop in combat.drops:
 		var p: Vector2=drop["pos"]
 		var kind:=str(drop.get("kind","coin"))

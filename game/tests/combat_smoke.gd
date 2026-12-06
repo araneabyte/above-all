@@ -38,6 +38,11 @@ func _run_tests() -> void:
 	c.meteors.append({"pos": player, "radius": 23.0})
 	c.step(player)
 	check(c.defeated, "meteor contact defeats")
+	check(c.meteors.is_empty() and c.meteor_impact_tick == c.ticks, "meteor contact consumes meteor and emits one impact")
+	c.reset(42)
+	c.meteors.append({"pos": Vector2(40, Combat.HEIGHT+46), "radius":23.0})
+	c._move_entities(player)
+	check(c.meteors.is_empty() and c.meteor_impact_tick == -1, "missed meteor exits silently")
 	c.reset(42)
 	c.warn_meteor(40.0)
 	for i in range(Combat.WARNING_TICKS - 1):
