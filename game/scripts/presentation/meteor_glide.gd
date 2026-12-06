@@ -6,7 +6,8 @@ static func paint(canvas: CanvasItem, p: Vector2, radius: float, tick: int, moti
 	var phase := float(tick) * 0.20 + p.x * 0.021 if motion else 0.0
 	var k := radius / 23.0
 	# Wake trails upward, never touches ground and never changes collision bounds.
-	for side in [-1.0, 1.0]:
+	for side_value in [-1.0, 1.0]:
+		var side := float(side_value)
 		var points := PackedVector2Array()
 		points.append(p + Vector2(side * 22.0, 6.0) * k)
 		for i in range(9):
