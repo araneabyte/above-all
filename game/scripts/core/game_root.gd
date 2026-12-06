@@ -7,6 +7,7 @@ const Combat = preload("res://scripts/combat/combat_world.gd")
 const Market = preload("res://scripts/data/market_catalog.gd")
 const RosterArt = preload("res://scripts/presentation/roster_art.gd")
 const MeteorArt = preload("res://scripts/presentation/meteor_glide.gd")
+const CommonEnemyArt = preload("res://scripts/presentation/common_enemy_art.gd")
 const OriginalBosses = preload("res://scripts/data/original_bosses.gd")
 const Elements = preload("res://scripts/data/elements.gd")
 const Catalog = preload("res://scripts/data/catalog.gd")
@@ -948,7 +949,8 @@ func _draw_combat() -> void:
 		var elapsed:=4-hit_ticks if hit_ticks>0 else (winding if state=="windup" else run.ticks-int(enemy.get("born",0)))
 		if state=="windup":
 			draw_arc(p,radius+8,0,TAU*float(winding)/38,32,Color("#ffdd90"),3,true)
-		_draw_object(enemy_id,state,enemy_id,color,p,Vector2.ONE*radius*2.35,elapsed if motion else 0,Color.WHITE,Pose.bank(0.0, 0, elapsed + roundi(p.x), motion))
+		if not CommonEnemyArt.paint(self, enemy, p, radius, run.ticks - int(enemy.get("born", 0)), motion):
+			_draw_object(enemy_id,state,enemy_id,color,p,Vector2.ONE*radius*2.35,elapsed if motion else 0,Color.WHITE,Pose.bank(0.0, 0, elapsed + roundi(p.x), motion))
 		if hit_ticks > 0 and bool(profile.data["visual_effects"]):
 			var at := p + Vector2(radius * 0.43, radius * 0.36)
 			FantasyArt.glint(self, at, 2.0 + hit_ticks * 1.25, Color("#FFF4C7", 0.92))

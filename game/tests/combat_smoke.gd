@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Combat = preload("res://scripts/combat/combat_world.gd")
+const CommonEnemyArt = preload("res://scripts/presentation/common_enemy_art.gd")
 var failures: int = 0
 
 func _initialize() -> void:
@@ -12,6 +13,12 @@ func check(condition: bool, description: String) -> void:
 		push_error("FAIL: " + description)
 
 func _run_tests() -> void:
+	var variants := {}
+	for i in range(11):
+		variants[CommonEnemyArt.variant({"kind":"normal","id":i,"row":0})] = true
+	check(variants.size() == 11, "all eleven common enemy art variants reachable")
+	check(CommonEnemyArt.ATLAS.get_width() == 176 and CommonEnemyArt.ATLAS.get_height() == 132, "common enemy atlas dimensions")
+	check(not CommonEnemyArt.supports("bomb") and not CommonEnemyArt.supports("chest"), "special enemy artwork unchanged")
 	var c := Combat.new()
 	var player := Vector2(240, 700)
 	c.reset(42)

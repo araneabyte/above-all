@@ -1,6 +1,7 @@
 extends RefCounted
 # Presentation-only ring effects, bounded allocation; never uses combat RNG.
 const Art = preload("res://scripts/presentation/fantasy_art.gd")
+const CommonEnemyArt = preload("res://scripts/presentation/common_enemy_art.gd")
 const LIMIT:=24
 var items: Array[Dictionary]=[]
 
@@ -63,7 +64,7 @@ func _paint_enemy(canvas: Node2D,bank: RefCounted,item: Dictionary,t: float,colo
 	var dimensions:=Vector2.ONE*(2.35*radius)
 	if item["object"]=="enemy_chest" and bank.paint(canvas,"treasure_chest","open",int(item["age"]),p,dimensions,Color(1,1,1,1-t)):
 		return
-	if bank.paint_exact(canvas,str(item["object"]),"death",int(item["age"]),p,dimensions,Color(1,1,1,1-t)):
+	if not CommonEnemyArt.supports(str(item["object"]).trim_prefix("enemy_")) and bank.paint_exact(canvas,str(item["object"]),"death",int(item["age"]),p,dimensions,Color(1,1,1,1-t)):
 		return
 	var phase := fposmod(p.x * 0.19 + p.y * 0.11, TAU)
 	for i in range(6):
